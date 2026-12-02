@@ -7,13 +7,13 @@
 
 ## 1. Тестовая система upstream
 
-| Факт | Доказательство |
-|---|---|
+| Факт                                                                                                                         | Доказательство                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Автоматизированных тестов нет: 0 файлов `*.test.*` / `*.spec.*`, 0 каталогов `tests/` / `__tests__/`, 0 импортов test-runner | `git ls-files \| grep -ciE '\.(test\|spec)\.(ts\|tsx\|js\|mjs\|cjs)$'` → 0; `git ls-files \| grep -cE '(^\|/)__tests__/\|^(tests?\|test)/'` → 0; grep `from "vitest\|jest\|mocha\|bun:test\|node:test"` по `src` и `scripts` → 0 |
-| Скрипта `test` нет | `package.json` scripts: `ci:install`, `build`, `compile`, `typecheck`, `lint`, `format` |
-| Тесты были у Python-версии и исчезли при TS-реврайте | `git show --stat d46c052` «test: fix tests that failed on Windows and macOS (#1506, #1485, #1541)» правит `tests/test_*.py`; в дереве `121265d` каталога `tests/` нет |
-| Качество upstream проверяет только CI: 5 шагов, Linux | `.github/workflows/build.yml:33-38` (§2) |
-| Единственный end-to-end тест — `scripts/smoke.sh` | §2 |
+| Скрипта `test` нет                                                                                                           | `package.json` scripts: `ci:install`, `build`, `compile`, `typecheck`, `lint`, `format`                                                                                                                                          |
+| Тесты были у Python-версии и исчезли при TS-реврайте                                                                         | `git show --stat d46c052` «test: fix tests that failed on Windows and macOS (#1506, #1485, #1541)» правит `tests/test_*.py`; в дереве `121265d` каталога `tests/` нет                                                            |
+| Качество upstream проверяет только CI: 5 шагов, Linux                                                                        | `.github/workflows/build.yml:33-38` (§2)                                                                                                                                                                                         |
+| Единственный end-to-end тест — `scripts/smoke.sh`                                                                            | §2                                                                                                                                                                                                                               |
 
 Вывод для ТЗ §16.1 («запуск оригинальных тестов»): оригинальных тестов нет. Регрессионная база = `ci:install → typecheck → lint → compile → smoke.sh`. Тесты, которые ТЗ требует для наших изменений, создаются с нуля вместе с инфраструктурой (runner, конфиг, мок-MCP-серверы).
 
@@ -33,27 +33,27 @@
 
 ## 3. Базовый прогон
 
-| # | Команда | exit | время | Результат |
-|---|---|---|---|---|
-| 00 | `npm ci` (буквально по ТЗ §4.4) | 0 | 20 с | 207 пакетов; postinstall пакета `bun` отработал → `node_modules/bun/bin/bun.exe` 1.4.5 |
-| 00 | `npm run build` | 0 | 4 с | `dist/cli/main.js` |
-| 00 | `node dist/cli/main.js --version` | 0 | — | `1.0.1` |
-| 01 | `npm ci --ignore-scripts` | 0 | 23 с | 207 пакетов |
-| 02 | `node node_modules/bun/install.js` (второй шаг `ci:install`) | 0 | 1 с | `bun.exe` установлен |
-| 03 | `npm run build` | 0 | 4 с | ok |
-| 04 | `npm run typecheck` | 0 | 4 с | ok |
-| 05 | `npm run lint` (`biome check .`) | **1** | 2 с | **194 диагностики `format`** (20 показано, 174 скрыто лимитом), 217 файлов проверено |
-| 05b | `biome check . --line-ending=crlf --max-diagnostics=50` | 0 | <1 с | чисто → все 194 — только концы строк |
-| 06 | `node dist/cli/main.js --help` / `-h` | 0 | 2,7 с | usage |
-| 06 | `--version` / `-v` | 0 | 3,0 с | `1.0.1` |
-| 06 | `--bogus-flag` | 2 | 3,1 с | `Unknown option '--bogus-flag'. …` + usage (корректно) |
-| 07 | `bash scripts/smoke.sh` без аргументов | 1 | 0 с | `$1: unbound variable` — ошибка вызова, не платформа |
-| 08 | то же через `tr -d '\r' < scripts/smoke.sh \| bash`, без аргументов | 1 | 0 с | то же |
-| 09 | `npm run compile` | 0 | 8 с | `compiled dist-bin/tradingagents` → `dist-bin/tradingagents.exe` (≈120 МБ); `git status` чист — generated-файлы не разъехались |
-| 10 | smoke (LF-копия скрипта), `dist-bin/tradingagents.exe`, реальный `$HOME` | 1 | 3 с | `This question needs more context than the model has` |
-| 11 | smoke (оригинальный скрипт с CRLF), то же | 1 | 3 с | то же; скрипт дошёл до запуска бинарника |
-| 12 | smoke LF, `USERPROFILE` → пустой fakehome | **0** | 4 с | `0s, 1 tokens in, 1 out` → `smoke: …/tradingagents.exe` |
-| 13 | smoke LF, fakehome + копия `~/.agents/skills` | 1 | 3 с | падает снова — причина подтверждена |
+| #   | Команда                                                                  | exit  | время | Результат                                                                                                                      |
+| --- | ------------------------------------------------------------------------ | ----- | ----- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 00  | `npm ci` (буквально по ТЗ §4.4)                                          | 0     | 20 с  | 207 пакетов; postinstall пакета `bun` отработал → `node_modules/bun/bin/bun.exe` 1.4.5                                         |
+| 00  | `npm run build`                                                          | 0     | 4 с   | `dist/cli/main.js`                                                                                                             |
+| 00  | `node dist/cli/main.js --version`                                        | 0     | —     | `1.0.1`                                                                                                                        |
+| 01  | `npm ci --ignore-scripts`                                                | 0     | 23 с  | 207 пакетов                                                                                                                    |
+| 02  | `node node_modules/bun/install.js` (второй шаг `ci:install`)             | 0     | 1 с   | `bun.exe` установлен                                                                                                           |
+| 03  | `npm run build`                                                          | 0     | 4 с   | ok                                                                                                                             |
+| 04  | `npm run typecheck`                                                      | 0     | 4 с   | ok                                                                                                                             |
+| 05  | `npm run lint` (`biome check .`)                                         | **1** | 2 с   | **194 диагностики `format`** (20 показано, 174 скрыто лимитом), 217 файлов проверено                                           |
+| 05b | `biome check . --line-ending=crlf --max-diagnostics=50`                  | 0     | <1 с  | чисто → все 194 — только концы строк                                                                                           |
+| 06  | `node dist/cli/main.js --help` / `-h`                                    | 0     | 2,7 с | usage                                                                                                                          |
+| 06  | `--version` / `-v`                                                       | 0     | 3,0 с | `1.0.1`                                                                                                                        |
+| 06  | `--bogus-flag`                                                           | 2     | 3,1 с | `Unknown option '--bogus-flag'. …` + usage (корректно)                                                                         |
+| 07  | `bash scripts/smoke.sh` без аргументов                                   | 1     | 0 с   | `$1: unbound variable` — ошибка вызова, не платформа                                                                           |
+| 08  | то же через `tr -d '\r' < scripts/smoke.sh \| bash`, без аргументов      | 1     | 0 с   | то же                                                                                                                          |
+| 09  | `npm run compile`                                                        | 0     | 8 с   | `compiled dist-bin/tradingagents` → `dist-bin/tradingagents.exe` (≈120 МБ); `git status` чист — generated-файлы не разъехались |
+| 10  | smoke (LF-копия скрипта), `dist-bin/tradingagents.exe`, реальный `$HOME` | 1     | 3 с   | `This question needs more context than the model has`                                                                          |
+| 11  | smoke (оригинальный скрипт с CRLF), то же                                | 1     | 3 с   | то же; скрипт дошёл до запуска бинарника                                                                                       |
+| 12  | smoke LF, `USERPROFILE` → пустой fakehome                                | **0** | 4 с   | `0s, 1 tokens in, 1 out` → `smoke: …/tradingagents.exe`                                                                        |
+| 13  | smoke LF, fakehome + копия `~/.agents/skills`                            | 1     | 3 с   | падает снова — причина подтверждена                                                                                            |
 
 `npm ls --depth=0`: дерево согласовано (нет extraneous/missing/invalid). Висящих процессов `npm`/`tsc`/`bun` после прогонов нет.
 
