@@ -136,7 +136,8 @@ function makeTransport(
     stderr: "pipe",
     ...(server.cwd && { cwd: server.cwd }),
   });
-  // Reading stderr keeps the child from blocking on a full pipe; the text goes to the log, and the end of it into a failed connection's error.
+  // Reading stderr keeps the child from blocking on a full pipe; the text goes to the log, and the end
+  // of it into a failed connection's error.
   transport.stderr?.on("data", (chunk: Buffer) => {
     keep(chunk.toString());
     options.stderr?.(chunk);
