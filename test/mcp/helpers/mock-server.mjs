@@ -56,7 +56,14 @@ server.registerTool(
 server.registerTool("slow", { inputSchema: { ms: z.number().int() } }, async ({ ms }, { signal }) => {
   await new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)), { once: true });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
   });
   return text("done");
 });

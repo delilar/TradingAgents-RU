@@ -166,8 +166,9 @@ export function createMcpManager(options: McpManagerOptions): McpManager {
       await Promise.all(pending.map((s) => launch(s, signal)));
     },
     states: () => [...entries.values()].map((s) => s.state),
-    listTools: (name, signal) => connected(name).listTools(signal),
-    call: (name, tool, args, signal) => connected(name).call(tool, args, signal),
+    // Both reject, never throw synchronously: a caller that only awaits gets every failure as a rejection.
+    listTools: async (name, signal) => connected(name).listTools(signal),
+    call: async (name, tool, args, signal) => connected(name).call(tool, args, signal),
     async reconnect(name) {
       const server = entry(name);
       await server.launching;
