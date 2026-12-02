@@ -39,6 +39,18 @@ export function osc52(text: string, env: Environment): string | undefined {
 }
 
 /**
+ * Windows' `clip` takes its input in the console's code page, where UTF-8 Cyrillic comes out garbled, and given a
+ * BOM it keeps the BOM as part of the text; PowerShell's Set-Clipboard, decoding UTF-8 from the input itself, is the
+ * way that comes back exact. The text goes in through the input, never the command line.
+ */
+const SET_CLIPBOARD = [
+  "-NoProfile",
+  "-NonInteractive",
+  "-Command",
+  "$in=[Console]::OpenStandardInput(); $ms=New-Object IO.MemoryStream; $in.CopyTo($ms); Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString($ms.ToArray()))",
+];
+
+/**
  * The tools that set the clipboard here, in order: tmux's buffer (forwarded by tmux to the terminal), then the
  * platform's own when the session is local (not over SSH). Fixed programs and arguments, run with no shell.
  */
@@ -47,7 +59,7 @@ export function clipboardTools(platform: NodeJS.Platform, env: Environment): [st
   if (env.TMUX) tools.push(["tmux", ["load-buffer", "-w", "-"]]);
   if (env.SSH_CONNECTION || env.SSH_TTY) return tools;
   if (platform === "darwin") tools.push(["pbcopy", []]);
-  else if (platform === "win32") tools.push(["clip", []]);
+  else if (platform === "win32") tools.push(["powershell", SET_CLIPBOARD]);
   else if (env.WAYLAND_DISPLAY) tools.push(["wl-copy", []]);
   else if (env.DISPLAY) tools.push(["xclip", ["-selection", "clipboard"]]);
   else if (env.WSL_DISTRO_NAME) tools.push(["clip.exe", []]);
