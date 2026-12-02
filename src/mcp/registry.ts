@@ -19,7 +19,7 @@ export type McpToolInfo = {
   name: string;
   description?: string;
   inputSchema: unknown;
-  annotations?: { readonlyHint?: boolean; destructiveHint?: boolean };
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
 };
 
 /** How the tools reach their server; the lifecycle's manager fits as it is. */

@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { writeAtomic } from "../config/index.js";
 import { errorText, message } from "../contracts/index.js";
+import type { McpControl } from "../mcp/control.js";
 import { CHANGELOG } from "./changelog.generated.js";
 import type { Copied } from "./clipboard.js";
 import { BACK, type FormUI } from "./form/form-ui.js";
@@ -34,6 +35,8 @@ export type SessionInfo = {
   /** The agents and skills the session may offer, with where each comes from. */
   agents?: readonly CatalogItem[];
   skills?: readonly CatalogItem[];
+  /** The MCP servers of this session in a few words ("2 of 3 ready, 14 tools"). */
+  mcp?: string;
 };
 
 /**
@@ -72,6 +75,8 @@ type CommandContext = {
   newSession(): void;
   /** Choose an earlier session to resume, in place of this one. */
   resume(): void;
+  /** The MCP servers of this session, when the configuration names any. */
+  mcp?: McpControl;
 };
 
 export type Command = {

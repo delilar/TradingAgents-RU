@@ -50,8 +50,8 @@ test("a tool is read, write or trade by what its server says of it, else by the 
   ];
   for (const [name, expected] of table) assert.equal(classifyTool(tool(name)), expected, name);
   // The server's word is trusted first, over any name.
-  assert.equal(classifyTool(tool("place_order", { readonlyHint: true })), "read");
-  assert.equal(classifyTool(tool("get_candles", { readonlyHint: false, destructiveHint: false })), "read");
+  assert.equal(classifyTool(tool("place_order", { readOnlyHint: true })), "read");
+  assert.equal(classifyTool(tool("get_candles", { readOnlyHint: false, destructiveHint: false })), "read");
   assert.equal(classifyTool(tool("place_order", { destructiveHint: true })), "trade");
 });
 

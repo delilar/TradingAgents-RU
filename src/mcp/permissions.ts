@@ -68,14 +68,14 @@ const ACTS = new Set([...TRADING, ...WRITES]);
 const TRADED = new Set(["order", "trade", "deal", "bid", "offer", "position"]);
 
 /**
- * What a tool does. The server's `readonlyHint` is trusted first; a sandbox tool writes but to a sandbox account.
+ * What a tool does. The server's `readOnlyHint` is trusted first; a sandbox tool writes but to a sandbox account.
  * Else the name's words decide, erring towards blocking: a name that only names what is traded (order_book,
  * positions, orders_history) reads, since reading orders is not trading them, and no heuristic can be sure; a
  * server that wants better should say so in its annotations.
  */
 export function classifyTool(info: McpToolInfo): ToolClass {
   const { name, annotations } = info;
-  if (annotations?.readonlyHint === true) return "read";
+  if (annotations?.readOnlyHint === true) return "read";
   if (SANDBOX.test(name)) return "write";
   const words = name
     .toLowerCase()
