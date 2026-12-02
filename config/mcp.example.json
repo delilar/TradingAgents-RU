@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "t-invest": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "t-invest-mcp@0.2.1"],
+      "env": { "TINKOFF_API_TOKEN": "${TINKOFF_API_TOKEN}" },
+      "timeoutMs": 60000,
+      "allow": ["get_*", "find_instrument"],
+      "deny": ["place_order", "cancel_order", "sandbox_*"]
+    },
+    "moex-algopack": {
+      "transport": "http",
+      "url": "http://127.0.0.1:8000/mcp",
+      "headers": { "Authorization": "Bearer ${MOEX_ALGOPACK_TOKEN}" },
+      "toolTimeoutMs": 120000,
+      "enabled": false
+    }
+  }
+}

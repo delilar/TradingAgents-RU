@@ -21,3 +21,23 @@ npm run build && node --test "test/**/*.test.mjs" # the same, step by step
   `test/cli/version.test.mjs` shows the pattern.
 - `scripts/smoke.sh` (the executable from `npm run compile`, answering a stub model server) is run by CI, not by
   `npm test`: it needs Bun's compiled executable.
+
+## MCP tests
+
+`test/mcp/*.test.mjs` covers the MCP client core (`src/mcp`): the `mcpServers` configuration, one connection
+(`connectMcp`) and the manager that starts every server (`createMcpManager`). The servers are
+`test/mcp/helpers/mock-server.mjs`, a small MCP server on the official SDK with tools for every case (a text
+answer, a calculation, structured content, a tool error, a slow one, a trading tool that refuses); the `MOCK_*`
+variables of its environment select its failure modes (`MOCK_CRASH`, `MOCK_CLOSE_STDERR`, `MOCK_CRASH_ONCE=<file>`,
+`MOCK_HTTP_PORT_FILE=<file>` for Streamable HTTP on a free port of 127.0.0.1). `test/mcp/mock-server.cmd` is
+the same server behind a `.cmd` file, as `npx` servers are started on Windows.
+
+`test/mcp/helpers/servers.mjs` builds a mock's configuration and finds the processes it left behind. Every mock
+gets a unique marker in its command line: `node --test` runs the test files in parallel, and "mock-server" alone
+would match the other files' servers. The processes are read with `listProcesses()` from
+`test/windows/helpers/stub.mjs`, so these tests too need PowerShell and nothing else: no network, no key.
+
+```sh
+npm run build
+node --test "test/mcp/*.test.mjs"
+```
