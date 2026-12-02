@@ -3,7 +3,8 @@
 /**
  * A lock file held by one process, naming its holder. It appears with its contents complete: they
  * are written to a private file first, which is then linked into place, and the link fails if a lock
- * is there. A lock whose holder was a process on this machine that no longer exists is stale, and so
+ * is there (where links are refused: an exclusive copy, which a reader may see empty for a moment).
+ * A lock whose holder was a process on this machine that no longer exists is stale, and so
  * is one whose process number now names another process: this one, when it does not hold the lock,
  * or (where the system tells when a process started) one started at another time. A stale lock is
  * removed only by the holder of a second lock beside it (`<path>.break`), after reading again that
@@ -76,8 +77,21 @@ async function publish(path: string, holder: Holder): Promise<boolean> {
       await fs.link(draft, path);
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-      throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EEXIST") return false;
+      // Links are refused on FAT, exFAT and network shares: an exclusive copy of the complete draft keeps the
+      // lock exclusive there too, though a reader may see it empty for a moment.
+      try {
+        await fs.copyFile(draft, path, constants.COPYFILE_EXCL);
+        return true;
+      } catch (copyError) {
+        const copyCode = (copyError as NodeJS.ErrnoException).code;
+        if (copyCode === "EEXIST") return false;
+        throw new Error(
+          `Cannot create the lock ${path}: hard links are refused here (${code}) and an exclusive copy failed too (${copyCode})`,
+          { cause: copyError },
+        );
+      }
     }
   } finally {
     await handle.close().catch(() => {});

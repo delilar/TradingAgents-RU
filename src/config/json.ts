@@ -6,7 +6,8 @@ import type { z } from "zod";
 /** The parsed text, or a value no reader takes for settings when it is not JSON. */
 export function parseJson(text: string): unknown {
   try {
-    return JSON.parse(text);
+    // A BOM before it (PowerShell 5.1's "UTF8" writes one) is the file's, not JSON's: JSON.parse stops at it.
+    return JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     return Symbol("not JSON");
   }

@@ -10,7 +10,7 @@
 import type { ChalkInstance } from "chalk";
 import { agentHue, HUE_ANGLES, type HueName } from "../contracts/agent-hues.js";
 
-type ColourLevel = "none" | "16" | "256" | "truecolor";
+export type ColourLevel = "none" | "16" | "256" | "truecolor";
 type Background = "dark" | "light" | "unknown";
 
 export type Theme = {
@@ -33,7 +33,7 @@ const PLAN: Record<Background, string> = { dark: "#db9618", light: "#9c6a0f", un
 
 /** The terminal's colours and background from the environment it was started in. */
 export function themeFrom(env: NodeJS.ProcessEnv): Theme {
-  const colours = colourLevel(env);
+  const colours = colourLevel(env, process.platform);
   const index = backgroundIndex(env.COLORFGBG);
   const background = classify(index);
   const accent = colours === "none" ? undefined : colours === "16" ? "green" : ACCENT[background];
@@ -45,11 +45,26 @@ export function themeFrom(env: NodeJS.ProcessEnv): Theme {
   return { colours, background, accent, plan, ...(shade ? { shade } : {}), unicode };
 }
 
-function colourLevel(env: NodeJS.ProcessEnv): ColourLevel {
+/**
+ * The colours the terminal takes. Windows terminals set none of the variables above, and chalk (which Ink and the
+ * Markdown renderer colour with) then goes by the Windows build alone; the marks below give the theme a level chalk
+ * shows too.
+ */
+export function colourLevel(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): ColourLevel {
   if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") return "none";
   if (env.TERM === "dumb") return "none";
   if (env.COLORTERM === "truecolor" || env.COLORTERM === "24bit") return "truecolor";
   if (/256/.test(env.TERM ?? "")) return "256";
+  if (platform !== "win32") return "16";
+  // chalk's own FORCE_COLOR, so the two agree; a number names the level, anything else only asks for colour.
+  if (env.FORCE_COLOR === "0" || env.FORCE_COLOR === "false") return "none";
+  if (env.FORCE_COLOR === "1") return "16";
+  if (env.FORCE_COLOR === "2") return "256";
+  if (env.FORCE_COLOR === "3") return "truecolor";
+  if (env.FORCE_COLOR) return "16";
+  // Windows Terminal and VS Code's terminal show 24-bit colour; ConEmu (ANSI on) and ANSICON, 256.
+  if (env.WT_SESSION || env.TERM_PROGRAM === "vscode") return "truecolor";
+  if (env.ANSICON || /^on|true$/i.test(env.ConEmuANSI ?? "")) return "256";
   return "16";
 }
 
