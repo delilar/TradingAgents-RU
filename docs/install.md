@@ -1,5 +1,32 @@
 # Install
 
+## TradingAgents RU on Windows (source checkout)
+
+Use Node.js 22 or later and Git. This RU checkout runs natively in PowerShell; WSL, Docker and Python are not required by the application. External MCP servers may have their own runtime requirements.
+
+From the checkout:
+
+```powershell
+.\scripts\install.ps1
+.\scripts\run.ps1 --help
+.\scripts\run.ps1
+.\scripts\run.ps1 -p "Analyze MOEX:SBER using the connected MCP data"
+```
+
+The installer runs `npm ci`, builds the source and checks `--version`. It changes no global packages, PATH or execution policy. If PowerShell blocks local scripts, the equivalent commands are:
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+node .\dist\cli\main.js --help
+```
+
+`install.ps1 -SkipDependencies` reuses already installed dependencies. `run.ps1` locates this checkout even from a different working directory, forwards CLI arguments and the exit code, and disables upstream update offers for this local RU copy.
+
+Set up the LLM as in [configuration](configuration.md) and external servers as in [MCP and MOEX](mcp-ru.md). To build an optional standalone Windows executable, run `npm.cmd run compile`; the local Bun dependency is used only for this step.
+
+The original upstream distribution methods below are retained for reference. They install the upstream release; this local RU fork has no published npm package or release feed yet.
+
 TradingAgents is one executable file. Builds are published for Linux (x64 and arm64, glibc) and macOS (Intel and Apple silicon).
 
 ## With the installer

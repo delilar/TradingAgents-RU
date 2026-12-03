@@ -43,3 +43,5 @@ A complete `config.json`:
 | `TRADINGAGENTS_NO_UPDATE_CHECK`                                                                   | any non-empty value turns off the check for a newer release                        |
 
 Settings come from the command line first, then the environment, then `config.json`.
+
+The RU extension also reads `mcpServers`, `mcpMode` and `moex.server`. See [MCP and MOEX configuration](mcp-ru.md) for transports, environment substitution, permissions and server management. Existing configuration fields are kept when settings are saved.

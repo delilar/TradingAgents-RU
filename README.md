@@ -1,3 +1,5 @@
+> **Local TradingAgents RU extension:** native Windows source setup and an optional MCP gateway, including normalized MOEX quotes/daily history through T-Invest MCP. See [setup](docs/install.md), [MCP / MOEX](docs/mcp-ru.md), and the [continuation report](docs/continuation-2026-12-03.md). This checkout is not a published Tauric release.
+
 <p align="center">
   <a href="https://tauric.ai/">
     <picture>
