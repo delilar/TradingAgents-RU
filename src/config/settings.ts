@@ -26,6 +26,7 @@ import {
   type SamplingSettings,
 } from "../contracts/index.js";
 import { KEYS, type Limits } from "../contracts/limits.js";
+import type { McpMode } from "../mcp/permissions.js";
 import { UnsafeFileError, writePrivate } from "../store/index.js";
 import { type CredentialName, credentialKey, readCredentials, writeCredentials } from "./credentials.js";
 import { ENV, KEY_VARS } from "./env.js";
@@ -44,6 +45,10 @@ const sampling = z
 
 /** The model's context window in tokens, when its provider does not report it. */
 const contextWindow = z.number().int().min(4_096);
+
+/** config.json `mcpMode`: which of the MCP servers' tools the model may be offered (mcp/permissions.ts). */
+const MCP_MODES = ["research", "portfolio", "sandbox"] as const;
+const mcpMode = z.enum(MCP_MODES);
 
 /** An OpenAI-compatible server's settings, each checked on its own: one bad field drops only itself. */
 const serverFields = {
@@ -99,6 +104,10 @@ export type Settings = {
   limits: Limits;
   /** What could not be used and why, without values; the CLI shows these. */
   problems: string[];
+  /** config.json's `mcpServers` as written; the MCP service reads it server by server (mcp/service.ts). */
+  mcpServers?: unknown;
+  /** Which of their tools the model may be offered: research unless the file says. */
+  mcpMode: McpMode;
 };
 
 export async function loadSettings(
@@ -289,6 +298,10 @@ export async function loadSettings(
   );
   const resolved = resolveLimits(file.limits, given);
   problems.push(...resolved.problems);
+  // An unreadable mode is research, said as a problem: it is the one that reads only.
+  const mode = mcpMode.safeParse(file.mcpMode ?? "research");
+  if (!mode.success)
+    problems.push(`${CONFIG_FILE}: mcpMode must be one of ${MCP_MODES.join(", ")}; research is used`);
   return {
     ...(model ? { model } : {}),
     connected,
@@ -307,6 +320,8 @@ export async function loadSettings(
     keyFrom,
     limits: resolved.limits,
     problems,
+    ...(file.mcpServers === undefined ? {} : { mcpServers: file.mcpServers }),
+    mcpMode: mode.success ? mode.data : "research",
   };
 }
 
@@ -354,6 +369,8 @@ async function readConfigFile(
   limits?: unknown;
   reasoning?: unknown;
   modelNamed?: boolean;
+  mcpServers?: unknown;
+  mcpMode?: unknown;
 }> {
   let text: string;
   try {
@@ -376,11 +393,16 @@ async function readConfigFile(
     limits?: unknown;
     reasoning?: unknown;
     modelNamed?: boolean;
+    mcpServers?: unknown;
+    mcpMode?: unknown;
   } = {
     ...(json.reasoning === undefined ? {} : { reasoning: json.reasoning }),
     ...(model === undefined ? {} : { modelNamed: true }),
     ...(json.sync === undefined ? {} : { sync: json.sync }),
     ...(json.limits === undefined ? {} : { limits: json.limits }),
+    // Read as written: the MCP service checks each server on its own, so one bad server is the only one lost.
+    ...(json.mcpServers === undefined ? {} : { mcpServers: json.mcpServers }),
+    ...(json.mcpMode === undefined ? {} : { mcpMode: json.mcpMode }),
   };
   if (typeof model === "string") {
     const choice = parseChoice(model, (problem) =>

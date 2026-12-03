@@ -6,9 +6,10 @@
  */
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { writeAtomic } from "../config/index.js";
+import { resolvePaths, writeAtomic } from "../config/index.js";
 import { errorText, message } from "../contracts/index.js";
 import type { McpControl } from "../mcp/control.js";
+import type { McpServerState } from "../mcp/lifecycle.js";
 import { CHANGELOG } from "./changelog.generated.js";
 import type { Copied } from "./clipboard.js";
 import { BACK, type FormUI } from "./form/form-ui.js";
@@ -99,6 +100,15 @@ const KEYS: [string, string][] = [
   ["Ctrl+D", "leave (with an empty input)"],
 ];
 
+/** The `/mcp` subcommands, for `/mcp` (its status section follows them). */
+const MCP_SUBCOMMANDS: [string, string][] = [
+  ["status", "every server: its state, transport, tools and errors, and the mode"],
+  ["tools [server]", "each tool as the agents name it, and why one is not offered"],
+  ["reconnect <server>", "connect a server again"],
+  ["enable <server>", "start a server, or keep it in the session"],
+  ["disable <server>", "close a server and keep it out of the session"],
+];
+
 export const COMMANDS: readonly Command[] = [
   {
     name: "help",
@@ -130,6 +140,7 @@ export const COMMANDS: readonly Command[] = [
         ["context", info.contextWindow ? message("app.tokens", { count: info.contextWindow }) : undefined],
         ["data", info.data],
         ["sync", info.sync],
+        ["mcp", info.mcp],
         ["session", info.session],
         ["version", info.version],
       ];
@@ -189,6 +200,37 @@ export const COMMANDS: readonly Command[] = [
     whileRunning: true,
     run(context, args) {
       showCatalog(context, context.info.skills ?? [], args, "skill");
+    },
+  },
+  {
+    name: "mcp",
+    summary: "the MCP servers: their state and tools; reconnect, enable or disable one",
+    whileRunning: true,
+    run(context, args) {
+      // The subcommand, then the server for the ones that take one.
+      const [sub = "", typed = ""] = args.split(/\s+/);
+      const control = context.mcp;
+      if (!control) {
+        return context.notice(
+          "warn",
+          message("app.mcpNone", {
+            path: homePath(resolvePaths().config),
+            example: "config/mcp.example.json",
+          }),
+        );
+      }
+      if (sub === "" || sub === "status") return showMcp(context, control, sub === "status");
+      if (sub === "tools") {
+        const server = typed ? mcpNamed(context, control, typed) : undefined;
+        if (server || !typed) showMcpTools(context, control, server ? [server] : control.states());
+        return;
+      }
+      if (sub !== "reconnect" && sub !== "enable" && sub !== "disable") {
+        return context.notice("warn", message("app.mcpUnknown", { sub }));
+      }
+      if (!typed) return context.notice("warn", message("app.mcpNeedsServer", { sub }));
+      const server = mcpNamed(context, control, typed);
+      if (server) void mcpAction(context, control, sub, server.name);
     },
   },
   {
@@ -409,6 +451,118 @@ function showCatalog(
 /** Text as one paragraph: its line breaks as spaces. */
 function oneParagraph(text: string): string {
   return text.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * `/mcp` and `/mcp status`: with `status`, the mode and every server, one row each (its state, tools and
+ * transport; what keeps it from working, its error or a variable it needs, as the warning); without it, the
+ * subcommands and the servers in a few words.
+ */
+function showMcp(context: CommandContext, control: McpControl, status: boolean): void {
+  const states = control.states();
+  const sections: ListSection[] = [
+    ...(status ? [] : [{ rows: MCP_SUBCOMMANDS.map(([name, text]) => ({ name: `/mcp ${name}`, text })) }]),
+    {
+      labels: true,
+      rows: [
+        ...(status ? [{ name: "mode", text: control.mode() }] : []),
+        {
+          name: "servers",
+          text: message("app.mcpSummary", {
+            ready: states.filter((state) => state.status === "ready").length,
+            of: states.length,
+            tools: message("app.toolCount", {
+              count: states.reduce((count, state) => count + state.tools, 0),
+            }),
+          }),
+        },
+      ],
+    },
+    ...(status ? [{ rows: states.map(mcpServerRow) }] : []),
+  ];
+  context.list({ sections });
+}
+
+/** A server as `/mcp status` lists it; its error and the variables it needs are the row's warning. */
+function mcpServerRow(state: McpServerState) {
+  const problems = [
+    state.error,
+    ...(state.missingEnv ?? []).map((variable) => message("app.mcpNeedsEnv", { variable })),
+  ].filter((problem) => problem);
+  return {
+    name: state.name,
+    text: `${state.status}, ${message("app.toolCount", { count: state.tools })}, ${state.transport}`,
+    ...(problems.length ? { warn: problems.join("; ") } : {}),
+  };
+}
+
+/**
+ * `/mcp tools`: each server's tools as the agents name them, with the server's own name when it differs, and
+ * why one is not offered as the warning.
+ */
+function showMcpTools(
+  context: CommandContext,
+  control: McpControl,
+  servers: readonly McpServerState[],
+): void {
+  context.list({
+    sections: servers.map((server) => {
+      const tools = control.toolsOf(server.name);
+      return {
+        heading: server.name,
+        rows: tools.map((tool) => ({
+          name: tool.name,
+          ...(tool.name === tool.tool ? {} : { text: `→ ${tool.tool}` }),
+          ...(tool.blocked ? { warn: tool.blocked } : {}),
+        })),
+        ...(tools.length ? {} : { note: message("app.mcpNoTools", { status: server.status }) }),
+      };
+    }),
+  });
+}
+
+/** The server named, in any case, or undefined after a notice that there is none. */
+function mcpNamed(context: CommandContext, control: McpControl, typed: string): McpServerState | undefined {
+  const server = control.states().find((state) => state.name.toLowerCase() === typed.toLowerCase());
+  if (!server) context.notice("warn", message("app.mcpNoneNamed", { name: typed }));
+  return server;
+}
+
+/**
+ * `/mcp reconnect|enable|disable <server>`: awaits the server, then says what it came to, read back from the
+ * states. A rejection (a server that cannot be enabled) is an error notice, never one left unhandled: the run
+ * has returned by then.
+ */
+async function mcpAction(
+  context: CommandContext,
+  control: McpControl,
+  action: "reconnect" | "enable" | "disable",
+  name: string,
+): Promise<void> {
+  const failed = (reason: string) =>
+    context.notice(
+      "error",
+      message("app.mcpFailed", { name, action: action === "enable" ? "start" : action, reason }),
+    );
+  try {
+    if (action === "disable") {
+      await control.setEnabled(name, false);
+      context.say([message("app.mcpDisabled", { name })]);
+      return;
+    }
+    await (action === "reconnect" ? control.reconnect(name) : control.setEnabled(name, true));
+    const state = control.states().find((candidate) => candidate.name === name);
+    if (state?.status === "ready") {
+      const tools = message("app.toolCount", { count: state.tools });
+      context.say([
+        message(action === "reconnect" ? "app.mcpReconnected" : "app.mcpEnabled", { name, tools }),
+      ]);
+    } else if (state?.status === "disabled") {
+      context.notice("warn", message("app.mcpIsDisabled", { name }));
+    } else failed(state?.error ?? state?.status ?? "");
+  } catch (failure) {
+    failed(errorText(failure));
+  }
 }
 
 /** The commands matching what follows the slash, best first (see match.ts), else in registry order. */

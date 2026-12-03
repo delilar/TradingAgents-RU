@@ -472,6 +472,25 @@ event odds from Polymarket; the rest is not available.
   "app.catalogOne": ({ kind }: { kind: "agent" | "skill" }) => `/${kind}s <name> shows one in full.`,
   "app.helpCommands": () => "Commands",
   "app.helpKeys": () => "Keys",
+  // MCP servers (/mcp)
+  "app.mcpNone": ({ path, example }: { path: string; example: string }) =>
+    `No MCP servers are configured: name them under "mcpServers" in ${path}; ${example} shows how.`,
+  "app.mcpUnknown": ({ sub }: { sub: string }) => `${sub} is not an /mcp subcommand; /mcp lists them.`,
+  "app.mcpNeedsServer": ({ sub }: { sub: string }) => `Usage: /mcp ${sub} <server>`,
+  "app.mcpNoneNamed": ({ name }: { name: string }) => `No MCP server named ${name}: /mcp status lists them.`,
+  /** The servers in a few words: "2 of 3 ready, 14 tools". */
+  "app.mcpSummary": ({ ready, of, tools }: { ready: number; of: number; tools: string }) =>
+    `${ready} of ${of} ready, ${tools}`,
+  "app.mcpNeedsEnv": ({ variable }: { variable: string }) => `needs ${variable} set in the environment`,
+  "app.mcpNoTools": ({ status }: { status: string }) => `no tools (${status})`,
+  "app.mcpReconnected": ({ name, tools }: { name: string; tools: string }) =>
+    `${name} reconnected, ${tools}.`,
+  "app.mcpEnabled": ({ name, tools }: { name: string; tools: string }) => `${name} enabled, ${tools}.`,
+  "app.mcpDisabled": ({ name }: { name: string }) => `${name} disabled.`,
+  "app.mcpIsDisabled": ({ name }: { name: string }) => `${name} is disabled: /mcp enable ${name} starts it.`,
+  /** `action`: "reconnect", "start" or "disable". */
+  "app.mcpFailed": ({ name, action, reason }: { name: string; action: string; reason: string }) =>
+    `${name} did not ${action}: ${reason}.`,
   "agentFiles.skipped": ({ path, problem }: { path: string; problem: string }) =>
     `${path} is not used: ${problem}`,
   "agentFiles.warning": ({ path, problem }: { path: string; problem: string }) => `${path}: ${problem}`,

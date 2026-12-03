@@ -33,6 +33,7 @@ import { type ProviderDeps, providerOf } from "../models/providers.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
 import type { EvidenceStore } from "../tools/evidence-store.js";
 import { evidenceTool, ToolRegistry } from "../tools/index.js";
+import type { Tool } from "../tools/tool.js";
 import { Engine, type RestoredState } from "./engine.js";
 import { Memory } from "./memory.js";
 import type { ClosesSource } from "./settlement.js";
@@ -68,6 +69,8 @@ type EngineSettings = {
   catalog?: Catalog;
   /** Whether a person is there to answer the main agent's questions (the terminal UI). */
   asks?: boolean;
+  /** The MCP servers' tools (mcp/service.ts): offered like data tools, to every agent. */
+  mcpTools?: Tool[];
 };
 
 /**
@@ -180,7 +183,11 @@ export function createEngine(settings: EngineSettings): Engine {
   const offered = dataTools(data, clock);
   // Every tool is offered; one whose data no source here serves says so when called, and the
   // session shows the sign-up nudge then (once).
-  const tools = offered.map(([, tool]) => tool);
+  // An MCP tool named like a built-in one is left out: the registry takes each name once, and the built-in stays.
+  const mcp = (settings.mcpTools ?? []).filter(
+    (tool) => !offered.some(([, own]) => own.name === tool.name),
+  );
+  const tools = [...offered.map(([, tool]) => tool), ...mcp];
   const capabilityOf = new Map(offered.map(([capability, tool]) => [tool.name, capability]));
   const hasMarketData = served.has("priceHistory");
   const missing = [...new Set(offered.map(([capability]) => capability))].filter((c) => !served.has(c));

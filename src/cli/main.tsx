@@ -43,6 +43,7 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
+import { type McpService, mcpServiceFromSettings } from "../mcp/service.js";
 import { type Args, EXIT_USAGE, misuseOf, parse, USAGE } from "./args.js";
 import type { ChatControls } from "./ChatApp.js";
 import { FlowCancelledError } from "./form/form-ui.js";
@@ -69,6 +70,9 @@ import { checkForUpdate, releaseLookup, skipVersion, updateSource } from "./upda
 
 /** Set when the app left a turn that would not stop: its timers and requests must not keep the process. */
 let endNow = false;
+
+/** The MCP servers of this run, once the settings named any; closed on every way out (see below). */
+let mcp: McpService | undefined;
 
 async function main(argv: string[]): Promise<number> {
   let parsed: Args;
@@ -269,6 +273,8 @@ async function main(argv: string[]): Promise<number> {
         // A question the agent asks needs a person to answer it: none is there in a headless run.
         asks: !headless,
         ...(catalog ? { catalog } : {}),
+        // Read as the engine is built, so a server that came back since (/mcp) is among the tools now.
+        ...(mcp ? { mcpTools: mcp.tools() } : {}),
         ...init,
       });
     // Sessions are copied to Tauric only when sync is on, and never without a Tauric key.
