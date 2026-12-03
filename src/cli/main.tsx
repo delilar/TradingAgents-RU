@@ -43,6 +43,7 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
+import { tinvestProvider } from "../markets/moex/providers/tinvest.js";
 import { type McpService, mcpServiceFromSettings } from "../mcp/service.js";
 import { type Args, EXIT_USAGE, misuseOf, parse, USAGE } from "./args.js";
 import type { ChatControls } from "./ChatApp.js";
@@ -110,7 +111,7 @@ async function main(argv: string[]): Promise<number> {
   // A limit given on the command line that cannot be used stops the run before it starts.
   const given = resolveLimits(flags.layer);
   // The user's agents and skills beside the built-in ones.
-  const catalog: Catalog | undefined = await (async () => {
+  let catalog: Catalog | undefined = await (async () => {
     try {
       return await loadCatalog(
         { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
@@ -120,7 +121,7 @@ async function main(argv: string[]): Promise<number> {
       return undefined;
     }
   })();
-  const refused = [...flags.problems, ...given.problems, ...agentLimitProblems(given.limits, catalog)];
+  const refused = [...flags.problems, ...given.problems];
   if (refused.length) {
     toErr(`${refused.join("\n")}\n\n${USAGE}\n`);
     return EXIT_USAGE;
@@ -170,6 +171,23 @@ async function main(argv: string[]): Promise<number> {
     startup = await resolveStartup(modelFlags, startupDeps, { interactive: !headless });
   }
   const settings = startup.settings;
+  if (startup.kind === "ready" && settings.model) {
+    mcp = mcpServiceFromSettings(settings, process.env, paths.home);
+    await mcp?.start();
+    if (mcp) {
+      // Discover user agents against native and external tool names together.
+      catalog = await loadCatalog(
+        { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
+        [...dataToolNames(), ...mcp.tools().map((tool) => tool.name)],
+      ).catch(() => catalog);
+    }
+  }
+  // MCP-only custom agents cannot be validated until their external tool names have been discovered.
+  const agentProblems = agentLimitProblems(given.limits, catalog);
+  if (agentProblems.length) {
+    toErr(`${agentProblems.join("\n")}\n\n${USAGE}\n`);
+    return EXIT_USAGE;
+  }
   // The route the session runs on, as the choice read it: checked again once the session is held.
   const ran = startup.kind === "ready" ? startup.route : undefined;
   // Those left are config.json's: the command line's were refused above.
@@ -255,6 +273,13 @@ async function main(argv: string[]): Promise<number> {
   /** What a session on `chosen`'s model runs with: its engine, its window, and where it is copied. */
   const runOn = async (chosen: Settings & { model: ModelRoute }): Promise<RunsOn> => {
     const { model } = chosen;
+    if (mcp) {
+      // /mcp enable or reconnect may make previously unavailable custom agent patterns resolvable.
+      catalog = await loadCatalog(
+        { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
+        [...dataToolNames(), ...mcp.tools().map((tool) => tool.name)],
+      ).catch(() => catalog);
+    }
     const context = await resolveContextWindow(model, { chatgptAuthPath: paths.chatgptAuth });
     const build: EngineBuilder = (init) =>
       createEngine({
@@ -275,6 +300,11 @@ async function main(argv: string[]): Promise<number> {
         ...(catalog ? { catalog } : {}),
         // Read as the engine is built, so a server that came back since (/mcp) is among the tools now.
         ...(mcp ? { mcpTools: mcp.tools() } : {}),
+        ...(mcp?.control
+          .states()
+          .some((state) => state.name === (chosen.moexServer ?? "t-invest") && state.status === "ready")
+          ? { moexProvider: tinvestProvider({ caller: mcp.caller, server: chosen.moexServer ?? "t-invest" }) }
+          : {}),
         ...init,
       });
     // Sessions are copied to Tauric only when sync is on, and never without a Tauric key.
@@ -400,6 +430,7 @@ async function main(argv: string[]): Promise<number> {
       chooseRoute,
       report,
       controls,
+      ...(mcp ? { mcp: mcp.control } : {}),
       notices,
       early,
       resumed,
@@ -477,10 +508,14 @@ async function openSession(
 }
 
 // A failure no command answers itself (a file that cannot be written, say) is said in one line.
-process.exitCode = await main(process.argv.slice(2)).catch((error: unknown) => {
-  const reason = errorText(error).replace(/\s+/g, " ").trim();
-  toErr(`${message("cli.failed", { reason })}\n`);
-  return 1;
-});
+process.exitCode = await main(process.argv.slice(2))
+  .catch((error: unknown) => {
+    const reason = errorText(error).replace(/\s+/g, " ").trim();
+    toErr(`${message("cli.failed", { reason })}\n`);
+    return 1;
+  })
+  .finally(async () => {
+    await mcp?.close();
+  });
 // The session is closed by now; what the abandoned turn still holds open is not waited for.
 if (endNow) process.exit();

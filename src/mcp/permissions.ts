@@ -68,30 +68,33 @@ const ACTS = new Set([...TRADING, ...WRITES]);
 const TRADED = new Set(["order", "trade", "deal", "bid", "offer", "position"]);
 
 /**
- * What a tool does. The server's `readOnlyHint` is trusted first; a sandbox tool writes but to a sandbox account.
- * Else the name's words decide, erring towards blocking: a name that only names what is traded (order_book,
+ * What a tool does. Known mutation names cannot be made readable by a server hint; a sandbox tool writes
+ * to a sandbox account. Explicit mutation hints also prevent unknown tools from being treated as reads.
+ * The name's words decide otherwise: a name that only names what is traded (order_book,
  * positions, orders_history) reads, since reading orders is not trading them, and no heuristic can be sure; a
  * server that wants better should say so in its annotations.
  */
 export function classifyTool(info: McpToolInfo): ToolClass {
   const { name, annotations } = info;
-  if (annotations?.readOnlyHint === true) return "read";
   if (SANDBOX.test(name)) return "write";
   const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
   const [first] = words;
   // What is traded, plural or not.
   const traded = words.some((word) => TRADED.has(word.replace(/s$/, "")));
-  if (first && READS.has(first)) return "read";
+  const writesHint = annotations?.readOnlyHint === false || annotations?.destructiveHint === true;
+  if (first && READS.has(first)) return writesHint ? "write" : "read";
   if (words.some((word) => TRADING.has(word))) return "trade";
   // A traded thing alone ("order", "trade") is the verb to a trader; the plural alone ("positions") is what is read.
   const acted = words.some((word) => ACTS.has(word));
   if (traded && (acted || (words.length === 1 && first !== undefined && TRADED.has(first)))) {
     return "trade";
   }
-  if (words.some((word) => WRITES.has(word))) return "write";
+  if (words.some((word) => WRITES.has(word)) || writesHint) return "write";
   return "read";
 }
 

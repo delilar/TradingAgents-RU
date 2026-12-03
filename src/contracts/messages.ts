@@ -477,16 +477,21 @@ event odds from Polymarket; the rest is not available.
     `No MCP servers are configured: name them under "mcpServers" in ${path}; ${example} shows how.`,
   "app.mcpUnknown": ({ sub }: { sub: string }) => `${sub} is not an /mcp subcommand; /mcp lists them.`,
   "app.mcpNeedsServer": ({ sub }: { sub: string }) => `Usage: /mcp ${sub} <server>`,
+  "app.mcpUsage": ({ sub }: { sub: string }) =>
+    `Usage: /mcp ${sub}${sub === "tools" ? " [server]" : sub === "status" ? "" : " <server>"}`,
+  "app.mcpAmbiguous": ({ name }: { name: string }) =>
+    `More than one MCP server matches ${name}: use the exact name from /mcp status.`,
   "app.mcpNoneNamed": ({ name }: { name: string }) => `No MCP server named ${name}: /mcp status lists them.`,
   /** The servers in a few words: "2 of 3 ready, 14 tools". */
   "app.mcpSummary": ({ ready, of, tools }: { ready: number; of: number; tools: string }) =>
-    `${ready} of ${of} ready, ${tools}`,
+    `${ready} of ${of} ready, ${tools} allowed`,
   "app.mcpNeedsEnv": ({ variable }: { variable: string }) => `needs ${variable} set in the environment`,
   "app.mcpNoTools": ({ status }: { status: string }) => `no tools (${status})`,
   "app.mcpReconnected": ({ name, tools }: { name: string; tools: string }) =>
-    `${name} reconnected, ${tools}.`,
-  "app.mcpEnabled": ({ name, tools }: { name: string; tools: string }) => `${name} enabled, ${tools}.`,
-  "app.mcpDisabled": ({ name }: { name: string }) => `${name} disabled.`,
+    `${name} reconnected, ${tools} discovered. Use /new, /resume or /model to refresh the session's tools.`,
+  "app.mcpEnabled": ({ name, tools }: { name: string; tools: string }) =>
+    `${name} enabled for this app session, ${tools} discovered. Use /new, /resume or /model to refresh the session's tools.`,
+  "app.mcpDisabled": ({ name }: { name: string }) => `${name} disabled for this app session.`,
   "app.mcpIsDisabled": ({ name }: { name: string }) => `${name} is disabled: /mcp enable ${name} starts it.`,
   /** `action`: "reconnect", "start" or "disable". */
   "app.mcpFailed": ({ name, action, reason }: { name: string; action: string; reason: string }) =>

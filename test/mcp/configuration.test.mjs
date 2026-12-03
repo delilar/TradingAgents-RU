@@ -47,7 +47,7 @@ test("a stdio server resolves with the defaults, ${NAME} filled from the environ
       enabled: true,
       timeoutMs: MCP_CONNECT_TIMEOUT_MS,
       toolTimeoutMs: MCP_TOOL_TIMEOUT_MS,
-      allow: [],
+      allow: undefined,
       deny: [],
     },
   ]);
@@ -157,4 +157,20 @@ test("mcpServersSchema checks the whole field at once", () => {
   assert.equal(mcpServersSchema.safeParse({ "bad name": { command: "npx" } }).success, false);
   assert.equal(mcpServersSchema.safeParse({ a: { transport: "http" } }).success, false);
   assert.equal(mcpServersSchema.safeParse("npx").success, false);
+});
+
+test("an omitted allow list differs from an explicit empty whitelist", () => {
+  const { servers, problems } = resolveMcpServers(
+    {
+      omitted: { command: "node" },
+      empty: { command: "node", allow: [] },
+      listed: { command: "node", allow: ["get_*"] },
+    },
+    {},
+    baseDir,
+  );
+  assert.deepEqual(problems, []);
+  assert.equal(servers[0].allow, undefined);
+  assert.deepEqual(servers[1].allow, []);
+  assert.deepEqual(servers[2].allow, ["get_*"]);
 });

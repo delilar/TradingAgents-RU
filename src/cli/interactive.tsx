@@ -29,6 +29,7 @@ import {
   SessionError,
   type SyncSetup,
 } from "../engine/index.js";
+import type { McpControl } from "../mcp/control.js";
 import {
   ChatApp,
   type ChatControls,
@@ -72,6 +73,7 @@ type ChatWiring = {
   chooseRoute(route: RouteName): Promise<RunsOn>;
   report(problem: string): void;
   controls: ChatControls;
+  mcp?: McpControl;
   /** Notices for the first screen; `early` is read as the app is drawn, so problems found until then join. */
   notices: readonly string[];
   early: readonly string[];
@@ -148,6 +150,7 @@ export async function openChat(wiring: ChatWiring): Promise<OpenChat> {
         notices={[...wiring.notices, ...wiring.early]}
         earlier={session.replay}
         controls={controls}
+        {...(wiring.mcp ? { mcp: wiring.mcp } : {})}
         info={info}
         history={history}
         setup={{

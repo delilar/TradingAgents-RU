@@ -26,6 +26,7 @@ import {
   type SamplingSettings,
 } from "../contracts/index.js";
 import { KEYS, type Limits } from "../contracts/limits.js";
+import { MCP_SERVER_NAME } from "../mcp/configuration.js";
 import type { McpMode } from "../mcp/permissions.js";
 import { UnsafeFileError, writePrivate } from "../store/index.js";
 import { type CredentialName, credentialKey, readCredentials, writeCredentials } from "./credentials.js";
@@ -49,6 +50,7 @@ const contextWindow = z.number().int().min(4_096);
 /** config.json `mcpMode`: which of the MCP servers' tools the model may be offered (mcp/permissions.ts). */
 const MCP_MODES = ["research", "portfolio", "sandbox"] as const;
 const mcpMode = z.enum(MCP_MODES);
+const moexConfig = z.object({ server: z.string().regex(MCP_SERVER_NAME) }).strict();
 
 /** An OpenAI-compatible server's settings, each checked on its own: one bad field drops only itself. */
 const serverFields = {
@@ -108,6 +110,8 @@ export type Settings = {
   mcpServers?: unknown;
   /** Which of their tools the model may be offered: research unless the file says. */
   mcpMode: McpMode;
+  /** The configured T-Invest MCP server used by the normalized MOEX adapter; t-invest when unset. */
+  moexServer?: string;
 };
 
 export async function loadSettings(
@@ -302,6 +306,9 @@ export async function loadSettings(
   const mode = mcpMode.safeParse(file.mcpMode ?? "research");
   if (!mode.success)
     problems.push(`${CONFIG_FILE}: mcpMode must be one of ${MCP_MODES.join(", ")}; research is used`);
+  const moex = moexConfig.safeParse(file.moex);
+  if (file.moex !== undefined && !moex.success)
+    problems.push(`${CONFIG_FILE}: moex must name an MCP server as { server: "name" }; t-invest is used`);
   return {
     ...(model ? { model } : {}),
     connected,
@@ -322,6 +329,7 @@ export async function loadSettings(
     problems,
     ...(file.mcpServers === undefined ? {} : { mcpServers: file.mcpServers }),
     mcpMode: mode.success ? mode.data : "research",
+    ...(moex.success ? { moexServer: moex.data.server } : {}),
   };
 }
 
@@ -371,6 +379,7 @@ async function readConfigFile(
   modelNamed?: boolean;
   mcpServers?: unknown;
   mcpMode?: unknown;
+  moex?: unknown;
 }> {
   let text: string;
   try {
@@ -395,6 +404,7 @@ async function readConfigFile(
     modelNamed?: boolean;
     mcpServers?: unknown;
     mcpMode?: unknown;
+    moex?: unknown;
   } = {
     ...(json.reasoning === undefined ? {} : { reasoning: json.reasoning }),
     ...(model === undefined ? {} : { modelNamed: true }),
@@ -403,6 +413,7 @@ async function readConfigFile(
     // Read as written: the MCP service checks each server on its own, so one bad server is the only one lost.
     ...(json.mcpServers === undefined ? {} : { mcpServers: json.mcpServers }),
     ...(json.mcpMode === undefined ? {} : { mcpMode: json.mcpMode }),
+    ...(json.moex === undefined ? {} : { moex: json.moex }),
   };
   if (typeof model === "string") {
     const choice = parseChoice(model, (problem) =>

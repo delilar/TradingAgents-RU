@@ -32,7 +32,7 @@ export const mcpServerConfigSchema = z
     enabled: z.boolean().default(true),
     timeoutMs: z.number().int().positive().optional(),
     toolTimeoutMs: z.number().int().positive().optional(),
-    allow: z.array(z.string()).default([]),
+    allow: z.array(z.string()).optional(),
     deny: z.array(z.string()).default([]),
   })
   .superRefine((server, context) => {
@@ -63,8 +63,8 @@ export type ResolvedMcpServer = {
   readonly enabled: boolean;
   readonly timeoutMs: number;
   readonly toolTimeoutMs: number;
-  /** Tool name patterns (`*` allowed) of this server that the user may call without asking. */
-  readonly allow: string[];
+  /** Optional whitelist; an explicit empty list permits no tools. */
+  readonly allow: string[] | undefined;
   /** The ones it may never call. */
   readonly deny: string[];
 };

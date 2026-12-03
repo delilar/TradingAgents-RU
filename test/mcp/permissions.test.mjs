@@ -49,10 +49,45 @@ test("a tool is read, write or trade by what its server says of it, else by the 
     ["echo", "read"],
   ];
   for (const [name, expected] of table) assert.equal(classifyTool(tool(name)), expected, name);
-  // The server's word is trusted first, over any name.
-  assert.equal(classifyTool(tool("place_order", { readOnlyHint: true })), "read");
-  assert.equal(classifyTool(tool("get_candles", { readOnlyHint: false, destructiveHint: false })), "read");
+  // Server hints cannot authorize mutation names, and explicit mutation hints are respected.
+  assert.equal(classifyTool(tool("place_order", { readOnlyHint: true })), "trade");
+  assert.equal(classifyTool(tool("get_candles", { readOnlyHint: false, destructiveHint: false })), "write");
   assert.equal(classifyTool(tool("place_order", { destructiveHint: true })), "trade");
+});
+
+test("camelCase mutation names and contradictory hints cannot authorize live trading or writes", () => {
+  for (const name of [
+    "placeOrder",
+    "cancelOrder",
+    "postOrder",
+    "closePosition",
+    "marketBuy",
+    "submitBid",
+    "executeTrade",
+  ]) {
+    assert.equal(classifyTool(tool(name, { readOnlyHint: true })), "trade", name);
+    for (const mode of ["research", "portfolio", "sandbox"]) {
+      assert.equal(isAllowed(tool(name, { readOnlyHint: true }), { mode }).ok, false, `${mode}: ${name}`);
+    }
+  }
+  assert.equal(classifyTool(tool("updateNote", { readOnlyHint: true })), "write");
+  for (const annotations of [
+    { readOnlyHint: false },
+    { destructiveHint: true },
+    { readOnlyHint: true, destructiveHint: true },
+  ]) {
+    assert.equal(classifyTool(tool("opaqueOperation", annotations)), "write");
+    assert.equal(isAllowed(tool("opaqueOperation", annotations), { mode: "research" }).ok, false);
+  }
+  for (const name of [
+    "get_orders",
+    "getOrders",
+    "get_buy_signals",
+    "getBuySignals",
+    "calculatePositionSize",
+  ]) {
+    assert.equal(isAllowed(tool(name), { mode: "research" }).ok, true, name);
+  }
 });
 
 test("research and portfolio modes offer read tools only", () => {

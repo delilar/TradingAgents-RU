@@ -30,6 +30,7 @@ import {
 } from "../contracts/index.js";
 import { APP } from "../contracts/limits.js";
 import type { AskOptions, Deleted, SessionSummary, Turn } from "../engine/index.js";
+import type { McpControl } from "../mcp/control.js";
 import { CommandMenu, menuHeight } from "./CommandMenu.js";
 import { Composer, composerHeight } from "./Composer.js";
 import { copyText } from "./clipboard.js";
@@ -189,6 +190,7 @@ type Phase = "idle" | "running" | "cancelling" | "settled";
 
 export function ChatApp({
   engine,
+  mcp,
   notices = [],
   earlier,
   controls,
@@ -200,6 +202,7 @@ export function ChatApp({
   news,
 }: {
   engine: Asker;
+  mcp?: McpControl;
   notices?: readonly string[];
   earlier?: Earlier;
   controls?: ChatControls;
@@ -574,6 +577,7 @@ export function ChatApp({
             ...(sessionId.current ? { session: sessionId.current } : {}),
             ...(modelNow.current.model ? modelNow.current : {}),
           },
+          ...(mcp ? { mcp } : {}),
           say: (lines, links) => dispatch({ type: "local.lines", lines, ...(links ? { links } : {}) }),
           notice: (level, text) => dispatch({ type: "local.notice", level, text }),
           list: (list, links) => dispatch({ type: "local.list", list, ...(links ? { links } : {}) }),
@@ -595,7 +599,7 @@ export function ChatApp({
         args,
       );
     },
-    [info, leave, openSetup, startNew, resumePick, runFlow, stdout],
+    [info, mcp, leave, openSetup, startNew, resumePick, runFlow, stdout],
   );
 
   /** Ask `question` now in `mode`: written as it is sent, before anything of its turn. */

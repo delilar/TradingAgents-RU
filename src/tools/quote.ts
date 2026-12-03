@@ -41,7 +41,8 @@ export function quoteTool(quotes: Quotes) {
   return defineTool({
     name: "quote",
     description:
-      "Latest quotes of up to 20 instruments at once: a US-listed security (price, day " +
+      "Latest quotes of up to 20 instruments at once: a US-listed security or an explicit MOEX:SBER-style " +
+      "Russian listing through configured MCP data (price, day " +
       "change, session state, 52-week range, market cap), a futures contract's front month, a currency pair, a " +
       "crypto pair (24-hour change) or a price series.",
     kind: "data",

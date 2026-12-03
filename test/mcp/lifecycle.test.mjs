@@ -188,3 +188,64 @@ test("close while a server is still connecting ends the attempt at once, and lea
   assert.deepEqual(manager.states(), [{ name: "silent", status: "closed", transport: "stdio", tools: 0 }]);
   assert.deepEqual(await stranded(silent), []);
 });
+
+test("runtime call/list failures mask env and bare Bearer tokens without retaining unsafe causes", async () => {
+  const envSecret = "t-env-secret-473810";
+  const bearerSecret = "t-header-secret-839101";
+  let listings = 0;
+  const manager = createMcpManager({
+    servers: [
+      mockServer("private", {
+        env: { TOKEN: envSecret },
+        headers: { Authorization: `Bearer ${bearerSecret}` },
+      }),
+    ],
+    connect: async () => ({
+      listTools: async () => {
+        if (listings++ === 0) return [];
+        throw new Error(`list failed: ${envSecret}; header token ${bearerSecret}`);
+      },
+      call: async () => {
+        throw new Error(`call failed: ${envSecret}; Bearer ${bearerSecret}`, { cause: new Error(envSecret) });
+      },
+      close: async () => {},
+    }),
+  });
+  try {
+    await manager.start();
+    for (const result of [manager.call("private", "get_quote", {}), manager.listTools("private")]) {
+      await assert.rejects(result, (error) => {
+        assert.match(error.message, /failed/);
+        assert.match(error.message, /\*\*\*/);
+        assert.ok(!String(error.stack).includes(envSecret));
+        assert.ok(!String(error.stack).includes(bearerSecret));
+        assert.equal(error.cause, undefined);
+        return true;
+      });
+    }
+  } finally {
+    await manager.close();
+  }
+});
+
+test("runtime cancellation preserves AbortError identity when the caller's signal is aborted", async () => {
+  const stop = new AbortController();
+  const reason = new DOMException("cancelled", "AbortError");
+  const manager = createMcpManager({
+    servers: [mockServer("cancel")],
+    connect: async () => ({
+      listTools: async () => [],
+      call: async () => {
+        throw reason;
+      },
+      close: async () => {},
+    }),
+  });
+  try {
+    await manager.start();
+    stop.abort(reason);
+    await assert.rejects(manager.call("cancel", "get_quote", {}, stop.signal), (error) => error === reason);
+  } finally {
+    await manager.close();
+  }
+});

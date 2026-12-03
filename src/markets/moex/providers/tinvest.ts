@@ -7,8 +7,8 @@
  *
  * Listings: the key's ticker is resolved to the server's instrument UID by `find_instrument` (the server does
  * not resolve tickers itself), a share on the TQBR board and an index on SNDX preferred; a bare ticker is a US
- * listing and another venue's key is another source's. Prices are as traded, in RUB for shares and funds; a
- * bond's are in percent of nominal and a future's in points, as the server says. The server writes times as
+ * listing and another venue's key is another source's. Prices are as traded; currency and identifiers come
+ * from the instrument card. A bond's prices are in percent of nominal and a future's in points. Times are
  * Moscow wall time with their offset, and they are read as such: a daily bar by its session's Moscow date, a
  * quote's time as a UTC instant. The session under way is never a bar.
  */
@@ -17,7 +17,7 @@ import { isRecord } from "../../../config/json.js";
 import { addDays, errorText } from "../../../contracts/index.js";
 import type { DailyBar, DailyBars, DataProvider, Instrument, Quote } from "../../../data/capabilities.js";
 import { DataError } from "../../../data/errors.js";
-import { parseInstrument } from "../../../data/instrument-key.js";
+import { isInstrumentKey, parseInstrument } from "../../../data/instrument-key.js";
 import type { McpCaller } from "../../../mcp/registry.js";
 
 const NAME = "tinvest";
@@ -30,6 +30,11 @@ type Unit = "currency" | "percent_of_nominal" | "points";
 
 /** What `find_instrument` says of one listing (read.ts L294-300). */
 type Listing = { uid: string; ticker: string; name: string; classCode: string; instrumentType: string };
+type MoexInstrument = Instrument & {
+  identifiers: { secid: string; uid: string; isin: string | null; board: string };
+  lot: number | null;
+  country: string | null;
+};
 
 export function tinvestProvider(options: {
   caller: McpCaller;
@@ -41,6 +46,7 @@ export function tinvestProvider(options: {
 
   /** One tool's answer as the JSON the server puts in its first text item (helpers.ts ok()). */
   const ask = async (tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> => {
+    signal?.throwIfAborted();
     let result: unknown;
     try {
       result = await options.caller.call(server, tool, args, signal);
@@ -64,7 +70,8 @@ export function tinvestProvider(options: {
   /** The server's UID of a MOEX ticker: its TQBR (or SNDX) listing, else its only one. */
   const listingOf = async (ticker: string, signal?: AbortSignal): Promise<Listing> => {
     const answer = record(await ask("find_instrument", { query: ticker }, signal));
-    const listings = (Array.isArray(answer.items) ? answer.items : []).flatMap((item) => {
+    if (!Array.isArray(answer.items)) throw malformed("instrument search");
+    const listings = answer.items.flatMap((item) => {
       const row = isRecord(item) ? item : {};
       if (row.ticker !== ticker || typeof row.uid !== "string") return [];
       return [
@@ -77,11 +84,15 @@ export function tinvestProvider(options: {
         },
       ];
     });
-    const preferred = listings.find((one) => BOARDS.includes(one.classCode));
+    const preferred = BOARDS.flatMap((board) => listings.filter((one) => one.classCode === board))[0];
     if (preferred) return preferred;
     const only = listings.length === 1 ? listings[0] : undefined;
     if (only) return only;
     if (listings.length === 0) {
+      if (answer.truncated === true)
+        throw new DataError("unavailable", `T-Invest's truncated search did not resolve ${ticker}`, {
+          source: NAME,
+        });
       throw new DataError("no_data", `T-Invest has no instrument with ticker ${ticker}`, { source: NAME });
     }
     throw new DataError(
@@ -91,19 +102,38 @@ export function tinvestProvider(options: {
     );
   };
 
+  const metadataOf = async (key: string, listing: Listing, signal?: AbortSignal): Promise<MoexInstrument> => {
+    const card = record(await ask("get_instrument", { instrumentId: listing.uid }, signal));
+    if (card.uid !== listing.uid || card.ticker !== listing.ticker) throw malformed("instrument card");
+    return {
+      key,
+      name: listing.name,
+      venue: "MOEX",
+      currency: typeof card.currency === "string" && card.currency ? card.currency.toUpperCase() : null,
+      classification: { instrument_type: listing.instrumentType || null },
+      identifiers: {
+        secid: listing.ticker,
+        uid: listing.uid,
+        isin: typeof card.isin === "string" && card.isin ? card.isin : null,
+        board: listing.classCode,
+      },
+      lot: typeof card.lot === "number" && Number.isSafeInteger(card.lot) && card.lot > 0 ? card.lot : null,
+      country: typeof card.countryOfRisk === "string" && card.countryOfRisk ? card.countryOfRisk : null,
+    };
+  };
+
   const single = async (key: string, signal?: AbortSignal): Promise<Quote> => {
     const listing = await listingOf(moexTicker(key), signal);
     const answer = await ask("get_last_prices", { instrumentIds: [listing.uid] }, signal);
-    const row = (Array.isArray(answer) ? answer : []).find(
-      (one) => isRecord(one) && one.instrumentUid === listing.uid,
-    );
+    if (!Array.isArray(answer)) throw malformed("last prices");
+    const row = answer.find((one) => isRecord(one) && one.instrumentUid === listing.uid);
     if (!isRecord(row) || row.found !== true) {
       throw new DataError("no_data", `T-Invest has no last price for ${key}`, { source: NAME });
     }
     const unit = unitOf(row.priceUnit);
     const time = typeof row.time === "string" ? row.time : "";
     return {
-      instrument: instrumentOf(key, listing, unit),
+      instrument: await metadataOf(key, listing, signal),
       quote_kind: "last",
       price: priceOf(row.price),
       price_basis: basisOf(unit),
@@ -117,16 +147,25 @@ export function tinvestProvider(options: {
     window: { from: string; to: string },
     signal?: AbortSignal,
   ): Promise<DailyBars> => {
+    if (!validDate(window.from) || !validDate(window.to) || window.from > window.to) {
+      throw new DataError("invalid", "Daily history needs valid ISO dates with from <= to", { source: NAME });
+    }
     const listing = await listingOf(moexTicker(key), signal);
-    // `to` is inclusive on the server and a date is midnight UTC, three hours before the Moscow day starts.
+    // Explicit Moscow-midnight instants include the whole first day; bare ISO dates mean midnight UTC.
     const answer = record(
       await ask(
         "get_candles",
-        { instrumentId: listing.uid, from: window.from, to: addDays(window.to, 1), interval: "day" },
+        {
+          instrumentId: listing.uid,
+          from: moscowMidnight(window.from),
+          to: moscowMidnight(addDays(window.to, 1)),
+          interval: "day",
+        },
         signal,
       ),
     );
-    const candles = Array.isArray(answer.candles) ? answer.candles : [];
+    if (!Array.isArray(answer.candles)) throw malformed("candles");
+    const candles = answer.candles;
     if (candles.length === 0) {
       throw new DataError(
         "no_data",
@@ -145,7 +184,11 @@ export function tinvestProvider(options: {
     for (const raw of candles) {
       const row = isRecord(raw) ? raw : {};
       const date = typeof row.time === "string" ? row.time.slice(0, 10) : "";
-      if (date < window.from || date > window.to || date === today) continue;
+      if (!validDate(date) || instantOf(String(row.time)) === null) {
+        missing++;
+        continue;
+      }
+      if (date < window.from || date > window.to || date >= today) continue;
       const close = priceOf(row.close);
       if (close === null) {
         missing++;
@@ -170,7 +213,7 @@ export function tinvestProvider(options: {
     // Inline, the server keeps the newest 1500 candles and says so (read.ts MAX_CANDLES).
     const truncated = answer.truncated === true;
     return {
-      instrument: instrumentOf(key, listing, unit),
+      instrument: await metadataOf(key, listing, signal),
       price_basis: basisOf(unit),
       bars: shown,
       coverage: {
@@ -194,6 +237,7 @@ export function tinvestProvider(options: {
         // One by one: a listing that has no quote is said, and the rest stand.
         many: async (keys, call) => {
           const answers = await Promise.allSettled(keys.map((key) => single(key, call?.signal)));
+          call?.signal?.throwIfAborted();
           // None answered: the source's own failure is the answer, as for one quote.
           const first = answers[0];
           if (first?.status === "rejected" && answers.every((answer) => answer.status === "rejected")) {
@@ -238,6 +282,8 @@ function moexTicker(key: string): string {
       source: NAME,
     });
   }
+  if (!isInstrumentKey(key) || !ticker)
+    throw new DataError("invalid", `Invalid MOEX instrument key: ${key}`, { source: NAME });
   return ticker;
 }
 
@@ -299,15 +345,39 @@ function priceOf(value: unknown): number | null {
 
 function volumeOf(value: unknown): number | null {
   const volume = typeof value === "string" ? Number(value) : value;
-  return typeof volume === "number" && Number.isFinite(volume) && volume > 0 ? volume : null;
+  return typeof volume === "number" && Number.isFinite(volume) && volume >= 0 ? volume : null;
 }
 
-function instrumentOf(key: string, listing: Listing, unit: Unit | null): Instrument {
-  return {
-    key,
-    name: listing.name,
-    // The server does not say the currency; a MOEX share or fund trades in RUB, nothing else here does.
-    currency: unit === "currency" && ["share", "etf"].includes(listing.instrumentType) ? "RUB" : null,
-    classification: { instrument_type: listing.instrumentType || null },
-  };
+function malformed(part: string): DataError {
+  return new DataError("unavailable", `T-Invest returned malformed ${part}`, { source: NAME });
+}
+
+function validDate(date: string): boolean {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+  );
+}
+
+/** Midnight of a Moscow calendar day, including the historical UTC+4 offset. */
+function moscowMidnight(date: string): string {
+  const target = Date.parse(`${date}T00:00:00Z`);
+  const formatter = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  let instant = target;
+  for (let i = 0; i < 3; i++) {
+    const wall = formatter.format(new Date(instant)).replace(" ", "T");
+    instant += target - Date.parse(`${wall}Z`);
+  }
+  return new Date(instant).toISOString();
 }

@@ -18,7 +18,7 @@ import {
   type RouteName,
 } from "../contracts/index.js";
 import { DEFAULT_LIMITS, type Limits, MODEL, SYNC } from "../contracts/limits.js";
-import type { Capability, DailyBars, PriceHistory } from "../data/capabilities.js";
+import type { Capability, DailyBars, DataProvider, PriceHistory } from "../data/capabilities.js";
 import { DataError } from "../data/errors.js";
 import { PolymarketClient } from "../data/polymarket/client.js";
 import { polymarketProvider } from "../data/polymarket/provider.js";
@@ -28,6 +28,7 @@ import { TauricApplications } from "../data/tauric/applications.js";
 import { TauricClient } from "../data/tauric/client.js";
 import { tauricProvider } from "../data/tauric/provider.js";
 import { yahooProvider } from "../data/yahoo/provider.js";
+import { routeMoex } from "../markets/moex/routing.js";
 import { ChatGPTAuth } from "../models/chatgpt-auth.js";
 import { type ProviderDeps, providerOf } from "../models/providers.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
@@ -50,6 +51,8 @@ type EngineSettings = {
   fetch?: typeof globalThis.fetch;
   /** The data providers to use instead of this setup's own (recorded answers, say). */
   providers?: Providers;
+  /** Normalized MOEX data from MCP; explicit MOEX requests never enter foreign-market routes. */
+  moexProvider?: DataProvider;
   /** The model's context window in tokens; requests of the main agent and sub-agents are kept within it. */
   contextWindow?: number;
   /** What the model takes in and writes at most, when its catalog entry says. */
@@ -174,19 +177,36 @@ export function createEngine(settings: EngineSettings): Engine {
             ),
           ),
         };
-  const { capabilities: data, available: served } = route(
+  const { capabilities, available: nativeAvailable } = route(
     settings.providers ?? dataProviders(settings, clock),
     {
       ...(keyFix ? { keyFix } : {}),
     },
   );
+  const data = routeMoex(capabilities, settings.moexProvider);
+  const served = new Set(nativeAvailable);
+  for (const name of Object.keys(settings.moexProvider?.capabilities ?? {})) served.add(name as Capability);
   const offered = dataTools(data, clock);
   // Every tool is offered; one whose data no source here serves says so when called, and the
   // session shows the sign-up nudge then (once).
   // An MCP tool named like a built-in one is left out: the registry takes each name once, and the built-in stays.
-  const mcp = (settings.mcpTools ?? []).filter(
-    (tool) => !offered.some(([, own]) => own.name === tool.name),
-  );
+  const reserved = new Set([
+    ...offered.map(([, tool]) => tool.name),
+    ...computeTools().map((tool) => tool.name),
+    "evidence",
+    "run_agent",
+    "use_skill",
+    "ask_user",
+    "update_plan",
+    "save_note",
+    "record_decision",
+    "recall_memory",
+  ]);
+  const mcp = (settings.mcpTools ?? []).filter((tool) => {
+    if (reserved.has(tool.name)) return false;
+    reserved.add(tool.name);
+    return true;
+  });
   const tools = [...offered.map(([, tool]) => tool), ...mcp];
   const capabilityOf = new Map(offered.map(([capability, tool]) => [tool.name, capability]));
   const hasMarketData = served.has("priceHistory");
@@ -228,7 +248,18 @@ export function createEngine(settings: EngineSettings): Engine {
     const matched = matchTools(spec.tools, available);
     return matched.missing.length
       ? []
-      : [{ ...spec, tools: matched.tools, prompt: withSkills(spec, catalog.skills) }];
+      : [
+          {
+            ...spec,
+            tools: [
+              ...new Set([
+                ...matched.tools,
+                ...(spec.source === BUILT_IN ? mcp.map((tool) => tool.name) : []),
+              ]),
+            ],
+            prompt: withSkills(spec, catalog.skills),
+          },
+        ];
   });
   const skills = offeredSkills(agents, catalog.skills);
   return new Engine({

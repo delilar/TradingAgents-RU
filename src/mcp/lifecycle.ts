@@ -102,9 +102,18 @@ export function createMcpManager(options: McpManagerOptions): McpManager {
     return server.state;
   };
   const secrets = (config: ResolvedMcpServer) =>
-    [...Object.values(config.env), ...Object.values(config.headers)]
-      .filter((value) => value.length >= SECRET_MIN)
-      .sort((a, b) => b.length - a.length);
+    [
+      ...new Set([
+        ...[...Object.values(config.env), ...Object.values(config.headers)].filter(
+          (value) => value.length >= SECRET_MIN,
+        ),
+        // Servers may echo only the token, without the Authorization scheme.
+        ...Object.values(config.headers).flatMap((value) => {
+          const bearer = /^Bearer\s+(.+)$/i.exec(value)?.[1];
+          return bearer ? [bearer] : [];
+        }),
+      ]),
+    ].sort((a, b) => b.length - a.length);
   const redact = (text: string, hide: string[]) =>
     hide.reduce((out, secret) => out.replaceAll(secret, "***"), text);
   const disconnect = async (server: Entry) => {
@@ -157,6 +166,28 @@ export function createMcpManager(options: McpManagerOptions): McpManager {
     return server.client;
   };
 
+  /** Requests can fail long after startup; their errors reach tool evidence and the model too. */
+  const request = async <T>(
+    name: string,
+    signal: AbortSignal | undefined,
+    run: () => Promise<T>,
+  ): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      // Keep the caller's cancellation recognizable and preserve its original reason.
+      if (signal?.aborted && error instanceof Error && error.name === "AbortError") throw error;
+      const config = entries.get(name)?.config;
+      const original = error instanceof Error ? error.message : String(error);
+      const safe = redact(original, config ? secrets(config) : []);
+      if (safe === original) throw error;
+      const masked = new Error(safe);
+      if (error instanceof Error) masked.name = redact(error.name, config ? secrets(config) : []);
+      // Do not retain the original as a cause or stack: both can contain the credential.
+      throw masked;
+    }
+  };
+
   return {
     async start(signal) {
       // Already running servers are left alone: start is safe to repeat.
@@ -167,8 +198,9 @@ export function createMcpManager(options: McpManagerOptions): McpManager {
     },
     states: () => [...entries.values()].map((s) => s.state),
     // Both reject, never throw synchronously: a caller that only awaits gets every failure as a rejection.
-    listTools: async (name, signal) => connected(name).listTools(signal),
-    call: async (name, tool, args, signal) => connected(name).call(tool, args, signal),
+    listTools: async (name, signal) => request(name, signal, () => connected(name).listTools(signal)),
+    call: async (name, tool, args, signal) =>
+      request(name, signal, () => connected(name).call(tool, args, signal)),
     async reconnect(name) {
       const server = entry(name);
       await server.launching;

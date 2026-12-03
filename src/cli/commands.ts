@@ -140,7 +140,7 @@ export const COMMANDS: readonly Command[] = [
         ["context", info.contextWindow ? message("app.tokens", { count: info.contextWindow }) : undefined],
         ["data", info.data],
         ["sync", info.sync],
-        ["mcp", info.mcp],
+        ["mcp", context.mcp ? mcpSummary(context.mcp) : info.mcp],
         ["session", info.session],
         ["version", info.version],
       ];
@@ -208,7 +208,8 @@ export const COMMANDS: readonly Command[] = [
     whileRunning: true,
     run(context, args) {
       // The subcommand, then the server for the ones that take one.
-      const [sub = "", typed = ""] = args.split(/\s+/);
+      const parts = args.trim() ? args.trim().split(/\s+/) : [];
+      const [sub = "", typed = ""] = parts;
       const control = context.mcp;
       if (!control) {
         return context.notice(
@@ -218,6 +219,14 @@ export const COMMANDS: readonly Command[] = [
             example: "config/mcp.example.json",
           }),
         );
+      }
+      const takesServer = sub === "reconnect" || sub === "enable" || sub === "disable";
+      if (sub !== "" && sub !== "status" && sub !== "tools" && !takesServer) {
+        return context.notice("warn", message("app.mcpUnknown", { sub }));
+      }
+      const maxParts = sub === "tools" || takesServer ? 2 : 1;
+      if (parts.length > maxParts) {
+        return context.notice("warn", message("app.mcpUsage", { sub }));
       }
       if (sub === "" || sub === "status") return showMcp(context, control, sub === "status");
       if (sub === "tools") {
@@ -468,19 +477,29 @@ function showMcp(context: CommandContext, control: McpControl, status: boolean):
         ...(status ? [{ name: "mode", text: control.mode() }] : []),
         {
           name: "servers",
-          text: message("app.mcpSummary", {
-            ready: states.filter((state) => state.status === "ready").length,
-            of: states.length,
-            tools: message("app.toolCount", {
-              count: states.reduce((count, state) => count + state.tools, 0),
-            }),
-          }),
+          text: mcpSummary(control),
         },
       ],
     },
     ...(status ? [{ rows: states.map(mcpServerRow) }] : []),
   ];
   context.list({ sections });
+}
+
+/** Count offered tools separately from discovery: blocked tools never reach an agent. */
+function mcpSummary(control: McpControl): string {
+  const states = control.states();
+  const ready = states.filter((state) => state.status === "ready");
+  return message("app.mcpSummary", {
+    ready: ready.length,
+    of: states.length,
+    tools: message("app.toolCount", {
+      count: ready.reduce(
+        (count, state) => count + control.toolsOf(state.name).filter((tool) => !tool.blocked).length,
+        0,
+      ),
+    }),
+  });
 }
 
 /** A server as `/mcp status` lists it; its error and the variables it needs are the row's warning. */
@@ -523,7 +542,14 @@ function showMcpTools(
 
 /** The server named, in any case, or undefined after a notice that there is none. */
 function mcpNamed(context: CommandContext, control: McpControl, typed: string): McpServerState | undefined {
-  const server = control.states().find((state) => state.name.toLowerCase() === typed.toLowerCase());
+  const states = control.states();
+  const matches = states.filter((state) => state.name.toLowerCase() === typed.toLowerCase());
+  const server =
+    states.find((state) => state.name === typed) ?? (matches.length === 1 ? matches[0] : undefined);
+  if (!server && matches.length > 1) {
+    context.notice("warn", message("app.mcpAmbiguous", { name: typed }));
+    return;
+  }
   if (!server) context.notice("warn", message("app.mcpNoneNamed", { name: typed }));
   return server;
 }
