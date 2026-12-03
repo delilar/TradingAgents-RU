@@ -1,1 +1,2 @@
 * text=auto eol=lf
+integrations/market-runtime/*.pem -text whitespace=cr-at-eol

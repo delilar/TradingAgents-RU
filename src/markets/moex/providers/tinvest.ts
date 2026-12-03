@@ -1,9 +1,11 @@
 // Copyright 2026 Tauric Research
 // SPDX-License-Identifier: Apache-2.0
 /**
- * T-Invest API as a provider, through the t-invest-mcp server (human-turn/t-invest-mcp v0.2.1, cc6c64b2):
- * quotes and daily price history only, for instruments keyed "MOEX:<TICKER>" (an index such as MOEX:IMOEX
- * among them). Every call goes through the MCP caller, so nothing here starts or talks to the server itself.
+ * T-Invest API as a provider, through t-invest-mcp v0.2.1 (tag/npm commit ad279f0d;
+ * later audit commit cc6c64b2 has identical runtime source):
+ * quotes and daily price history only, for instruments keyed "MOEX:<TICKER>" that its catalogue covers.
+ * A listing absent from that catalogue is unsupported so another Russian provider can be tried.
+ * Every call goes through the MCP caller, so nothing here starts or talks to the server itself.
  *
  * Listings: the key's ticker is resolved to the server's instrument UID by `find_instrument` (the server does
  * not resolve tickers itself), a share on the TQBR board and an index on SNDX preferred; a bare ticker is a US
@@ -93,7 +95,10 @@ export function tinvestProvider(options: {
         throw new DataError("unavailable", `T-Invest's truncated search did not resolve ${ticker}`, {
           source: NAME,
         });
-      throw new DataError("no_data", `T-Invest has no instrument with ticker ${ticker}`, { source: NAME });
+      throw new DataError("unsupported", `T-Invest's catalogue does not cover ticker ${ticker}`, {
+        source: NAME,
+        code: "instrument_not_covered",
+      });
     }
     throw new DataError(
       "invalid",

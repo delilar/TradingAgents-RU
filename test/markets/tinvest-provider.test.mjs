@@ -549,7 +549,7 @@ test("a caller that throws is the source's failure; a cancelled call is left as 
   assert.equal(tinvest.calls.length, 1);
 });
 
-test("no candles, no last price, no such ticker: no data; an unreadable answer: unavailable", async () => {
+test("missing observations are no data, absent catalogue coverage is unsupported, unreadable answers unavailable", async () => {
   const empty = server({
     find_instrument: found(SBER),
     get_candles: ok({ total: 0, truncated: false, priceUnit: "currency", candles: [] }),
@@ -574,7 +574,7 @@ test("no candles, no last price, no such ticker: no data; an unreadable answer: 
   const unknown = server({ find_instrument: ok({ total: 0, truncated: false, items: [] }) });
   await failure(
     tinvestProvider({ caller: unknown.caller }).capabilities.quotes.quote("MOEX:NoSuchOne"),
-    "no_data",
+    "unsupported",
   );
 
   const unreadable = server({ find_instrument: { content: [{ type: "text", text: "not JSON" }] } });

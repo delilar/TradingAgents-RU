@@ -43,7 +43,8 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
-import { tinvestProvider } from "../markets/moex/providers/tinvest.js";
+import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
+import { setupMoexProviders } from "../markets/moex/setup.js";
 import { type McpService, mcpServiceFromSettings } from "../mcp/service.js";
 import { type Args, EXIT_USAGE, misuseOf, parse, USAGE } from "./args.js";
 import type { ChatControls } from "./ChatApp.js";
@@ -300,11 +301,10 @@ async function main(argv: string[]): Promise<number> {
         ...(catalog ? { catalog } : {}),
         // Read as the engine is built, so a server that came back since (/mcp) is among the tools now.
         ...(mcp ? { mcpTools: mcp.tools() } : {}),
-        ...(mcp?.control
-          .states()
-          .some((state) => state.name === (chosen.moexServer ?? "t-invest") && state.status === "ready")
-          ? { moexProvider: tinvestProvider({ caller: mcp.caller, server: chosen.moexServer ?? "t-invest" }) }
-          : {}),
+        moexProviders: setupMoexProviders(
+          chosen.moex ?? resolveMoexConfiguration({ server: chosen.moexServer ?? "t-invest" }).config,
+          mcp,
+        ),
         ...init,
       });
     // Sessions are copied to Tauric only when sync is on, and never without a Tauric key.

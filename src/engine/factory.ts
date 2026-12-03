@@ -28,7 +28,7 @@ import { TauricApplications } from "../data/tauric/applications.js";
 import { TauricClient } from "../data/tauric/client.js";
 import { tauricProvider } from "../data/tauric/provider.js";
 import { yahooProvider } from "../data/yahoo/provider.js";
-import { routeMoex } from "../markets/moex/routing.js";
+import { type MoexProviders, routeMoex } from "../markets/moex/routing.js";
 import { ChatGPTAuth } from "../models/chatgpt-auth.js";
 import { type ProviderDeps, providerOf } from "../models/providers.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
@@ -53,6 +53,8 @@ type EngineSettings = {
   providers?: Providers;
   /** Normalized MOEX data from MCP; explicit MOEX requests never enter foreign-market routes. */
   moexProvider?: DataProvider;
+  /** Provider priority chains for MOEX quotes and daily history; overrides the legacy single provider. */
+  moexProviders?: MoexProviders;
   /** The model's context window in tokens; requests of the main agent and sub-agents are kept within it. */
   contextWindow?: number;
   /** What the model takes in and writes at most, when its catalog entry says. */
@@ -183,9 +185,12 @@ export function createEngine(settings: EngineSettings): Engine {
       ...(keyFix ? { keyFix } : {}),
     },
   );
-  const data = routeMoex(capabilities, settings.moexProvider);
+  const data = routeMoex(capabilities, settings.moexProviders ?? settings.moexProvider);
   const served = new Set(nativeAvailable);
   for (const name of Object.keys(settings.moexProvider?.capabilities ?? {})) served.add(name as Capability);
+  if (settings.moexProviders?.quotes?.some((provider) => provider.capabilities.quotes)) served.add("quotes");
+  if (settings.moexProviders?.priceHistory?.some((provider) => provider.capabilities.priceHistory))
+    served.add("priceHistory");
   const offered = dataTools(data, clock);
   // Every tool is offered; one whose data no source here serves says so when called, and the
   // session shows the sign-up nudge then (once).

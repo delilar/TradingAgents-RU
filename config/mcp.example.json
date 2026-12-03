@@ -1,13 +1,33 @@
 {
+  "moex": {
+    "providers": { "tinvest": "t-invest", "market": "market-mcp" },
+    "priorities": { "quotes": ["tinvest", "market"], "priceHistory": ["market", "tinvest"] }
+  },
   "mcpServers": {
     "t-invest": {
       "transport": "stdio",
-      "command": "npx",
-      "args": ["-y", "t-invest-mcp@0.2.1"],
-      "env": { "TINKOFF_API_TOKEN": "${TINKOFF_API_TOKEN}" },
+      "command": "node",
+      "args": ["<checkout>/integrations/t-invest-runtime/node_modules/t-invest-mcp/dist/index.js"],
+      "env": {
+        "TINKOFF_API_TOKEN": "${TINKOFF_API_TOKEN}",
+        "TINKOFF_ALLOW_TRADING": "false",
+        "NODE_EXTRA_CA_CERTS": "${MOEX_CA_FILE}"
+      },
       "timeoutMs": 60000,
       "allow": ["get_*", "find_instrument"],
       "deny": ["place_order", "cancel_order", "sandbox_*"]
+    },
+    "market-mcp": {
+      "command": "<market-checkout>/.venv/Scripts/python.exe",
+      "args": ["<checkout>/scripts/market-mcp.py"],
+      "env": {
+        "TINVEST_TOKEN": "",
+        "ENABLE_PORTFOLIO": "false",
+        "MARKET_MCP_CA_FILE": "${MOEX_CA_FILE}"
+      },
+      "allow": ["find_instrument", "get_quote", "get_candles", "get_index"],
+      "timeoutMs": 30000,
+      "toolTimeoutMs": 60000
     },
     "moex-algopack": {
       "transport": "http",
