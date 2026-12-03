@@ -21,6 +21,8 @@ export const BARS = z.object({
   instrument: z.string(),
   /** The currency the prices are quoted in, as the source states it. */
   currency: z.string().nullable(),
+  instrument_type: z.string().nullable().optional(),
+  lot_size: z.number().nullable().optional(),
   interval: z.literal("daily"),
   price_basis: z.string().nullable(),
   from: z.string().nullable(),
@@ -153,6 +155,8 @@ export function priceHistoryTool(history: PriceHistory, clock: Clock) {
         symbol,
         instrument: instrumentLine(answer.data.instrument),
         currency: answer.data.instrument?.currency ?? null,
+        instrument_type: answer.data.instrument?.classification?.instrument_type ?? null,
+        lot_size: answer.data.instrument?.lot ?? null,
         interval: "daily",
         price_basis: answer.data.price_basis ?? null,
         from: coverage.from ?? null,

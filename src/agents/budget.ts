@@ -113,3 +113,28 @@ export function fitToWindow(
   }
   return elided;
 }
+
+/** Keep the configured output when possible; a large tool catalog may leave less room.
+ * Elide eligible history first, then reduce output only when the input still fits. */
+export function fitRequestToWindow(
+  window: number,
+  system: string,
+  messages: Message[],
+  tools: readonly ToolSpec[],
+  output: number,
+  last?: Measured,
+  options: { keepReasoning?: boolean } = {},
+  inputLimit?: number,
+): { elided: number; output: number } | undefined {
+  const bound = inputLimit === undefined ? window : Math.min(window, inputLimit + output);
+  // Track cuts even if the full output reserve still cannot fit.
+  const before = requestChars(system, messages, tools);
+  const elided = fitToWindow(bound, system, messages, tools, output, last, options);
+  if (elided !== undefined) return { elided, output };
+  const chars = requestChars(system, messages, tools);
+  const input = estimateTokens(chars, 0, last);
+  const reduced = Math.min(output, Math.floor(window - input));
+  // Never send an oversized input or leave a practically unusable answer reserve.
+  if (reduced < Math.min(output, 1024) || (inputLimit !== undefined && input > inputLimit)) return undefined;
+  return { elided: chars < before ? 1 : 0, output: reduced };
+}

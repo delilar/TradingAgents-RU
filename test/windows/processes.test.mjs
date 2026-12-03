@@ -7,7 +7,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixture, listProcesses, run, startStub, stranded, stubEnv } from "./helpers/stub.mjs";
 
-test("processes: a headless run leaves no node or clip process behind", async (t) => {
+test("processes: a headless run leaves no node or clip process behind", {
+  skip:
+    process.platform !== "win32"
+      ? "Windows-only PowerShell process enumeration; MCP lifecycle process checks cover other platforms with ps"
+      : false,
+}, async (t) => {
   const fx = fixture();
   const stub = await startStub();
   t.after(async () => {

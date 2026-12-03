@@ -38,9 +38,9 @@ the exit codes, the saved session and `history.jsonl`, that nothing was submitte
 is left behind; it exits 1 when anything is off. A PTY run on Windows 11 (ConPTY, 120 columns) passed every
 check; the Cyrillic text arrived intact in the session and the history.
 
-The stub names its context window in `config.json` on purpose: with the 32,768 tokens assumed for a model of
-unknown window, the TUI's request (it carries the ask-the-user tool, which `-p` does not) does not fit, and
-every question ends with "This question needs more context than the model has", while `-p` works.
+The stub explicitly names a generous context window to keep these tests focused on terminal behavior.
+The engine now reduces its output reserve when a larger tool catalog fits the input window but would
+otherwise leave insufficient output room; independent context-budget and default-window headless tests cover that case.
 
 ## Manual checklist
 

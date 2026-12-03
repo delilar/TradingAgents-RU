@@ -52,6 +52,8 @@ test("--check passes on the tree as committed", NEEDS_BUN, () => {
 });
 
 test("a run on the tree as committed leaves the file as it is: git sees no change", NEEDS_BUN, () => {
+  const beforeDiff = spawnSync("git", ["diff", "--stat", "--", FILE], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(beforeDiff.status, 0, beforeDiff.stderr);
   const before = readFileSync(join(ROOT, FILE));
   const result = run();
   assert.equal(result.status, 0, result.stderr);
@@ -59,7 +61,7 @@ test("a run on the tree as committed leaves the file as it is: git sees no chang
   assert.deepEqual(readFileSync(join(ROOT, FILE)), before);
   const diff = spawnSync("git", ["diff", "--stat", "--", FILE], { cwd: ROOT, encoding: "utf8" });
   assert.equal(diff.status, 0, diff.stderr);
-  assert.equal(diff.stdout, "");
+  assert.equal(diff.stdout, beforeDiff.stdout);
 });
 
 test(

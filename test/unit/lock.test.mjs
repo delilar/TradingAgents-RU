@@ -26,7 +26,26 @@ test("a hard link takes the lock; the copy is never made", async (t) => {
   const lock = await Lock.acquire(path);
   assert.ok(lock instanceof Lock);
   t.after(() => lock.release());
-  assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(path, "utf8"))).sort(), ["host", "pid", "token"]);
+  const holder = JSON.parse(await fs.readFile(path, "utf8"));
+  const { started, ...identity } = holder;
+  assert.deepEqual(Object.keys(identity).sort(), ["host", "pid", "token"]);
+  assert.equal(identity.pid, process.pid);
+  assert.equal(identity.host, hostname());
+  assert.equal(typeof identity.token, "string");
+  assert.ok(identity.token.length > 0);
+  if (started !== undefined) {
+    assert.equal(typeof started, "string");
+    assert.match(started, /^\d+$/);
+    assert.ok(BigInt(started) > 0n, "process start ticks must be positive");
+    if (process.platform === "linux") {
+      const stat = await fs.readFile(`/proc/${process.pid}/stat`, "utf8");
+      const fieldsAfterName = stat
+        .slice(stat.lastIndexOf(")") + 2)
+        .trim()
+        .split(/\s+/);
+      assert.equal(started, fieldsAfterName[19], "lock identifies this process's kernel start time");
+    }
+  }
   assert.deepEqual(
     (await fs.readdir(dirname(path))).filter((name) => name.includes(".draft")),
     [],

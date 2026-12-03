@@ -26,6 +26,16 @@ export type Instrument = {
   /** Quotation scale against the currency's main unit (London pence: 0.01). */
   price_scale?: number | null;
   venue?: string | null;
+  country?: string | null;
+  lot?: number | null;
+  identifiers?: {
+    secid?: string | null;
+    board?: string | null;
+    uid?: string | null;
+    asset_uid?: string | null;
+    figi?: string | null;
+    isin?: string | null;
+  } | null;
   listing?: { state?: string | null; delisted_at?: string | null } | null;
   /** How a continuous futures series is made, when the instrument is one (rolls are not marked). */
   continuous?: unknown;

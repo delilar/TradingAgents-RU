@@ -29,6 +29,8 @@ import { TauricClient } from "../data/tauric/client.js";
 import { tauricProvider } from "../data/tauric/provider.js";
 import { yahooProvider } from "../data/yahoo/provider.js";
 import { type MoexProviders, routeMoex } from "../markets/moex/routing.js";
+import { type RuContextOptions, ruContextTool } from "../markets/ru/context.js";
+import { type RuResearchOptions, ruResearchTool } from "../markets/ru/research.js";
 import { ChatGPTAuth } from "../models/chatgpt-auth.js";
 import { type ProviderDeps, providerOf } from "../models/providers.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
@@ -55,6 +57,8 @@ type EngineSettings = {
   moexProvider?: DataProvider;
   /** Provider priority chains for MOEX quotes and daily history; overrides the legacy single provider. */
   moexProviders?: MoexProviders;
+  ruResearch?: RuResearchOptions;
+  ruContext?: RuContextOptions;
   /** The model's context window in tokens; requests of the main agent and sub-agents are kept within it. */
   contextWindow?: number;
   /** What the model takes in and writes at most, when its catalog entry says. */
@@ -192,11 +196,20 @@ export function createEngine(settings: EngineSettings): Engine {
   if (settings.moexProviders?.priceHistory?.some((provider) => provider.capabilities.priceHistory))
     served.add("priceHistory");
   const offered = dataTools(data, clock);
+  const research = [
+    ...(settings.ruResearch?.caller
+      ? [ruResearchTool({ ...settings.ruResearch, now: settings.ruResearch.now ?? clock })]
+      : []),
+    ...(settings.ruContext?.caller
+      ? [ruContextTool({ ...settings.ruContext, now: settings.ruContext.now ?? clock })]
+      : []),
+  ];
   // Every tool is offered; one whose data no source here serves says so when called, and the
   // session shows the sign-up nudge then (once).
   // An MCP tool named like a built-in one is left out: the registry takes each name once, and the built-in stays.
   const reserved = new Set([
     ...offered.map(([, tool]) => tool.name),
+    ...research.map((tool) => tool.name),
     ...computeTools().map((tool) => tool.name),
     "evidence",
     "run_agent",
@@ -212,7 +225,7 @@ export function createEngine(settings: EngineSettings): Engine {
     reserved.add(tool.name);
     return true;
   });
-  const tools = [...offered.map(([, tool]) => tool), ...mcp];
+  const tools = [...offered.map(([, tool]) => tool), ...research, ...mcp];
   const capabilityOf = new Map(offered.map(([capability, tool]) => [tool.name, capability]));
   const hasMarketData = served.has("priceHistory");
   const missing = [...new Set(offered.map(([capability]) => capability))].filter((c) => !served.has(c));
@@ -250,6 +263,13 @@ export function createEngine(settings: EngineSettings): Engine {
     });
   const catalog = settings.catalog ?? builtinCatalog();
   const agents = catalog.agents.flatMap((spec) => {
+    if (
+      spec.source === BUILT_IN &&
+      spec.name.startsWith("ru-") &&
+      !settings.ruResearch?.caller &&
+      !settings.ruContext?.caller
+    )
+      return [];
     const matched = matchTools(spec.tools, available);
     return matched.missing.length
       ? []
@@ -259,7 +279,7 @@ export function createEngine(settings: EngineSettings): Engine {
             tools: [
               ...new Set([
                 ...matched.tools,
-                ...(spec.source === BUILT_IN ? mcp.map((tool) => tool.name) : []),
+                ...(spec.source === BUILT_IN ? [...research, ...mcp].map((tool) => tool.name) : []),
               ]),
             ],
             prompt: withSkills(spec, catalog.skills),

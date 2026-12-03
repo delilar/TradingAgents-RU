@@ -54,17 +54,40 @@ server.registerTool(
   () =>
     result(
       envelope(
-        [
-          {
-            time: "2026-12-02",
-            open: "303",
-            high: "306",
-            low: "302",
-            close: "305.5",
-            volume: 1000,
-            complete: true,
-          },
-        ],
+        process.env.MARKET_MANY_BARS === "1"
+          ? [
+              "2026-11-16",
+              "2026-11-17",
+              "2026-11-18",
+              "2026-11-19",
+              "2026-11-20",
+              "2026-11-23",
+              "2026-11-24",
+              "2026-11-25",
+              "2026-11-26",
+              "2026-11-27",
+              "2026-11-30",
+              "2026-12-01",
+            ].map((time, i) => ({
+              time,
+              open: 100 + i,
+              high: 102 + i,
+              low: 99 + i,
+              close: 101 + i,
+              volume: 1000,
+              complete: true,
+            }))
+          : [
+              {
+                time: "2026-12-02",
+                open: "303",
+                high: "306",
+                low: "302",
+                close: "305.5",
+                volume: 1000,
+                complete: true,
+              },
+            ],
         { ticker: "SBER", board: "TQBR", interval: "day", volume_unit: "securities", stale: false },
       ),
     ),

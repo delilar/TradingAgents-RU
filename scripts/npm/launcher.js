@@ -7,9 +7,9 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
-const TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"];
+const TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-x64"];
 const target = `${process.platform}-${process.arch}`;
-const reinstall = "npm i -g @tauric/tradingagents";
+const reinstall = "npm i -g __RU_NPM_PACKAGE__";
 
 function fail(text) {
   process.stderr.write(`tradingagents: ${text}\n`);
@@ -17,15 +17,15 @@ function fail(text) {
 }
 
 if (!TARGETS.includes(target)) {
-  fail(`there is no build for ${target}; builds are for macOS and Linux (glibc), on x64 and arm64.`);
+  fail(`there is no build for ${target}; builds are for macOS/Linux on x64 and arm64, and Windows x64.`);
 }
-const name = `@tauric/tradingagents-${target}`;
+const name = `__RU_NPM_PACKAGE__-${target}`;
 let executable;
 try {
   executable = join(
     dirname(createRequire(import.meta.url).resolve(`${name}/package.json`)),
     "bin",
-    "tradingagents",
+    process.platform === "win32" ? "tradingagents.exe" : "tradingagents",
   );
 } catch {
   fail(

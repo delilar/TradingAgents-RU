@@ -98,7 +98,11 @@ export function marketProvider(options: {
     if (!Array.isArray(answer.data)) throw malformed("instrument search");
     const candidates = answer.data
       .filter(isRecord)
-      .filter((row) => row.ticker === ticker || row.secid === ticker);
+      .filter(
+        (row) =>
+          String(row.ticker ?? "").toUpperCase() === ticker ||
+          String(row.secid ?? "").toUpperCase() === ticker,
+      );
     const preferred = ["TQBR", "SNDX"].flatMap((board) => candidates.filter((row) => row.board === board));
     const row = preferred[0] ?? (candidates.length === 1 ? candidates[0] : undefined);
     if (!row) {
@@ -116,7 +120,14 @@ export function marketProvider(options: {
         },
       );
     }
-    return { ticker, row, board: textOf(row.board), kind: textOf(row.kind), lot: positiveInteger(row.lot) };
+    const resolvedTicker = textOf(row.ticker) ?? textOf(row.secid) ?? ticker;
+    return {
+      ticker: resolvedTicker,
+      row,
+      board: textOf(row.board),
+      kind: textOf(row.kind),
+      lot: positiveInteger(row.lot),
+    };
   };
   const quote = async (key: string, signal?: AbortSignal): Promise<MarketQuote> => {
     const listing = await listingOf(key, signal);
@@ -315,7 +326,7 @@ export function marketProvider(options: {
 
 function tickerOf(key: string): string {
   const { kind, id } = parseInstrument(key);
-  if (kind !== "security" || !id.startsWith("MOEX:"))
+  if ((kind !== "security" && kind !== "future") || !id.startsWith("MOEX:"))
     throw new DataError("unsupported", `Market MCP serves explicit MOEX:<TICKER> listings, not ${key}`, {
       source: NAME,
     });

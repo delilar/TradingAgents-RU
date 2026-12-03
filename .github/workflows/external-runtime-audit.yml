@@ -1,0 +1,21 @@
+name: External MCP runtime audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Install pinned runtime without lifecycle scripts or brokerage keys
+        working-directory: integrations/t-invest-runtime
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Audit production dependencies
+        working-directory: integrations/t-invest-runtime
+        run: npm audit --omit=dev

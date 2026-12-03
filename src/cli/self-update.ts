@@ -14,10 +14,11 @@ import { createHash } from "node:crypto";
 import { accessSync, constants, promises as fs, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import semver from "semver";
-import { INSTALL_COMMAND, NPM_PLATFORM_PREFIX, NPM_UPDATE_COMMAND } from "../config/index.js";
+import { INSTALL_COMMAND } from "../config/index.js";
+import { configuredRelease } from "../config/release.js";
 import { APP_NAME, errorText, message } from "../contracts/index.js";
 import { REQUEST_MS, UPDATES } from "../contracts/limits.js";
-import { capped, latestRelease } from "./updates.js";
+import { capped, latestRelease, releaseAsset } from "./updates.js";
 
 export type UpdateResult =
   | { kind: "updated"; from: string; to: string }
@@ -40,10 +41,31 @@ export type UpdateDeps = {
   /** Starts a file with arguments and gives what it printed. */
   run?: (file: string, args: string[]) => Promise<string>;
   signal?: AbortSignal;
+  /** Tests may select the target platform without running that OS. */
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
 };
 
-/** Where npm installs the package that carries the executable for each platform (see scripts/npm-packages.ts). */
-const NPM_PLATFORM_DIR = `${sep}node_modules${sep}${NPM_PLATFORM_PREFIX.split("/").join(sep)}`;
+/** Only the explicitly configured RU package gets its own npm update hint. */
+function npmUpdateFor(target: string, env: NodeJS.ProcessEnv): string | undefined {
+  const name = env.TRADINGAGENTS_NPM_PACKAGE;
+  if (
+    !name ||
+    !/^(@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/.test(name) ||
+    name.startsWith("@tauric/") ||
+    name === "tradingagents"
+  )
+    return undefined;
+  const prefix = `${sep}node_modules${sep}${name.split("/").join(sep)}-`;
+  const platforms = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-x64"];
+  return platforms.some((platform) =>
+    target.endsWith(
+      `${prefix}${platform}${sep}bin${sep}${platform === "win32-x64" ? "tradingagents.exe" : "tradingagents"}`,
+    ),
+  )
+    ? `npm i -g ${name}`
+    : undefined;
+}
 
 /** Path parts that mean a package manager owns the file. */
 const MANAGED = [
@@ -60,13 +82,15 @@ const MANAGED = [
  * another package manager owns, a folder the user cannot write), which is updated another way.
  */
 export function updateWay(execPath: string): UpdateWay | undefined {
+  if (!configuredRelease() || process.platform === "win32") return undefined;
   let target: string;
   try {
     target = realpathSync(execPath);
   } catch {
     return undefined;
   }
-  if (target.includes(NPM_PLATFORM_DIR)) return { kind: "npm", command: NPM_UPDATE_COMMAND };
+  const command = npmUpdateFor(target, process.env);
+  if (command) return { kind: "npm", command };
   if (!basename(target).startsWith(APP_NAME) || MANAGED.some((part) => target.includes(part)))
     return undefined;
   try {
@@ -101,12 +125,24 @@ export async function updateReport(
 
 export async function selfUpdate(deps: UpdateDeps): Promise<UpdateResult> {
   const refused = (reason: string): UpdateResult => ({ kind: "refused", reason });
+  const configured = configuredRelease(deps.env ?? process.env);
+  if (
+    !configured ||
+    !deps.lookup ||
+    deps.lookup.url !== configured.url ||
+    deps.lookup.asset !== releaseAsset(deps.platform ?? process.platform)
+  )
+    return refused("RU self-update is disabled until an explicit fork release repository is configured.");
+  if ((deps.platform ?? process.platform) === "win32")
+    return refused(
+      "Close TradingAgents and install the verified Windows release separately; a running Windows executable is never overwritten.",
+    );
   // The file itself, not a link to it: the link stays and points at the new file.
   const target = await fs.realpath(deps.execPath);
   if (!basename(target).startsWith(APP_NAME))
     return refused(message("update.notRelease", { install: INSTALL_COMMAND }));
-  if (target.includes(NPM_PLATFORM_DIR))
-    return refused(message("update.npm", { command: NPM_UPDATE_COMMAND }));
+  const npmCommand = npmUpdateFor(target, deps.env ?? process.env);
+  if (npmCommand) return refused(message("update.npm", { command: npmCommand }));
   if (MANAGED.some((part) => target.includes(part))) return refused(message("update.managed"));
   const dir = dirname(target);
   try {
@@ -150,7 +186,7 @@ export async function selfUpdate(deps: UpdateDeps): Promise<UpdateResult> {
 export function checksumOf(sums: string, name: string): string | undefined {
   const found = sums
     .split("\n")
-    .map((line) => /^([0-9a-f]{64}) {2}(.+)$/.exec(line))
+    .map((line) => /^([0-9a-f]{64}) {2}(.+)$/.exec(line.replace(/\r$/, "")))
     .filter((match) => match?.[2] === name);
   return found.length === 1 ? found[0]?.[1] : undefined;
 }

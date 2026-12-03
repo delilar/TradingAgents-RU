@@ -273,7 +273,7 @@ test("domain error envelopes are recognized even when MCP isError is absent", as
 
 test("foreign or invalid instrument keys and invalid dates make no MCP calls", async () => {
   const { provider, calls } = fixture();
-  for (const key of ["SBER", "AAPL", "XNAS:AAPL", "future:MOEX:SI"])
+  for (const key of ["SBER", "AAPL", "XNAS:AAPL", "future:XNAS:SI"])
     await failure(provider.capabilities.quotes.quote(key), "unsupported");
   await failure(provider.capabilities.quotes.quote("MOEX:SBER:extra"), "invalid");
   for (const window of [

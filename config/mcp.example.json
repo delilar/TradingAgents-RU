@@ -1,7 +1,8 @@
 {
   "moex": {
     "providers": { "tinvest": "t-invest", "market": "market-mcp" },
-    "priorities": { "quotes": ["tinvest", "market"], "priceHistory": ["market", "tinvest"] }
+    "priorities": { "quotes": ["tinvest", "market"], "priceHistory": ["market", "tinvest"] },
+    "context": { "finance": "ru-finance", "algopack": "moex-algopack" }
   },
   "mcpServers": {
     "t-invest": {
@@ -25,14 +26,37 @@
         "ENABLE_PORTFOLIO": "false",
         "MARKET_MCP_CA_FILE": "${MOEX_CA_FILE}"
       },
-      "allow": ["find_instrument", "get_quote", "get_candles", "get_index"],
+      "allow": ["find_instrument", "get_quote", "get_candles", "get_index", "get_payouts"],
       "timeoutMs": 30000,
       "toolTimeoutMs": 60000
     },
     "moex-algopack": {
+      "command": "<algopack-checkout>/.venv/Scripts/python.exe",
+      "args": ["-m", "algopack_mcp"],
+      "env": { "MOEX_ALGOPACK_TOKEN": "${MOEX_ALGOPACK_TOKEN}" },
+      "allow": [
+        "list_available_metrics",
+        "get_candles",
+        "get_tradestats",
+        "get_orderstats",
+        "get_obstats",
+        "get_futoi"
+      ],
+      "toolTimeoutMs": 120000,
+      "enabled": false
+    },
+    "ru-finance": {
+      "command": "<finance-runtime>/Scripts/python.exe",
+      "args": ["-m", "ru_finance.mcp_server"],
+      "env": { "MCP_TRANSPORT": "stdio", "PYTHONUTF8": "1" },
+      "allow": ["cbr_key_rate", "cbr_ruonia", "cbr_currency"],
+      "toolTimeoutMs": 60000,
+      "enabled": false
+    },
+    "remote-research": {
       "transport": "http",
       "url": "http://127.0.0.1:8000/mcp",
-      "headers": { "Authorization": "Bearer ${MOEX_ALGOPACK_TOKEN}" },
+      "headers": { "Authorization": "Bearer ${RESEARCH_MCP_TOKEN}" },
       "toolTimeoutMs": 120000,
       "enabled": false
     }

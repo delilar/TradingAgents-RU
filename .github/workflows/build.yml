@@ -3,8 +3,9 @@
 name: Build
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, ru-extension, "ru/**", "codex/**"]
   pull_request:
 
 permissions:
@@ -35,6 +36,7 @@ jobs:
           cache: npm
       # Installed as the release installs.
       - run: npm run ci:install
+      - run: npx --no-install bun scripts/gen-builtin.ts --check
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

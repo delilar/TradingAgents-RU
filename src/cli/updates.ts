@@ -7,7 +7,8 @@
 import { promises as fs, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import semver from "semver";
-import { ENV, RELEASE_URL, writeAtomic } from "../config/index.js";
+import { ENV, writeAtomic } from "../config/index.js";
+import { configuredRelease } from "../config/release.js";
 import { message } from "../contracts/index.js";
 import { REQUEST_MS, UPDATES } from "../contracts/limits.js";
 
@@ -20,14 +21,17 @@ export type UpdateSource = { url: string; latest(signal: AbortSignal): Promise<s
 /** The source to use: the public repository's latest release; none when opted out. */
 export function updateSource(env: NodeJS.ProcessEnv = process.env): UpdateSource | undefined {
   if (env[ENV.noUpdateCheck]) return undefined;
-  const lookup = releaseLookup();
+  const lookup = releaseLookup(env);
   return lookup ? githubLatest(lookup.url, lookup.asset) : undefined;
 }
 
 /** Where the latest release is read and this platform's file in it; none for a platform no release is built for. */
-export function releaseLookup(): { url: string; asset: string } | undefined {
+export function releaseLookup(
+  env: NodeJS.ProcessEnv = process.env,
+): { url: string; asset: string } | undefined {
   const asset = releaseAsset();
-  return asset ? { url: RELEASE_URL, asset } : undefined;
+  const release = configuredRelease(env);
+  return asset && release ? { url: release.url, asset } : undefined;
 }
 
 /** The release file of the executable for a platform, as the release workflow names it. */
@@ -35,6 +39,7 @@ export function releaseAsset(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,
 ): string | undefined {
+  if (platform === "win32") return arch === "x64" ? "tradingagents-windows-x64.exe" : undefined;
   const os = ({ linux: "linux", darwin: "darwin" } as Partial<Record<NodeJS.Platform, string>>)[platform];
   const cpu = ({ x64: "x64", arm64: "arm64" } as Record<string, string>)[arch];
   return os && cpu ? `tradingagents-${os}-${cpu}` : undefined;
@@ -67,9 +72,32 @@ export async function latestRelease(
   fetchImpl: typeof globalThis.fetch,
   signal: AbortSignal,
 ): Promise<Release | undefined> {
+  const match = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/releases\/latest$/.exec(url);
+  if (!match || !configuredRelease({ TRADINGAGENTS_RELEASE_REPOSITORY: match[1] ?? "" }))
+    throw new Error("RU release feed must name an explicit fork");
   const response = await fetchImpl(url, { method: "GET", credentials: "omit", redirect: "error", signal });
   if (!response.ok) throw new Error(`the release lookup answered ${response.status}`);
-  return releaseOf(JSON.parse(await bounded(response)), asset);
+  const release = releaseOf(JSON.parse(await bounded(response)), asset);
+  if (!release) return undefined;
+  const prefix = `/${match[1]}/releases/download/`;
+  for (const file of [release.executable, release.sums]) {
+    const parsed = new URL(file);
+    const parts = parsed.pathname.slice(prefix.length).split("/");
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.host !== "github.com" ||
+      !parsed.pathname.startsWith(prefix) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      parts.length !== 2 ||
+      ![release.version, `v${release.version}`].includes(parts[0] ?? "") ||
+      parts[1] !== (file === release.executable ? asset : "SHA256SUMS")
+    )
+      throw new Error("release asset does not belong to the configured fork");
+  }
+  return release;
 }
 
 /**
@@ -80,7 +108,10 @@ export function releaseOf(release: unknown, asset: string): Release | undefined 
   const r = (typeof release === "object" && release !== null ? release : {}) as {
     tag_name?: unknown;
     assets?: unknown;
+    draft?: unknown;
+    prerelease?: unknown;
   };
+  if (r.draft === true || r.prerelease === true) return undefined;
   const tag = typeof r.tag_name === "string" ? r.tag_name : "";
   const version = /^v?((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$/.exec(tag)?.[1];
   const files = Array.isArray(r.assets)

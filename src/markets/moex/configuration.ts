@@ -21,12 +21,17 @@ const schema = z
       .object({ quotes: priority.optional(), priceHistory: priority.optional() })
       .strict()
       .optional(),
+    context: z
+      .object({ finance: serverName.nullable().optional(), algopack: serverName.nullable().optional() })
+      .strict()
+      .optional(),
   })
   .strict();
 
 export type MoexConfiguration = {
   providers: Partial<Record<MoexProviderId, string>>;
   priorities: { quotes: MoexProviderId[]; priceHistory: MoexProviderId[] };
+  context?: { finance?: string | null | undefined; algopack?: string | null | undefined };
 };
 
 export function resolveMoexConfiguration(value: unknown): { config: MoexConfiguration; problems: string[] } {
@@ -57,6 +62,7 @@ export function resolveMoexConfiguration(value: unknown): { config: MoexConfigur
         quotes: chosen?.quotes ?? priorities.quotes,
         priceHistory: chosen?.priceHistory ?? priorities.priceHistory,
       },
+      ...(parsed.data.context ? { context: parsed.data.context } : {}),
     },
     problems: [],
   };

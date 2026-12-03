@@ -136,6 +136,12 @@ function makeTransport(
     stderr: "pipe",
     ...(server.cwd && { cwd: server.cwd }),
   });
+  // The SDK starts close without awaiting it when initialization fails. Its stdio close clears
+  // the child reference before waiting for exit, so a second close would otherwise return early.
+  // Share the first cleanup promise so timeout/cancellation never outruns child termination.
+  const close = transport.close.bind(transport);
+  let closing: Promise<void> | undefined;
+  transport.close = () => (closing ??= close());
   // Reading stderr keeps the child from blocking on a full pipe; the text goes to the log, and the end
   // of it into a failed connection's error.
   transport.stderr?.on("data", (chunk: Buffer) => {

@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Install tradingagents for this machine.
 #
-#   curl -fsSL https://tauric.ai/tradingagents/install.sh | sh              the latest release
-#   curl -fsSL https://tauric.ai/tradingagents/install.sh | sh -s -- 1.2.3  a given release
+#   TRADINGAGENTS_RELEASE_REPOSITORY=owner/ru-fork sh scripts/install.sh
+#   TRADINGAGENTS_RELEASE_REPOSITORY=owner/ru-fork sh scripts/install.sh 1.2.3
+# No release repository is selected by default; configure your own RU fork explicitly.
 #
 # The latest release is the one GitHub marks latest. The download is checked against the release's
 # SHA256SUMS and installed into TRADINGAGENTS_INSTALL_DIR (default ~/.local/bin). It runs as your own user and
@@ -20,11 +21,19 @@ fail() {
 	exit 1
 }
 
-releases=https://github.com/TauricResearch/TradingAgents/releases
+repository=${TRADINGAGENTS_RELEASE_REPOSITORY:-}
+release=${TRADINGAGENTS_RELEASE_URL:-}
+if [ -n "$repository" ]; then
+	printf '%s\n' "$repository" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' || fail "TRADINGAGENTS_RELEASE_REPOSITORY must name owner/repository"
+	[ "$(printf '%s' "$repository" | tr '[:upper:]' '[:lower:]')" != tauricresearch/tradingagents ] || fail "RU installer refuses the upstream release repository"
+fi
+if [ -z "$repository" ]; then
+	case $release in file://*) ;; *) fail "set TRADINGAGENTS_RELEASE_REPOSITORY to your RU fork before installing" ;; esac
+fi
+releases=https://github.com/$repository/releases
 [ "$#" -le 1 ] || fail "give at most one version"
 pin=${1:-}
 pin=${pin#v}
-release=${TRADINGAGENTS_RELEASE_URL:-}
 if [ -n "$pin" ]; then
 	printf '%s\n' "$pin" | grep -Eq '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$' ||
 		fail "$1 is not a version such as 1.2.3"
@@ -33,7 +42,15 @@ if [ -n "$pin" ]; then
 fi
 release=${release:-$releases/latest/download}
 case $release in
-https://* | file://*) ;;
+file://*) ;;
+https://*)
+	case $release in
+	"$releases"/latest/download) ;;
+	"$releases"/download/*)
+		tag=${release#"$releases"/download/}
+		printf '%s\n' "$tag" | grep -Eq '^v?(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$' || fail "release URL must name one exact version in the configured RU fork" ;;
+	*) fail "release URL must belong to the configured RU fork" ;;
+	esac ;;
 *) fail "the release URL must start with https:// or file://" ;;
 esac
 release=${release%/}

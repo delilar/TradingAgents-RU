@@ -305,6 +305,41 @@ async function main(argv: string[]): Promise<number> {
           chosen.moex ?? resolveMoexConfiguration({ server: chosen.moexServer ?? "t-invest" }).config,
           mcp,
         ),
+        ruResearch: {
+          ...(mcp?.control
+            .states()
+            .some(
+              (state) =>
+                state.status === "ready" &&
+                [chosen.moex?.providers.tinvest, chosen.moex?.providers.market].includes(state.name),
+            )
+            ? { caller: mcp.caller }
+            : {}),
+          ...(chosen.moex?.providers.tinvest ? { tinvestServer: chosen.moex.providers.tinvest } : {}),
+          ...(chosen.moex?.providers.market ? { marketServer: chosen.moex.providers.market } : {}),
+        },
+        ruContext: {
+          ...(mcp?.control
+            .states()
+            .some(
+              (state) =>
+                state.status === "ready" &&
+                [
+                  chosen.moex?.context?.finance === undefined ? "ru-finance" : chosen.moex.context.finance,
+                  chosen.moex?.context?.algopack === undefined
+                    ? "moex-algopack"
+                    : chosen.moex.context.algopack,
+                ].includes(state.name),
+            )
+            ? { caller: mcp.caller }
+            : {}),
+          ...(chosen.moex?.context?.finance !== null
+            ? { financeServer: chosen.moex?.context?.finance ?? "ru-finance" }
+            : {}),
+          ...(chosen.moex?.context?.algopack !== null
+            ? { algopackServer: chosen.moex?.context?.algopack ?? "moex-algopack" }
+            : {}),
+        },
         ...init,
       });
     // Sessions are copied to Tauric only when sync is on, and never without a Tauric key.

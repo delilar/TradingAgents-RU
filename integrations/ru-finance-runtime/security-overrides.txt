@@ -1,0 +1,5 @@
+# RU Finance's moex dependency declares aiohttp<=3.14.1, which has known vulnerabilities.
+# Override only in the separate CBR-only runtime. Its three CBR operations are live-tested;
+# the broader moex package is not certified with this override. Keep the MCP allow list narrow.
+aiohttp==3.14.4
+mcp==1.30.0

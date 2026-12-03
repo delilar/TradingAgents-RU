@@ -18,6 +18,7 @@ const PACKAGES: Record<string, string> = {
   "bun-linux-arm64": "@oven/bun-linux-aarch64",
   "bun-darwin-x64": "@oven/bun-darwin-x64",
   "bun-darwin-arm64": "@oven/bun-darwin-aarch64",
+  "bun-windows-x64": "@oven/bun-windows-x64",
 };
 
 type Lockfile = { packages: Record<string, { resolved?: string; integrity?: string } | undefined> };
@@ -51,7 +52,10 @@ if ((import.meta as { main?: boolean }).main) {
   mkdirSync(into, { recursive: true });
   const archive = join(into, "runtime.tgz");
   writeFileSync(archive, bytes);
-  const unpacked = spawnSync("tar", ["-xzf", archive, "-C", into, "package/bin/bun"], { stdio: "inherit" });
+  const bin = target === "bun-windows-x64" ? "bun.exe" : "bun";
+  const unpacked = spawnSync("tar", ["-xzf", archive, "-C", into, `package/bin/${bin}`], {
+    stdio: "inherit",
+  });
   if (unpacked.status !== 0) throw new Error(`could not unpack ${archive}`);
-  console.log(join(into, "package", "bin", "bun"));
+  console.log(join(into, "package", "bin", bin));
 }

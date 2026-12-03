@@ -29,7 +29,7 @@ import { addUsage, type ErrorKind, message, NOTICE } from "../contracts/index.js
 import { CALLS, CONTEXT, MODEL } from "../contracts/limits.js";
 import type { EvidenceScope } from "../tools/evidence-store.js";
 import type { ToolContext, ToolRegistry } from "../tools/index.js";
-import { elideOldest, fitToWindow, type Measured, requestChars } from "./budget.js";
+import { elideOldest, fitRequestToWindow, type Measured, requestChars } from "./budget.js";
 import { WRAP_UP } from "./prompts.js";
 import { abortableSleep, underPolicy } from "./recovery.js";
 
@@ -202,19 +202,27 @@ export async function runAgent(
       if (reached) reachCap(reached);
 
       const final = cap !== undefined;
+      let limit = outputLimit(spec, final, window);
       if (window !== undefined) {
         const tools = deps.registry.specs(spec.tools);
-        const output = outputLimit(spec, final, window) ?? MODEL.defaultOutputTokens;
-        // The window holds the request and its output; a model may take in less than that leaves.
-        const bound = spec.inputLimit !== undefined ? Math.min(window, spec.inputLimit + output) : window;
-        const elided = fitToWindow(bound, spec.system, messages, tools, output, measured, keeping);
-        if (elided === undefined) {
+        const fitted = fitRequestToWindow(
+          window,
+          spec.system,
+          messages,
+          tools,
+          limit ?? MODEL.defaultOutputTokens,
+          measured,
+          keeping,
+          spec.inputLimit,
+        );
+        if (fitted === undefined) {
           return end("failed", "", {
             kind: "context",
             message: message("run.tooMuchContext"),
           });
         }
-        if (elided && !elisionNoted) {
+        limit = fitted.output;
+        if (fitted.elided && !elisionNoted) {
           elisionNoted = true;
           deps.emit({
             type: "notice",
@@ -227,7 +235,6 @@ export async function runAgent(
       // The wrap-up instruction is for this request only; the saved conversation does not keep it.
       const request = final ? [...messages, { role: "user" as const, text: WRAP_UP }] : messages;
       const chars = requestChars(spec.system, request, deps.registry.specs(spec.tools));
-      const limit = outputLimit(spec, final, window);
       // A final answer a time limit forced is written without thinking, where the model allows it.
       const hurried = final && cap === "time" ? spec.hurriedSampling : undefined;
       const stepSpec = hurried ? { ...spec, sampling: hurried } : spec;

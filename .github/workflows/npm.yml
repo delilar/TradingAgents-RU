@@ -24,12 +24,15 @@ concurrency:
 
 jobs:
   npm:
+    if: vars.RU_ENABLE_NPM_PUBLISH == 'true' && vars.RU_RELEASE_REPOSITORY == github.repository && github.repository != 'TauricResearch/TradingAgents' && vars.RU_NPM_PACKAGE != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TRADINGAGENTS_RELEASE_REPOSITORY: ${{ vars.RU_RELEASE_REPOSITORY }}
+      TRADINGAGENTS_NPM_PACKAGE: ${{ vars.RU_NPM_PACKAGE }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

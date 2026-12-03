@@ -42,6 +42,9 @@ export function isInstrumentKey(key: string): boolean {
   const parsed = parseInstrument(key);
   if (prefixed && parsed.kind === "security" && !/^security:/i.test(key.trim())) return false;
   if (parsed.kind === "future" && /\/(?!continuous$)/i.test(key)) return false;
+  // MOEX currency/futures listings may contain underscores; other venues retain their original grammar.
+  if ((parsed.kind === "security" || parsed.kind === "future") && parsed.id.startsWith("MOEX:"))
+    return /^MOEX:[A-Z0-9][A-Z0-9._-]{0,24}$/.test(parsed.id);
   return IDENTIFIERS[parsed.kind].test(parsed.id);
 }
 
