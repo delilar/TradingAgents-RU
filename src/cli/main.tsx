@@ -45,8 +45,10 @@ import {
 import { EXIT, runHeadless } from "../headless/run.js";
 import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
 import { setupMoexProviders } from "../markets/moex/setup.js";
+import { setupRuResearch } from "../markets/ru/setup.js";
 import { BUILTIN_MOEX_FLAG } from "../mcp/builtin/defaults.js";
 import { runPublicMoexMcp } from "../mcp/builtin/moex-public.js";
+import { runBuiltinTinvestMcp } from "../mcp/builtin/tinvest.js";
 import { type McpService, mcpServiceFromSettings } from "../mcp/service.js";
 import { type Args, EXIT_USAGE, misuseOf, parse, USAGE } from "./args.js";
 import type { ChatControls } from "./ChatApp.js";
@@ -58,6 +60,8 @@ import { SessionHost } from "./session-host.js";
 import { stepsUI } from "./setup/SetupSteps.js";
 import { setupActions, setupFacts } from "./setup/setup-actions.js";
 import { firstRun } from "./setup/setup-flows.js";
+import { needsTinvestSetup, tinvestSetupActions } from "./setup/tinvest-actions.js";
+import { tinvestSetupFlow } from "./setup/tinvest-flow.js";
 import { resolveStartup, type Startup, type StartupDeps, setupHelp } from "./startup.js";
 import {
   deleteCommand,
@@ -79,6 +83,10 @@ let endNow = false;
 let mcp: McpService | undefined;
 
 async function main(argv: string[]): Promise<number> {
+  if (argv.length === 1 && argv[0] === "--internal-tinvest-mcp") {
+    await runBuiltinTinvestMcp();
+    return 0;
+  }
   if (argv.length === 1 && argv[0] === BUILTIN_MOEX_FLAG) {
     await runPublicMoexMcp();
     return 0;
@@ -110,6 +118,13 @@ async function main(argv: string[]): Promise<number> {
       : sessions(rest[0], paths);
   if (command === "sync") return sync(rest[0], paths);
   if (command === "update") return update(paths);
+  if (command === "login" && rest[0] === "t-invest") {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      toErr("Подключение T-Invest требует интерактивного терминала.\n");
+      return EXIT_USAGE;
+    }
+    return (await connectTinvestSetup(paths)) ? 0 : EXIT.cancelled;
+  }
   if (command === "login") return loginChatGPT(rest[1], paths);
   if (command === "logout") return logoutChatGPT(paths);
 
@@ -176,6 +191,10 @@ async function main(argv: string[]): Promise<number> {
   if (startup.kind === "setup") {
     if (!(await firstRunSetup(startup.settings, startupDeps, paths))) return EXIT.cancelled;
     startup = await resolveStartup(modelFlags, startupDeps, { interactive: !headless });
+  }
+  if (!headless && startup.kind === "ready" && needsTinvestSetup(startup.settings)) {
+    if (!(await connectTinvestSetup(paths))) return EXIT.cancelled;
+    startup = await resolveStartup(modelFlags, startupDeps, { interactive: true });
   }
   const settings = startup.settings;
   if (startup.kind === "ready" && settings.model) {
@@ -311,19 +330,10 @@ async function main(argv: string[]): Promise<number> {
           chosen.moex ?? resolveMoexConfiguration({ server: chosen.moexServer ?? "t-invest" }).config,
           mcp,
         ),
-        ruResearch: {
-          ...(mcp?.control
-            .states()
-            .some(
-              (state) =>
-                state.status === "ready" &&
-                [chosen.moex?.providers.tinvest, chosen.moex?.providers.market].includes(state.name),
-            )
-            ? { caller: mcp.caller }
-            : {}),
-          ...(chosen.moex?.providers.tinvest ? { tinvestServer: chosen.moex.providers.tinvest } : {}),
-          ...(chosen.moex?.providers.market ? { marketServer: chosen.moex.providers.market } : {}),
-        },
+        ruResearch: setupRuResearch(
+          chosen.moex ?? resolveMoexConfiguration({ server: chosen.moexServer ?? "t-invest" }).config,
+          mcp,
+        ),
         ruContext: {
           ...(mcp?.control
             .states()
@@ -526,6 +536,29 @@ async function firstRunSetup(settings: Settings, deps: StartupDeps, paths: Paths
   } catch (error) {
     if (!(error instanceof FlowCancelledError)) throw error;
     toErr(`${message("setup.left", { app: APP_NAME })}\n`);
+    return false;
+  } finally {
+    ui.close();
+    process.off("SIGINT", onSignal);
+  }
+}
+
+/** Validates native backend access before opening the chat; cancellation never stores a key. */
+async function connectTinvestSetup(paths: Paths): Promise<boolean> {
+  const ui = stepsUI(themeFrom(process.env));
+  const stop = new AbortController();
+  const onSignal = () => {
+    stop.abort();
+    ui.cancel();
+  };
+  process.on("SIGINT", onSignal);
+  const columns = process.stdout.isTTY ? process.stdout.columns : undefined;
+  const say = (text: string) => toOut(`${fitted(text, columns)}\n`);
+  try {
+    await tinvestSetupFlow(ui, tinvestSetupActions({ paths, say, signal: stop.signal }));
+    return true;
+  } catch (error) {
+    if (!(error instanceof FlowCancelledError)) throw error;
     return false;
   } finally {
     ui.close();

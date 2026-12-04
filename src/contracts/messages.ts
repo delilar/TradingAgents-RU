@@ -926,6 +926,7 @@ function usage(app: string): string {
     ["--model provider/id", "use this model for this run"],
     ["--reasoning level", "how hard the model reasons this run: none to max"],
     ["login chatgpt", "use your ChatGPT plan's models (prints an address to open)"],
+    ["login t-invest", "connect a read-only T-Invest token locally"],
     ["logout chatgpt", "sign out of ChatGPT"],
     ["update", "update to the newest release"],
   ];

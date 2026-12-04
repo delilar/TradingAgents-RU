@@ -60,6 +60,8 @@ export function misuseOf(
     if (flag) return message("cli.flagNotFor", { flag, command });
     const extra = rest[ARGUMENTS[command] ?? 0];
     if (extra !== undefined) return message("cli.unexpectedArgument", { argument: extra });
+    if (command === "login" && rest[0] === "t-invest")
+      return rest[1] === undefined ? undefined : message("cli.unexpectedArgument", { argument: rest[1] });
     if ((command === "login" || command === "logout") && rest[0] !== "chatgpt")
       return message("cli.sayChatgpt", { app: APP_NAME, command });
     return undefined;

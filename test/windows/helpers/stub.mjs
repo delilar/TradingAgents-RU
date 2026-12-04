@@ -70,6 +70,7 @@ export function fixture(prefix = "ta-win-") {
 export function stubEnv({ home, userProfile }, port, extra = {}) {
   return {
     ...process.env,
+    TINKOFF_API_TOKEN: undefined,
     USERPROFILE: userProfile.replace(/\\/g, "/"),
     TRADINGAGENTS_HOME: home,
     TRADINGAGENTS_BASE_URL: `http://127.0.0.1:${port}/v1`,

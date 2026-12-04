@@ -17,10 +17,11 @@ export const credentialKey = z
   .min(KEYS.minChars)
   .refine((value) => !/[\r\n]/.test(value));
 /** The keys credentials.json keeps: the compatible server's (`model`) and each hosted provider's, Tauric's among them. */
-export type CredentialName = "model" | HostedProvider;
+export type CredentialName = "model" | "t-invest" | HostedProvider;
 export const CREDENTIAL_NAMES: readonly CredentialName[] = [
   "tauric",
   "model",
+  "t-invest",
   ...HOSTED_PROVIDERS.filter((provider) => provider !== "tauric"),
 ];
 const credentialFields = Object.fromEntries(CREDENTIAL_NAMES.map((name) => [name, credentialKey]));

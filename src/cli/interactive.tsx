@@ -251,6 +251,16 @@ function sessionInfo(
 
 /** A configured source is advertised only after its running MCP service reports ready. */
 export function dataSourceLabel(settings: Pick<Settings, "tauricKey" | "moex">, mcp?: McpControl): string {
+  if (
+    mcp?.states().some((state) => state.name === settings.moex?.providers.tinvest && state.status === "ready")
+  )
+    return [
+      settings.tauricKey ? message("app.dataTauric") : undefined,
+      "T-Invest",
+      publicMoexReady(settings, mcp) ? "MOEX public data" : undefined,
+    ]
+      .filter(Boolean)
+      .join(" + ");
   if (publicMoexReady(settings, mcp))
     return message(settings.tauricKey ? "app.dataTauricMoex" : "app.dataMoexPublic");
   return message(settings.tauricKey ? "app.dataTauric" : "app.dataYahoo");

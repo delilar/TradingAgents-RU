@@ -29,6 +29,7 @@ import { TauricClient } from "../data/tauric/client.js";
 import { tauricProvider } from "../data/tauric/provider.js";
 import { yahooProvider } from "../data/yahoo/provider.js";
 import { type MoexProviders, routeMoex } from "../markets/moex/routing.js";
+import { researchOperations } from "../markets/ru/capabilities.js";
 import { type RuContextOptions, ruContextTool } from "../markets/ru/context.js";
 import { type RuResearchOptions, ruResearchTool } from "../markets/ru/research.js";
 import { ChatGPTAuth } from "../models/chatgpt-auth.js";
@@ -200,7 +201,7 @@ export function createEngine(settings: EngineSettings): Engine {
     served.add("priceHistory");
   const offered = dataTools(data, clock);
   const research = [
-    ...(settings.ruResearch?.caller
+    ...(settings.ruResearch?.caller && researchOperations(settings.ruResearch).length
       ? [ruResearchTool({ ...settings.ruResearch, now: settings.ruResearch.now ?? clock })]
       : []),
     ...(settings.ruContext?.caller

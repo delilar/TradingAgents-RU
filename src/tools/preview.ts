@@ -217,7 +217,10 @@ function fromText(text: string, summary: string): Preview | undefined {
   const said = oneLine(summary);
   const lines = text
     .split("\n")
-    .filter((line) => line.trim() !== "" && !/^\s/.test(line) && !JSONISH.test(line))
+    .filter(
+      (line) =>
+        line.trim() !== "" && !/^\s/.test(line) && !/^[{}[\]],?$/.test(line.trim()) && !JSONISH.test(line),
+    )
     .map((line) => oneLine(line))
     .filter((line) => line !== said);
   if (!lines.length) return undefined;

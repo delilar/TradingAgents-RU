@@ -1,5 +1,7 @@
 > **TradingAgents RU:** public MOEX MCP is built into the executable and connects automatically, including on the first run. No Python, broker token or manual server configuration is needed for supported public quotes and daily history. See [first run](docs/first-run-ru.md), [setup](docs/install.md), [MCP / MOEX](docs/mcp-ru.md), [research](docs/ru-research.md) and [backtesting](docs/backtesting.md). Existing external providers remain configurable. This checkout is not a published Tauric release.
 
+Interactive setup now offers a validated, hidden read-only T-Invest token entry and a built-in T-Invest MCP, with an explicit limited public-data alternative. See [T-Invest onboarding and validation](docs/tinvest-onboarding-2026-12-04.md).
+
 <p align="center">
   <a href="https://tauric.ai/">
     <picture>

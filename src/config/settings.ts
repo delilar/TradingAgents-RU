@@ -28,6 +28,7 @@ import {
 import { KEYS, type Limits } from "../contracts/limits.js";
 import { type MoexConfiguration, resolveMoexConfiguration } from "../markets/moex/configuration.js";
 import { withBuiltinMcp } from "../mcp/builtin/defaults.js";
+import { withBuiltinTinvest } from "../mcp/builtin/tinvest-defaults.js";
 import type { McpMode } from "../mcp/permissions.js";
 import { UnsafeFileError, writePrivate } from "../store/index.js";
 import { type CredentialName, credentialKey, readCredentials, writeCredentials } from "./credentials.js";
@@ -94,6 +95,11 @@ export type Settings = {
    */
   namedBy?: string;
   tauricKey?: string;
+  /** Non-LLM brokerage data credential. Never serialized into config.json. */
+  tinvestToken?: string;
+  tinvestKeyFrom?: "TINKOFF_API_TOKEN" | "stored";
+  /** Nonsecret onboarding choice; it does not grant access or imply a live connection. */
+  tinvestSetup?: "connected" | "public";
   /** Whether sessions are copied to Tauric. Off unless set on; an unreadable value is off. */
   sync: boolean;
   /** Whether sync was set at all (on or off); until it is, an interactive run asks. */
@@ -155,6 +161,8 @@ export async function loadSettings(
     return value;
   };
   const envModelKey = keyFromEnv(ENV.modelKey);
+  const envTinvestToken = keyFromEnv(ENV.tinvestToken);
+  const tinvestToken = envTinvestToken ?? credentials["t-invest"];
   // Each hosted provider's key: the first of its variables that is set, else the stored one. Each
   // variable is read once, so one that cannot be used is named once.
   const keyFrom: Settings["keyFrom"] = {};
@@ -287,6 +295,7 @@ export async function loadSettings(
     ...new Set(
       [
         env[ENV.modelKey],
+        env[ENV.tinvestToken],
         ...Object.values(KEY_VARS).flatMap((names) => names.map((name) => env[name])),
         ...Object.values(credentials),
       ]
@@ -308,7 +317,7 @@ export async function loadSettings(
   const mode = mcpMode.safeParse(file.mcpMode ?? "research");
   if (!mode.success)
     problems.push(`${CONFIG_FILE}: mcpMode must be one of ${MCP_MODES.join(", ")}; research is used`);
-  const mcpFile = withBuiltinMcp(file);
+  const mcpFile = withBuiltinTinvest(withBuiltinMcp(file), tinvestToken);
   const moex = resolveMoexConfiguration(mcpFile.moex);
   problems.push(...moex.problems.map((problem) => `${CONFIG_FILE}: ${problem}`));
   return {
@@ -323,6 +332,15 @@ export async function loadSettings(
           ? { namedBy: CONFIG_FILE }
           : {}),
     ...(tauricKey ? { tauricKey } : {}),
+    ...(tinvestToken
+      ? {
+          tinvestToken,
+          tinvestKeyFrom: envTinvestToken ? ("TINKOFF_API_TOKEN" as const) : ("stored" as const),
+        }
+      : {}),
+    ...(file.tinvestSetup === "connected" || file.tinvestSetup === "public"
+      ? { tinvestSetup: file.tinvestSetup }
+      : {}),
     sync,
     syncAsked,
     keys,
@@ -383,6 +401,7 @@ async function readConfigFile(
   mcpServers?: unknown;
   mcpMode?: unknown;
   moex?: unknown;
+  tinvestSetup?: unknown;
 }> {
   let text: string;
   try {
@@ -408,6 +427,7 @@ async function readConfigFile(
     mcpServers?: unknown;
     mcpMode?: unknown;
     moex?: unknown;
+    tinvestSetup?: unknown;
   } = {
     ...(json.reasoning === undefined ? {} : { reasoning: json.reasoning }),
     ...(model === undefined ? {} : { modelNamed: true }),
@@ -417,6 +437,7 @@ async function readConfigFile(
     ...(json.mcpServers === undefined ? {} : { mcpServers: json.mcpServers }),
     ...(json.mcpMode === undefined ? {} : { mcpMode: json.mcpMode }),
     ...(json.moex === undefined ? {} : { moex: json.moex }),
+    ...(json.tinvestSetup === undefined ? {} : { tinvestSetup: json.tinvestSetup }),
   };
   if (typeof model === "string") {
     const choice = parseChoice(model, (problem) =>
@@ -488,6 +509,12 @@ export function checkEndpoint(value: string): string | undefined {
 /** Turn session sync on or off in the config file, keeping its other settings. */
 export function saveSync(on: boolean, paths: Paths): Promise<string> {
   return rewriteConfig(paths, (current) => ({ ...current, sync: on ? "on" : "off" }));
+}
+
+/** Save only the onboarding choice. Token values belong exclusively in private credentials storage. */
+export function saveTinvestSetup(status: "connected" | "public", paths: Paths): Promise<string> {
+  if (status !== "connected" && status !== "public") throw new Error("Unknown T-Invest onboarding choice");
+  return rewriteConfig(paths, (current) => ({ ...current, tinvestSetup: status }));
 }
 
 /**

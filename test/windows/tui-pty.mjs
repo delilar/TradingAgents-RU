@@ -33,6 +33,7 @@ const env = stubEnv(fx, stub.port);
 writeFileSync(
   join(fx.home, "config.json"),
   JSON.stringify({
+    tinvestSetup: "public",
     model: "openai-compatible/stub",
     providers: {
       "openai-compatible": { baseURL: `http://127.0.0.1:${stub.port}/v1`, contextWindow: 200_000 },

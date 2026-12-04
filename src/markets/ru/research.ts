@@ -9,18 +9,12 @@ import { isRecord } from "../../config/json.js";
 import { addDays, errorText } from "../../contracts/index.js";
 import { DataError, type DataErrorKind } from "../../data/errors.js";
 import { isInstrumentKey, parseInstrument } from "../../data/instrument-key.js";
-import type { McpCaller } from "../../mcp/registry.js";
-import { referenceTo } from "../../tools/references.js";
 import { defineTool, type Tool } from "../../tools/tool.js";
-import { shownOf } from "../../tools/tool-text.js";
+import { type RuResearchOptions, researchOperations, researchSources } from "./capabilities.js";
+import { renderRuResearch } from "./presentation.js";
 
-export type RuResearchOptions = {
-  caller?: McpCaller | undefined;
-  tinvestServer?: string | undefined;
-  marketServer?: string | undefined;
-  now?: (() => Date) | undefined;
-};
-const OPS = ["instrument", "fundamentals", "dividends", "forecasts", "trading_schedules", "news"] as const;
+export type { RuResearchOptions } from "./capabilities.js";
+
 type Row = Record<string, unknown>;
 type Reply = { data: unknown; source: string; as_of: string | null; warnings: string[] };
 type Instrument = {
@@ -50,6 +44,7 @@ const NEXT: ReadonlySet<DataErrorKind> = new Set([
 /** Always registerable: without MCP it reports a clear configuration requirement. */
 export function ruResearchTool(options: RuResearchOptions = {}): Tool {
   const now = options.now ?? (() => new Date());
+  const operations = researchOperations(options);
   const ask = async (
     server: string,
     tool: string,
@@ -186,27 +181,44 @@ export function ruResearchTool(options: RuResearchOptions = {}): Tool {
     name: "ru_research",
     kind: "data",
     parallelSafe: true,
-    description:
-      "Read-only research for explicit MOEX listings: verified instrument identifiers, fundamental snapshots, dividends, analyst forecasts and MOEX trading schedules through configured MCP. Sources, retrieval time and missing reporting dates/IFRS-RAS basis are explicit. News coverage is currently unsupported.",
+    description: `Read-only research for explicit MOEX listings. Available operations for currently ready and allowed sources: ${operations.join(", ") || "none"}. Unlisted operations have no available source and must not be retried through absent servers. Sources, retrieval time and missing IFRS/RAS basis are explicit. Public MOEX alone supplies instrument cards, not future trading schedules, fundamentals or corporate news.`,
     input: z.object({
-      operation: z.enum(OPS),
+      operation: z.enum(operations),
       symbol: z
         .string()
         .optional()
         .describe("Explicit MOEX:SBER or security:MOEX:SBER; required except for trading_schedules/news"),
-      from: z.string().optional().describe("Dividends only: inclusive YYYY-MM-DD"),
-      to: z.string().optional().describe("Dividends only: inclusive YYYY-MM-DD"),
+      from: z
+        .string()
+        .optional()
+        .describe(
+          "Dividends or available trading_schedules: inclusive YYYY-MM-DD; schedules only filter actual source coverage",
+        ),
+      to: z
+        .string()
+        .optional()
+        .describe(
+          "Dividends or available trading_schedules: inclusive YYYY-MM-DD; uncovered future dates stay unknown",
+        ),
     }),
     output: z.record(z.string(), z.unknown()),
     async run(input, context) {
       const { operation, symbol, from, to } = input;
+      if (!operations.includes(operation))
+        throw new DataError(
+          "unsupported",
+          `${operation} is unavailable from the currently connected and allowed MCP sources`,
+          { source: "ru_research" },
+        );
       if (symbol) tickerOf(symbol);
       if ((from && !calendarDate(from)) || (to && !calendarDate(to)) || (from && to && from > to))
-        throw new DataError("invalid", "Dividend dates must be valid ISO dates with from <= to", {
+        throw new DataError("invalid", "Date bounds must be valid ISO dates with from <= to", {
           source: "ru_research",
         });
-      if ((from || to) && operation !== "dividends")
-        throw new DataError("invalid", "from/to are supported for dividends only", { source: "ru_research" });
+      if ((from || to) && operation !== "dividends" && operation !== "trading_schedules")
+        throw new DataError("invalid", "from/to are supported for dividends and trading_schedules only", {
+          source: "ru_research",
+        });
       if (operation !== "trading_schedules" && operation !== "news" && !symbol)
         throw new DataError("invalid", `${operation} requires an explicit MOEX symbol`, {
           source: "ru_research",
@@ -235,12 +247,7 @@ export function ruResearchTool(options: RuResearchOptions = {}): Tool {
           provenance: { source: "ru_research", notes: warnings },
         };
       }
-      const servers = [
-        ...(options.tinvestServer ? [{ name: options.tinvestServer, market: false }] : []),
-        ...(options.marketServer && (operation === "instrument" || operation === "dividends")
-          ? [{ name: options.marketServer, market: true }]
-          : []),
-      ];
+      const servers = researchSources(options, operation);
       if (!options.caller || !servers.length)
         throw new DataError(
           "not_configured",
@@ -254,6 +261,7 @@ export function ruResearchTool(options: RuResearchOptions = {}): Tool {
           let reply: Reply;
           let data: unknown;
           let units: Row = {};
+          let coverage: Row | undefined;
           const warnings: string[] = [];
           if (operation === "trading_schedules") {
             reply = await ask(server.name, "get_trading_schedules", { exchange: "MOEX" }, context.signal);
@@ -274,8 +282,34 @@ export function ruResearchTool(options: RuResearchOptions = {}): Tool {
                 }),
               };
             });
+            const schedule = data as { days: { date: string | null }[] }[];
+            const dates = [
+              ...new Set(
+                schedule.flatMap((exchange) => exchange.days.flatMap((day) => (day.date ? [day.date] : []))),
+              ),
+            ].sort();
+            const inRange = dates.filter((date) => (!from || date >= from) && (!to || date <= to));
+            const requestedDays = from && to ? (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 : null;
+            coverage = {
+              requested_from: from ?? null,
+              requested_to: to ?? null,
+              source_from: dates[0] ?? null,
+              source_to: dates.at(-1) ?? null,
+              requested_range_covered: requestedDays === null ? null : inRange.length === requestedDays,
+            };
+            data = schedule.map((exchange) => ({
+              ...exchange,
+              days: exchange.days.filter(
+                (day) =>
+                  (!from && !to) ||
+                  (day.date !== null && (!from || day.date >= from) && (!to || day.date <= to)),
+              ),
+            }));
             warnings.push(
-              "Schedule coverage is the server's next-seven-day window. A venue schedule alone does not establish a particular security's trading/short-sale eligibility.",
+              "T-Invest MCP supplies its own next-seven-day window. from/to filter returned days only; missing requested dates remain unknown, never assumed to be holidays. A venue schedule does not establish a particular security's trading/short-sale eligibility.",
+              ...(coverage.requested_range_covered === false
+                ? ["The source does not cover every requested date; this is a partial schedule."]
+                : []),
             );
             units = { times: "UTC instants; source Moscow offsets preserved in conversion" };
           } else {
@@ -426,7 +460,7 @@ export function ruResearchTool(options: RuResearchOptions = {}): Tool {
               operation,
               symbol: symbol ?? null,
               supported: true,
-              status: "ok",
+              status: coverage?.requested_range_covered === false ? "partial" : "ok",
               source: reply.source,
               as_of: reply.as_of,
               retrieved_at: now().toISOString(),
@@ -436,6 +470,7 @@ export function ruResearchTool(options: RuResearchOptions = {}): Tool {
               accounting_standard: null,
               period_end: null,
               data,
+              ...(coverage ? { coverage } : {}),
               warnings: allWarnings,
             },
             provenance: {
@@ -460,9 +495,7 @@ export function ruResearchTool(options: RuResearchOptions = {}): Tool {
       }
       throw new DataError("not_configured", "No research source is configured", { source: "ru_research" });
     },
-    render(payload, { room, id }) {
-      return shownOf(JSON.stringify(payload, null, 2).split("\n"), room, id ? referenceTo(id) : undefined);
-    },
+    render: renderRuResearch,
   });
 }
 

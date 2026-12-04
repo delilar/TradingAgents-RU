@@ -24,6 +24,7 @@ import { type ModelOption, modelsOf, offeredLevels, RECOMMENDED } from "../../en
 import type { FieldBuffer } from "../form/field-state.js";
 import { BACK, FlowCancelledError, type FormUI } from "../form/form-ui.js";
 import type { PickerOption } from "../form/picker-state.js";
+import { type TinvestSetupActions, tinvestSetupFlow } from "./tinvest-flow.js";
 
 /** What a setup knows when it starts. */
 export type SetupFacts = {
@@ -45,6 +46,7 @@ export type SetupFacts = {
 
 /** What a setup does; each saves at once and says nothing of a value. */
 export type SetupActions = {
+  tinvest?: TinvestSetupActions;
   /** Store a key, taking it from the field. */
   saveKey(name: CredentialName, key: FieldBuffer): Promise<void>;
   /** Store a server's address and model, and its key when one was given. */
@@ -99,25 +101,40 @@ function isReady(facts: SetupFacts, provider: ProviderId): boolean {
  * Every provider, in the order offered: those ready to use marked, and for `/model` the current one and
  * those to connect ("Connect"); a first setup marks the one it recommends.
  */
-function providerOptions(facts: SetupFacts, setup: "first" | "login" | "model"): PickerOption[] {
-  return PROVIDER_IDS.map((provider) => {
-    const note =
-      setup === "model" && facts.current?.provider === provider
-        ? message("setup.current")
-        : isReady(facts, provider)
-          ? message(provider === "chatgpt" ? "setup.signedIn" : "setup.ready")
-          : setup === "first" && provider === RECOMMENDED
-            ? message("setup.recommended")
-            : setup === "model"
-              ? message("setup.connect")
-              : undefined;
-    return {
-      id: provider,
-      label: PROVIDER_LABELS[provider],
-      detail: message(`setup.about.${provider}` as "setup.about.openai"),
-      ...(note ? { note } : {}),
-    };
-  });
+function providerOptions(
+  facts: SetupFacts,
+  setup: "first" | "login" | "model",
+  includeTinvest = false,
+): PickerOption[] {
+  return [
+    ...(includeTinvest
+      ? [
+          {
+            id: "t-invest",
+            label: "T-Invest — данные российского рынка",
+            detail: "Подключить токен только для чтения; после настройки перезапустите приложение.",
+          },
+        ]
+      : []),
+    ...PROVIDER_IDS.map((provider) => {
+      const note =
+        setup === "model" && facts.current?.provider === provider
+          ? message("setup.current")
+          : isReady(facts, provider)
+            ? message(provider === "chatgpt" ? "setup.signedIn" : "setup.ready")
+            : setup === "first" && provider === RECOMMENDED
+              ? message("setup.recommended")
+              : setup === "model"
+                ? message("setup.connect")
+                : undefined;
+      return {
+        id: provider,
+        label: PROVIDER_LABELS[provider],
+        detail: message(`setup.about.${provider}` as "setup.about.openai"),
+        ...(note ? { note } : {}),
+      };
+    }),
+  ];
 }
 
 /** A model option: its name, the current, default or fast one marked, its family as its group, with its window, price and levels as the detail. */
@@ -381,12 +398,20 @@ export function loginFlow(ui: FormUI, facts: SetupFacts, actions: SetupActions):
   const provider: Step = async () => {
     const chosen = await ui.pick({
       title: message("setup.chooseLogin"),
-      options: providerOptions(facts, "login"),
+      options: providerOptions(facts, "login", Boolean(actions.tinvest)),
       // The flow's first step: Esc ends it. Eight providers: typing finds one.
       filter: true,
       esc: "close",
     });
     if (chosen === BACK) return BACK;
+    if (chosen === "t-invest" && actions.tinvest) {
+      await tinvestSetupFlow(ui, actions.tinvest);
+      return {
+        done: [
+          "Настройки T-Invest сохранены. Перезапустите приложение для обновления подключений и списка инструментов.",
+        ],
+      };
+    }
     if (chosen === "chatgpt") {
       if (!actions.signIn) return { done: [message("setup.signInElsewhere", { app: APP_NAME })] };
       return (await actions.signIn())
