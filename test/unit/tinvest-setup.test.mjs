@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { misuseOf, parse } from "../../dist/cli/args.js";
+import { COMMANDS } from "../../dist/cli/commands.js";
 import { BACK, FlowCancelledError } from "../../dist/cli/form/form-ui.js";
 import { loginFlow } from "../../dist/cli/setup/setup-flows.js";
 import { needsTinvestSetup } from "../../dist/cli/setup/tinvest-actions.js";
@@ -100,21 +102,51 @@ test("data onboarding respects an explicit public choice and external connection
   );
 });
 
-test("T-Invest is a data connection in /login and never becomes an LLM provider", async () => {
-  const f = fixture({ choices: ["public"] });
-  let first = true;
-  const ui = {
-    ...f.ui,
-    pick: async (step) => {
-      if (first) {
-        first = false;
-        assert.ok(step.options.some((option) => option.id === "t-invest"));
-        return "t-invest";
-      }
-      return f.ui.pick(step);
-    },
+test("model login lists providers while /tinvest opens a separate form without a token argument", async () => {
+  const called = [];
+  const notes = [];
+  const context = { setup: (kind) => called.push(kind), notice: (_level, text) => notes.push(text) };
+  COMMANDS.find((command) => command.name === "login").run(context, "");
+  const tinvest = COMMANDS.find((command) => command.name === "tinvest");
+  tinvest.run(context, "");
+  tinvest.run(context, token);
+  assert.deepEqual(called, ["login", "tinvest"]);
+  assert.equal(notes.length, 1);
+  assert.ok(!notes[0].includes(token));
+  await assert.rejects(
+    loginFlow(
+      {
+        pick: async (step) => {
+          assert.ok(step.options.some((option) => option.id === "chatgpt"));
+          assert.ok(step.options.every((option) => option.id !== "t-invest"));
+          return BACK;
+        },
+      },
+      { signedIn: true, keyFrom: {}, connected: [] },
+      {},
+    ),
+    FlowCancelledError,
+  );
+  const usageError = (argv) => {
+    const {
+      positionals: [command, ...rest],
+      values,
+    } = parse(argv);
+    return misuseOf(command, rest, values);
   };
-  const result = await loginFlow(ui, { signedIn: false, keyFrom: {}, connected: [] }, { tinvest: f.actions });
-  assert.match(result.join(" "), /Перезапустите/);
-  assert.deepEqual(f.log.marks, ["public"]);
+  assert.equal(usageError(["tinvest", "connect"]), undefined);
+  assert.equal(usageError(["login", "t-invest"]), undefined);
+  assert.match(usageError(["tinvest"]), /tinvest connect/);
+});
+
+test("separate T-Invest setup lets a user replace or reuse a saved token", async () => {
+  const old = "old-test-local-token-123456789";
+  const f = fixture({ existing: old });
+  assert.equal(await tinvestSetupFlow(f.ui, f.actions, "manage"), "connected");
+  assert.deepEqual(f.log.validations, [token]);
+  assert.deepEqual(f.log.saved, [token]);
+  const reuse = fixture({ existing: old, choices: ["reuse"] });
+  assert.equal(await tinvestSetupFlow(reuse.ui, reuse.actions, "manage"), "connected");
+  assert.deepEqual(reuse.log.validations, [old]);
+  assert.deepEqual(reuse.log.saved, []);
 });

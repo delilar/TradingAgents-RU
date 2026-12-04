@@ -40,6 +40,7 @@ const ARGUMENTS: Record<string, number> = {
   sessions: 2,
   sync: 1,
   portfolio: 1,
+  tinvest: 1,
   login: 2,
   logout: 1,
   update: 0,
@@ -66,6 +67,7 @@ export function misuseOf(
       if (rest[0] === "off" && values.yes)
         return message("cli.flagNotFor", { flag: "yes", command: "portfolio off" });
     }
+    if (command === "tinvest" && rest[0] !== "connect") return `Usage: ${APP_NAME} tinvest connect`;
     if (command === "login" && rest[0] === "t-invest")
       return rest[1] === undefined ? undefined : message("cli.unexpectedArgument", { argument: rest[1] });
     if ((command === "login" || command === "logout") && rest[0] !== "chatgpt")

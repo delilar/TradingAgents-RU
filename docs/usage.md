@@ -20,6 +20,7 @@
 | `/resume`    | resume an earlier session, here or in your Tauric account; Ctrl+D on one deletes it, after asking |
 | `/model`     | choose the model this session and new ones run on                                                 |
 | `/login`     | connect a provider, or add a Tauric API key                                                       |
+| `/tinvest`   | connect or change the T-Invest token, then restart                                                |
 | `/agents`    | the agents the main agent can ask, and where each comes from                                      |
 | `/skills`    | the skills the main agent can load, and where each comes from                                     |
 | `/export`    | save the last answer as a PDF report, the transcript as Markdown, or both                         |

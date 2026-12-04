@@ -42,6 +42,8 @@ import type { SessionInfo } from "./commands.js";
 import type { SessionHost } from "./session-host.js";
 import { setupActions, setupFacts } from "./setup/setup-actions.js";
 import { switchingActions } from "./setup/switching.js";
+import { tinvestSetupActions } from "./setup/tinvest-actions.js";
+import { tinvestSetupFlow } from "./setup/tinvest-flow.js";
 import { themeFrom } from "./theme.js";
 import { ThemeContext } from "./theme-context.js";
 import { welcomeNews } from "./whats-new.js";
@@ -154,6 +156,13 @@ export async function openChat(wiring: ChatWiring): Promise<OpenChat> {
         info={info}
         history={history}
         setup={{
+          async tinvest(ui, say) {
+            await tinvestSetupFlow(
+              ui,
+              tinvestSetupActions({ paths, say, added: (key) => wiring.liveKeys.push(key) }),
+              "manage",
+            );
+          },
           // Read again each time: a key or model saved earlier in the session counts.
           facts: async () =>
             setupFacts(

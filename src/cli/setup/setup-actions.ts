@@ -15,7 +15,6 @@ import { chatgptAuth } from "../../engine/index.js";
 import { homePath } from "../output.js";
 import { hiddenLines } from "../secret.js";
 import type { SetupActions, SetupFacts } from "./setup-flows.js";
-import { tinvestSetupActions } from "./tinvest-actions.js";
 
 /** What a setup knows from the settings, and whether the ChatGPT sign-in is there. */
 export function setupFacts(settings: Settings, signedIn: boolean, current?: RouteName): SetupFacts {
@@ -47,7 +46,6 @@ export function setupActions({
 }): SetupActions {
   const auth = chatgptAuth(paths.chatgptAuth);
   return {
-    tinvest: tinvestSetupActions({ paths, say, ...(added ? { added } : {}) }),
     async saveKey(name: CredentialName, key) {
       const value = key.take();
       added?.(value);

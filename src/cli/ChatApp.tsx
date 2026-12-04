@@ -143,6 +143,7 @@ export type ChatControls = {
 export type ChatSetup = {
   facts(): Promise<SetupFacts>;
   actions(say: (line: string) => void, shown: (info: SessionInfo) => void): SetupActions;
+  tinvest(ui: FormUI, say: (line: string) => void): Promise<void>;
 };
 
 /** The model a session runs on, as /status and the footer show it. */
@@ -466,12 +467,17 @@ export function ChatApp({
     },
     [inFlow],
   );
-  /** Run `/login` or `/model` in place of the input, then say what it did. */
+  /** Run model or T-Invest setup in place of the input. */
   const openSetup = useCallback(
-    async (kind: "login" | "model") => {
+    async (kind: "login" | "model" | "tinvest") => {
       const say = (lineText: string) => dispatch({ type: "local.lines", lines: [lineText] });
       await inFlow(
         async () => {
+          if (kind === "tinvest") {
+            await setup.tinvest(formUI.current, say);
+            say("Настройки Т-Инвестиций сохранены. Перезапустите приложение, чтобы применить их.");
+            return;
+          }
           const run = kind === "login" ? loginFlow : modelFlow;
           const shown = (now: SessionInfo) => {
             infoNow.current = now;

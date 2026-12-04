@@ -73,7 +73,7 @@ type CommandContext = {
   /** The last completed answer as a report, if there is one. */
   report(): Report | undefined;
   /** Open a setup in place of the input. */
-  setup(kind: "login" | "model"): void;
+  setup(kind: "login" | "model" | "tinvest"): void;
   /** Start a new session in place of this one. */
   newSession(): void;
   /** Choose an earlier session to resume, in place of this one. */
@@ -184,8 +184,20 @@ export const COMMANDS: readonly Command[] = [
     name: "login",
     summary: "connect a provider, or add a Tauric API key",
     whileRunning: false,
-    run(context) {
+    run(context, args) {
+      if (/^t-?invest$/i.test(args.trim()))
+        return context.say(["Подключение Т-Инвестиций открывается командой /tinvest."]);
       context.setup("login");
+    },
+  },
+  {
+    name: "tinvest",
+    summary: "connect or change the T-Invest data token",
+    whileRunning: false,
+    run(context, args) {
+      if (args.trim())
+        return context.notice("warn", "Введите /tinvest без аргументов. Токен вводится в скрытом поле.");
+      context.setup("tinvest");
     },
   },
   {

@@ -248,7 +248,7 @@ event odds from Polymarket; the rest is not available.
   "app.setupFailed": ({ reason }: { reason: string }) => `Nothing more was saved: ${reason}`,
   // Setup: first run, /login and /model.
   "setup.chooseProvider": () => "Where should answers come from?",
-  "setup.chooseLogin": () => "Connect which?",
+  "setup.chooseLogin": () => "Connect which model provider?",
   "setup.chooseModel": () => "Which model?",
   "setup.chooseReasoning": () => "How hard should it reason?",
   "setup.about.chatgpt": () => "sign in with your ChatGPT account and use your plan",
@@ -933,7 +933,7 @@ function usage(app: string): string {
     ["--model provider/id", "use this model for this run"],
     ["--reasoning level", "how hard the model reasons this run: none to max"],
     ["login chatgpt", "use your ChatGPT plan's models (prints an address to open)"],
-    ["login t-invest", "connect a read-only T-Invest token locally"],
+    ["tinvest connect", "connect or change a read-only T-Invest token locally"],
     ["portfolio on --yes", "allow the model to read the T-Invest portfolio"],
     ["portfolio off", "disable access to the T-Invest portfolio for future runs"],
     ["logout chatgpt", "sign out of ChatGPT"],

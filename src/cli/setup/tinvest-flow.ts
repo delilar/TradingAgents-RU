@@ -14,7 +14,7 @@ export type TinvestSetupActions = {
 export async function tinvestSetupFlow(
   ui: FormUI,
   actions: TinvestSetupActions,
-  useExisting = true,
+  mode: "startup" | "manage" = "startup",
 ): Promise<"connected" | "public"> {
   const check = async (token: string): Promise<boolean> => {
     actions.signal?.throwIfAborted();
@@ -30,12 +30,10 @@ export async function tinvestSetupFlow(
       return false;
     }
   };
-  if (useExisting) {
-    const { token } = await actions.existing();
-    if (token && (await check(token))) {
-      await actions.mark("connected");
-      return "connected";
-    }
+  const { token: existing } = await actions.existing();
+  if (mode === "startup" && existing && (await check(existing))) {
+    await actions.mark("connected");
+    return "connected";
   }
   for (;;) {
     const choice = await ui.pick({
@@ -43,10 +41,13 @@ export async function tinvestSetupFlow(
       subtitle:
         "Токен T-Invest открывает доступ к дополнительным данным, включая дивиденды и расписание. Публичный MOEX доступен без токена.",
       options: [
+        ...(mode === "manage" && existing
+          ? [{ id: "reuse", label: "Проверить и использовать текущий токен" }]
+          : []),
         {
           id: "connect",
-          label: "Подключить T-Invest",
-          note: "рекомендуется",
+          label: mode === "manage" && existing ? "Ввести новый токен T-Invest" : "Подключить T-Invest",
+          ...(mode === "startup" ? { note: "рекомендуется" } : {}),
           detail: "Нужен TINKOFF_API_TOKEN только для чтения. Торговля и переводы не используются.",
         },
         {
@@ -58,10 +59,16 @@ export async function tinvestSetupFlow(
       esc: "close",
     });
     if (choice === BACK) throw new FlowCancelledError();
+    if (choice === "reuse" && existing) {
+      if (!(await check(existing))) continue;
+      await actions.mark("connected");
+      actions.say("T-Invest подключён: проверка текущего токена прошла.");
+      return "connected";
+    }
     if (choice === "public") {
       await actions.mark("public");
       actions.say(
-        "Продолжаем с публичными данными MOEX. Подключить T-Invest позже можно через /login или login t-invest.",
+        "Продолжаем с публичными данными MOEX. Подключить T-Invest позже можно через /tinvest или tinvest connect.",
       );
       return "public";
     }

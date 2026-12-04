@@ -128,12 +128,12 @@ async function main(argv: string[]): Promise<number> {
     return print(message(on ? "portfolio.enabled" : "portfolio.disabled"));
   }
   if (command === "update") return update(paths);
-  if (command === "login" && rest[0] === "t-invest") {
+  if (command === "tinvest" || (command === "login" && rest[0] === "t-invest")) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
       toErr("Подключение T-Invest требует интерактивного терминала.\n");
       return EXIT_USAGE;
     }
-    return (await connectTinvestSetup(paths)) ? 0 : EXIT.cancelled;
+    return (await connectTinvestSetup(paths, "manage")) ? 0 : EXIT.cancelled;
   }
   if (command === "login") return loginChatGPT(rest[1], paths);
   if (command === "logout") return logoutChatGPT(paths);
@@ -554,7 +554,7 @@ async function firstRunSetup(settings: Settings, deps: StartupDeps, paths: Paths
 }
 
 /** Validates native backend access before opening the chat; cancellation never stores a key. */
-async function connectTinvestSetup(paths: Paths): Promise<boolean> {
+async function connectTinvestSetup(paths: Paths, mode: "startup" | "manage" = "startup"): Promise<boolean> {
   const ui = stepsUI(themeFrom(process.env));
   const stop = new AbortController();
   const onSignal = () => {
@@ -565,7 +565,7 @@ async function connectTinvestSetup(paths: Paths): Promise<boolean> {
   const columns = process.stdout.isTTY ? process.stdout.columns : undefined;
   const say = (text: string) => toOut(`${fitted(text, columns)}\n`);
   try {
-    await tinvestSetupFlow(ui, tinvestSetupActions({ paths, say, signal: stop.signal }));
+    await tinvestSetupFlow(ui, tinvestSetupActions({ paths, say, signal: stop.signal }), mode);
     return true;
   } catch (error) {
     if (!(error instanceof FlowCancelledError)) throw error;
