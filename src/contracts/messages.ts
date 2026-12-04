@@ -338,6 +338,8 @@ event odds from Polymarket; the rest is not available.
   "app.queuePaused": () => "Queue paused: Enter sends the next one, Up takes it back",
   "app.dataTauric": () => "Tauric Research",
   "app.dataYahoo": () => "Yahoo prices only",
+  "app.dataMoexPublic": () => "MOEX public data + Yahoo prices",
+  "app.dataTauricMoex": () => "Tauric Research + MOEX public data",
   "app.interrupted": () => "This question did not finish: the session ended while it ran.",
   "app.stoppedUnexpectedly": ({ reason }: { reason: string }) => `The run stopped unexpectedly: ${reason}`,
   "app.stoppedAtLimit": ({ cap }: { cap: string }) => `stopped at its ${CAP_WORDS[cap] ?? cap} limit`,

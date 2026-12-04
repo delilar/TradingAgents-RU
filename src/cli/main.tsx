@@ -45,6 +45,8 @@ import {
 import { EXIT, runHeadless } from "../headless/run.js";
 import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
 import { setupMoexProviders } from "../markets/moex/setup.js";
+import { BUILTIN_MOEX_FLAG } from "../mcp/builtin/defaults.js";
+import { runPublicMoexMcp } from "../mcp/builtin/moex-public.js";
 import { type McpService, mcpServiceFromSettings } from "../mcp/service.js";
 import { type Args, EXIT_USAGE, misuseOf, parse, USAGE } from "./args.js";
 import type { ChatControls } from "./ChatApp.js";
@@ -77,6 +79,10 @@ let endNow = false;
 let mcp: McpService | undefined;
 
 async function main(argv: string[]): Promise<number> {
+  if (argv.length === 1 && argv[0] === BUILTIN_MOEX_FLAG) {
+    await runPublicMoexMcp();
+    return 0;
+  }
   let parsed: Args;
   try {
     parsed = parse(argv);

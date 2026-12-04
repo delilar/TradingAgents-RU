@@ -22,6 +22,7 @@ export function setupFacts(settings: Settings, signedIn: boolean, current?: Rout
     signedIn,
     keyFrom: settings.keyFrom,
     connected: settings.connected,
+    publicMoex: settings.moex?.providers.market === "moex-public" && settings.moex.builtin !== false,
     ...(settings.choice?.provider === "openai-compatible" ? { serverModel: settings.choice.model } : {}),
     ...(current ? { current } : {}),
     ...(settings.namedBy && settings.namedBy !== CONFIG_FILE ? { modelNamedBy: settings.namedBy } : {}),

@@ -1,5 +1,7 @@
 # Install
 
+The standalone RU executable includes a public MOEX MCP server, started automatically without Python or a broker token. Connect an LLM at first launch; [first-run instructions](first-run-ru.md) explain the built-in feed and optional external services.
+
 ## TradingAgents RU on Windows (source checkout)
 
 Use Node.js 22 or later and Git. This RU checkout runs natively in PowerShell; WSL, Docker and Python are not required by the application. External MCP servers may have their own runtime requirements.

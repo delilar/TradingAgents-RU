@@ -135,12 +135,15 @@ export function routeOf(model: ModelRoute): RouteName {
  * The skills a session offers: the user's own always, the built-in ones only when a built-in agent is
  * offered, since they are written as briefs for the built-in agents.
  */
-function offeredSkills<S extends { source: string }>(
-  agents: readonly { source: string }[],
+function offeredSkills<S extends { source: string; name: string }>(
+  agents: readonly { source: string; name: string; skills?: readonly string[] }[],
   skills: readonly S[],
 ): S[] {
-  const builtInAgent = agents.some((spec) => spec.source === BUILT_IN);
-  return skills.filter((skill) => skill.source !== BUILT_IN || builtInAgent);
+  const originalAgent = agents.some((spec) => spec.source === BUILT_IN && !spec.name.startsWith("ru-"));
+  const referenced = new Set(agents.flatMap((spec) => spec.skills ?? []));
+  // A public MOEX-only setup should not carry the unrelated full Tauric recipe catalog.
+  // Original agents retain the original catalog; user skills and explicitly referenced recipes remain.
+  return skills.filter((skill) => skill.source !== BUILT_IN || originalAgent || referenced.has(skill.name));
 }
 
 export function createEngine(settings: EngineSettings): Engine {

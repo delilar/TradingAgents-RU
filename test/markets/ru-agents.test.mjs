@@ -38,6 +38,7 @@ test("Market alone enables Russian equity, quant and risk without requiring macr
   }).offered();
   assert.deepEqual(offered.agents.slice().sort(), ["ru-equity", "ru-quant", "ru-risk"]);
   assert.ok(offered.skills.includes("ru-equity-research"));
+  assert.deepEqual(offered.skills.slice().sort(), ["ru-equity-research", "ru-market-risk"]);
 });
 
 test("macro-only configuration enables its independent Russian agent", () => {

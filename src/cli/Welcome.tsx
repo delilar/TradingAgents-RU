@@ -56,6 +56,8 @@ export function Welcome({
   version,
   model,
   keyed,
+  dataLabel,
+  publicMoexReady = false,
   news,
   columns,
 }: {
@@ -63,6 +65,10 @@ export function Welcome({
   model: string;
   /** Whether a Tauric API key is set; without one, the news line says where to get one. */
   keyed: boolean;
+  /** Source description resolved from the running session, rather than inferred from a commercial key. */
+  dataLabel?: string | undefined;
+  /** Suppress the extra data-key signup only when the public MOEX source is actually ready. */
+  publicMoexReady?: boolean | undefined;
   news?: string | undefined;
   columns: number;
 }) {
@@ -72,7 +78,7 @@ export function Welcome({
   const brand = roles.accent.color ? roles.accent : roles.detail;
   const showMark = unicode && columns >= WELCOME_MARK_COLUMNS;
   // The model and data, then the site when the whole of it fits; else the site is left out, not cut.
-  const modelLine = `${printable(model)}${SEPARATOR}${message(keyed ? "app.dataTauric" : "app.dataYahoo")}`;
+  const modelLine = `${printable(model)}${SEPARATOR}${dataLabel === undefined ? message(keyed ? "app.dataTauric" : "app.dataYahoo") : printable(dataLabel)}`;
   const room = columns - (showMark ? MARK_WIDTH + 3 : 0);
   const site = keyed && stringWidth(`${modelLine}${SEPARATOR}${SITE.text}`) <= room;
   const lines = [
@@ -94,11 +100,12 @@ export function Welcome({
     </Text>,
   ];
   // With a key, the news (what is new, or a newer release); without one, where to get a key.
-  const announcement = keyed
-    ? news
-      ? [printable(news)]
-      : undefined
-    : [keyAsk(unicode), message("app.addKey")];
+  const announcement =
+    keyed || publicMoexReady
+      ? news
+        ? [printable(news)]
+        : undefined
+      : [keyAsk(unicode), message("app.addKey")];
   // Beside the mark, each line on its row and the other rows blank, so the block is as tall as the mark.
   const beside = MARK.map(
     (_, row) =>

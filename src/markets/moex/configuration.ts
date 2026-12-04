@@ -12,6 +12,7 @@ const priority = z
   .refine((ids) => new Set(ids).size === ids.length);
 const schema = z
   .object({
+    builtin: z.boolean().optional(),
     server: serverName.optional(),
     providers: z
       .object({ tinvest: serverName.nullable().optional(), market: serverName.nullable().optional() })
@@ -29,6 +30,7 @@ const schema = z
   .strict();
 
 export type MoexConfiguration = {
+  builtin?: boolean;
   providers: Partial<Record<MoexProviderId, string>>;
   priorities: { quotes: MoexProviderId[]; priceHistory: MoexProviderId[] };
   context?: { finance?: string | null | undefined; algopack?: string | null | undefined };
@@ -57,6 +59,7 @@ export function resolveMoexConfiguration(value: unknown): { config: MoexConfigur
   };
   return {
     config: {
+      ...(parsed.data.builtin === undefined ? {} : { builtin: parsed.data.builtin }),
       providers: Object.fromEntries(Object.entries(names).filter(([, name]) => name !== null)),
       priorities: {
         quotes: chosen?.quotes ?? priorities.quotes,

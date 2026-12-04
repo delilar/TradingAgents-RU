@@ -29,6 +29,8 @@ import type { PickerOption } from "../form/picker-state.js";
 export type SetupFacts = {
   /** Whether a ChatGPT sign-in that may use the plan is there. */
   signedIn: boolean;
+  /** Public MOEX is configured without requiring a separate commercial data key (not a health check). */
+  publicMoex?: boolean;
   /** Where each key already found came from: its environment variable, or "stored". */
   keyFrom: Partial<Record<HostedProvider, string>>;
   /** The providers that can be used now (a key found, or a server with its model). */
@@ -322,7 +324,7 @@ export function firstRun(ui: FormUI, facts: SetupFacts, actions: SetupActions): 
   // What is known, with the keys saved on the way.
   const known: SetupFacts = { ...facts, keyFrom: { ...facts.keyFrom } };
   const tauric: Step = async () => {
-    if (known.keyFrom.tauric !== undefined) return { done: [] };
+    if (known.keyFrom.tauric !== undefined || known.publicMoex) return { done: [] };
     const saved = await askKey(ui, actions, "tauric", { optional: true, forData: true });
     return saved === BACK ? BACK : { done: [] };
   };

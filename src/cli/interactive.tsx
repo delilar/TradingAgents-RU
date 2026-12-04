@@ -94,7 +94,7 @@ type OpenChat = { exited: Promise<unknown>; kept(): Promise<unknown> };
 export async function openChat(wiring: ChatWiring): Promise<OpenChat> {
   const { host, paths, settings, controls, report } = wiring;
   const session = host.current;
-  const info = sessionInfo(session, settings, wiring.runsOn, wiring.catalog);
+  const info = sessionInfo(session, settings, wiring.runsOn, wiring.catalog, wiring.mcp);
   const theme = themeFrom(process.env);
   const { history, kept } = await inputHistory(paths, report);
   // No colour means none anywhere: Ink and the Markdown renderer share this chalk.
@@ -207,6 +207,7 @@ function sessionInfo(
   settings: Settings,
   { model, context }: RunsOn,
   catalog: Catalog | undefined,
+  mcp?: McpControl,
 ): SessionInfo {
   return {
     version: VERSION,
@@ -214,8 +215,9 @@ function sessionInfo(
     provider: model.provider,
     contextWindow: context.window,
     session: session.id,
-    data: message(settings.tauricKey ? "app.dataTauric" : "app.dataYahoo"),
+    data: dataSourceLabel(settings, mcp),
     tauricKey: Boolean(settings.tauricKey),
+    publicMoexReady: publicMoexReady(settings, mcp),
     ...(catalog
       ? (() => {
           // Whether each is offered depends on the data this session's sources serve.
@@ -245,6 +247,21 @@ function sessionInfo(
             : "onWithoutKey",
     }),
   };
+}
+
+/** A configured source is advertised only after its running MCP service reports ready. */
+export function dataSourceLabel(settings: Pick<Settings, "tauricKey" | "moex">, mcp?: McpControl): string {
+  if (publicMoexReady(settings, mcp))
+    return message(settings.tauricKey ? "app.dataTauricMoex" : "app.dataMoexPublic");
+  return message(settings.tauricKey ? "app.dataTauric" : "app.dataYahoo");
+}
+
+export function publicMoexReady(settings: Pick<Settings, "moex">, mcp?: McpControl): boolean {
+  return (
+    settings.moex?.builtin !== false &&
+    settings.moex?.providers.market === "moex-public" &&
+    mcp?.states().some((state) => state.name === "moex-public" && state.status === "ready") === true
+  );
 }
 
 /**

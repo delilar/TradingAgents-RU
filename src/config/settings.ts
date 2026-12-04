@@ -27,6 +27,7 @@ import {
 } from "../contracts/index.js";
 import { KEYS, type Limits } from "../contracts/limits.js";
 import { type MoexConfiguration, resolveMoexConfiguration } from "../markets/moex/configuration.js";
+import { withBuiltinMcp } from "../mcp/builtin/defaults.js";
 import type { McpMode } from "../mcp/permissions.js";
 import { UnsafeFileError, writePrivate } from "../store/index.js";
 import { type CredentialName, credentialKey, readCredentials, writeCredentials } from "./credentials.js";
@@ -307,7 +308,8 @@ export async function loadSettings(
   const mode = mcpMode.safeParse(file.mcpMode ?? "research");
   if (!mode.success)
     problems.push(`${CONFIG_FILE}: mcpMode must be one of ${MCP_MODES.join(", ")}; research is used`);
-  const moex = resolveMoexConfiguration(file.moex);
+  const mcpFile = withBuiltinMcp(file);
+  const moex = resolveMoexConfiguration(mcpFile.moex);
   problems.push(...moex.problems.map((problem) => `${CONFIG_FILE}: ${problem}`));
   return {
     ...(model ? { model } : {}),
@@ -327,7 +329,7 @@ export async function loadSettings(
     keyFrom,
     limits: resolved.limits,
     problems,
-    ...(file.mcpServers === undefined ? {} : { mcpServers: file.mcpServers }),
+    ...(mcpFile.mcpServers === undefined ? {} : { mcpServers: mcpFile.mcpServers }),
     mcpMode: mode.success ? mode.data : "research",
     moex: moex.config,
     ...(moex.config.providers.tinvest ? { moexServer: moex.config.providers.tinvest } : {}),

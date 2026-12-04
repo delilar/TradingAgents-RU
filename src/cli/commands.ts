@@ -32,6 +32,8 @@ export type SessionInfo = {
   data: string;
   /** Whether a Tauric API key is set. */
   tauricKey: boolean;
+  /** A public MOEX connection has actually reached ready; independent from Tauric credentials. */
+  publicMoexReady?: boolean;
   sync: string;
   /** The agents and skills the session may offer, with where each comes from. */
   agents?: readonly CatalogItem[];

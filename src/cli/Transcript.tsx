@@ -77,6 +77,8 @@ function BlockView({ block, columns }: { block: Block; columns: number }) {
             version={block.version}
             model={block.model}
             keyed={block.keyed}
+            dataLabel={block.dataLabel}
+            publicMoexReady={block.publicMoexReady}
             news={block.news}
             columns={columns}
           />

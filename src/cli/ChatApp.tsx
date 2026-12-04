@@ -230,6 +230,8 @@ export function ChatApp({
       version: info.version,
       model: info.model,
       keyed: info.tauricKey,
+      dataLabel: info.data,
+      publicMoexReady: info.publicMoexReady === true,
       news,
     });
     let state = (earlier?.events ?? []).reduce(reduceTranscript, start);

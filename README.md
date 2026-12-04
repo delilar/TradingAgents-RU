@@ -1,4 +1,4 @@
-> **Local TradingAgents RU extension:** Windows setup, universal MCP, MOEX data with fallback, Russian research/macro tools and reproducible backtesting. See [setup](docs/install.md), [MCP / MOEX](docs/mcp-ru.md), [research](docs/ru-research.md), [backtesting](docs/backtesting.md), and the [current validation and remaining work](docs/remaining-implementation-2026-12-03.md). This checkout is not a published Tauric release.
+> **TradingAgents RU:** public MOEX MCP is built into the executable and connects automatically, including on the first run. No Python, broker token or manual server configuration is needed for supported public quotes and daily history. See [first run](docs/first-run-ru.md), [setup](docs/install.md), [MCP / MOEX](docs/mcp-ru.md), [research](docs/ru-research.md) and [backtesting](docs/backtesting.md). Existing external providers remain configurable. This checkout is not a published Tauric release.
 
 <p align="center">
   <a href="https://tauric.ai/">

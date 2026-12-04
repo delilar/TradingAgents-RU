@@ -26,9 +26,15 @@ rm -f "$scratch/port"
 node -e '
 const reply = (res, chunk) => res.write(`data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", created: 0, model: "stub", ...chunk })}\n\n`);
 const server = require("node:http").createServer((req, res) => {
-  req.resume();
+  let body = "";
+  req.on("data", chunk => body += chunk);
   req.on("end", () => {
     if (req.method === "GET") return res.end(JSON.stringify({ object: "list", data: [{ id: "stub", object: "model" }] }));
+    const request = JSON.parse(body);
+    if (!request.tools?.some(tool => tool.function?.name === "moex_public_get_quote")) {
+      res.writeHead(500, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ error: { message: "The executable did not automatically connect its built-in MOEX MCP" } }));
+    }
     res.writeHead(200, { "content-type": "text/event-stream" });
     reply(res, { choices: [{ index: 0, delta: { role: "assistant", content: "The smoke answer." }, finish_reason: null }] });
     reply(res, { choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
