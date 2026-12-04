@@ -3,6 +3,7 @@
  * https://developer.tbank.ru/invest/intro/developer/protocols/
  */
 import { type RequestOptions, request } from "node:https";
+import { setTimeout as pause } from "node:timers/promises";
 import { rootCertificates } from "node:tls";
 import { PUBLIC_MOEX_RU_CA } from "./public-ca.js";
 
@@ -29,6 +30,7 @@ export class BuiltinTinvestError extends Error {
     readonly kind: "rejected" | "invalid" | "rate_limited" | "unavailable",
     message: string,
     readonly status?: number,
+    readonly retryable = false,
   ) {
     super(message);
     this.name = "BuiltinTinvestError";
@@ -63,16 +65,20 @@ export function builtinTinvestRequest(method: BuiltinTinvestMethod, token: strin
     },
   };
 }
-export function createBuiltinTinvestRest(token: string): BuiltinTinvestPost {
+/** Injection is for deterministic transport checks; no endpoint/TLS override is configurable. */
+type TransportOptions = { request?: typeof request; timeoutMs?: number; retryDelayMs?: number };
+
+export function createBuiltinTinvestRest(token: string, options: TransportOptions = {}): BuiltinTinvestPost {
   const secret = checkedToken(token);
-  return (method, body, signal) =>
+  const timeoutMs = options.timeoutMs ?? 20_000;
+  const once: BuiltinTinvestPost = (method, body, signal) =>
     new Promise((resolve, reject) => {
       signal?.throwIfAborted();
       const encoded = JSON.stringify(body);
       if (Buffer.byteLength(encoded) > 256 * 1024)
         throw new BuiltinTinvestError("invalid", "T-Invest request body exceeds the built-in size limit");
       const settings = builtinTinvestRequest(method, secret);
-      const req = request(
+      const req = (options.request ?? request)(
         {
           ...settings,
           ...(signal ? { signal } : {}),
@@ -90,11 +96,17 @@ export function createBuiltinTinvestRest(token: string): BuiltinTinvestPost {
                     status,
                   )
                 : status === 429
-                  ? new BuiltinTinvestError("rate_limited", "Rate limit exceeded: T-Invest HTTP 429", status)
+                  ? new BuiltinTinvestError(
+                      "rate_limited",
+                      "Rate limit exceeded: T-Invest HTTP 429",
+                      status,
+                      true,
+                    )
                   : new BuiltinTinvestError(
                       status === 400 ? "invalid" : "unavailable",
                       `T-Invest REST request failed (HTTP ${status})`,
                       status,
+                      status === 408 || (status >= 500 && status <= 599),
                     ),
             );
             return;
@@ -104,34 +116,82 @@ export function createBuiltinTinvestRest(token: string): BuiltinTinvestPost {
           res.on("data", (chunk: Buffer) => {
             bytes += chunk.length;
             if (bytes > 8 * 1024 * 1024) {
-              req.destroy(new Error("T-Invest response exceeds the built-in size limit"));
+              req.destroy(
+                new BuiltinTinvestError("unavailable", "T-Invest response exceeds the built-in size limit"),
+              );
               return;
             }
             chunks.push(chunk);
           });
           res.on("error", () =>
-            reject(new BuiltinTinvestError("unavailable", "T-Invest response stream failed")),
+            reject(
+              new BuiltinTinvestError("unavailable", "T-Invest response stream failed", undefined, true),
+            ),
           );
           res.on("end", () => {
             try {
               resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
             } catch {
-              reject(new BuiltinTinvestError("unavailable", "T-Invest REST did not return valid JSON"));
+              reject(
+                new BuiltinTinvestError(
+                  "unavailable",
+                  "T-Invest REST did not return valid JSON",
+                  undefined,
+                  true,
+                ),
+              );
             }
           });
         },
       );
-      const timer = setTimeout(() => req.destroy(new Error("T-Invest request timed out")), 20_000);
+      const timer = setTimeout(
+        () =>
+          req.destroy(
+            new BuiltinTinvestError(
+              "unavailable",
+              `T-Invest request timed out after ${timeoutMs} ms`,
+              undefined,
+              true,
+            ),
+          ),
+        timeoutMs,
+      );
       req.once("close", () => clearTimeout(timer));
       req.on("error", (error) => {
         if (signal?.aborted) {
           reject(signal.reason);
           return;
         }
+        if (error instanceof BuiltinTinvestError) {
+          reject(error);
+          return;
+        }
         // Never repeat the request options, response body or credential in a user-facing failure.
         const message = error.message.replaceAll(secret, "***");
-        reject(new BuiltinTinvestError("unavailable", `T-Invest connection failed: ${message}`));
+        reject(
+          new BuiltinTinvestError("unavailable", `T-Invest connection failed: ${message}`, undefined, true),
+        );
       });
       req.end(encoded);
     });
+  return async (method, body, signal) => {
+    // Every allowed method is a read. One retry can recover a stalled/reset connection
+    // or a temporary HTTP failure, while 2 × 20s + 250ms stays below the native MCP's 60s limit.
+    for (let attempt = 0; ; attempt++) {
+      signal?.throwIfAborted();
+      try {
+        return await once(method, body, signal);
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (!(error instanceof BuiltinTinvestError) || !error.retryable) throw error;
+        if (attempt === 1)
+          throw new BuiltinTinvestError(
+            error.kind,
+            `${error.message}; both read-only attempts failed`,
+            error.status,
+          );
+        await pause(options.retryDelayMs ?? 250, undefined, signal ? { signal } : undefined);
+      }
+    }
+  };
 }
