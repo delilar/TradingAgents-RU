@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: Apache-2.0
+import { randomUUID } from "node:crypto";
+import { mkdir, open, readFile, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { isRecord } from "../../config/json.js";
+import { prepareTesterDataset } from "./dataset.js";
+
+const specSchema = z
+  .object({
+    ticker: z.string().regex(/^[A-Z0-9]{1,16}$/),
+    from: z.string(),
+    to: z.string(),
+    fast: z.number().int().min(2).max(100),
+    slow: z.number().int().min(3).max(200),
+    capital: z.number().positive().max(1e9),
+    commission_percent: z.number().min(0).max(10),
+    slippage_steps: z.number().int().min(0).max(100),
+  })
+  .strict()
+  .refine((spec) => spec.fast < spec.slow, "fast must be smaller than slow");
+
+const STRATEGY = "IntersectionOfTwoEma";
+const READS = [
+  "terminal_get_status",
+  "wiki_securities_mapping_info",
+  "wiki_robot_info",
+  "bot_get_list",
+  "tester_get_status",
+  "tester_data_get_config",
+  "tester_get_securities",
+  "bot_get_sources",
+  "bot_get_config_tab_simple",
+  "bot_get_params",
+  "tester_execution_get_config",
+  "tester_portfolio_get_config",
+  "tester_charges_get_config",
+  "tester_get_report",
+  "bot_journal_get_statistics",
+] as const;
+const WRITES = [
+  "tester_data_set_config",
+  "tester_execution_set_config",
+  "tester_portfolio_set_config",
+  "tester_charges_set_config",
+  "bot_create",
+  "bot_set_config_tab_simple",
+  "bot_set_params",
+  "tester_start",
+  "bot_delete",
+] as const;
+type Op = (typeof READS)[number] | (typeof WRITES)[number];
+type Row = Record<string, unknown>;
+
+/** Runs one fixed long-only strategy in a separately prepared, empty historical tester. */
+export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: string, root: string) {
+  const spec = specSchema.parse(JSON.parse(await readFile(specFile, "utf8")));
+  if (env.OSENGINE_TESTER_ISOLATED !== "1")
+    throw new Error("Use a separate OsEngine tester and set OSENGINE_TESTER_ISOLATED=1.");
+  const key = env.OSENGINE_MCP_API_KEY?.trim();
+  const port = Number(env.OSENGINE_MCP_PORT ?? "6500");
+  if (!key || /[\r\n]/.test(key) || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error("Set a valid local OsEngine MCP key and port.");
+  await mkdir(root, { recursive: true });
+  const lockPath = join(root, `tester-${port}.lock`);
+  const lock = await open(lockPath, "wx");
+  const id = `ta_${randomUUID().replaceAll("-", "")}`;
+  const out = join(root, id);
+  const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/api/v2/mcp`), {
+    requestInit: { headers: { "X-Api-Key": key } },
+    fetch: (input, init) =>
+      fetch(input, {
+        ...init,
+        redirect: "error",
+        ...(init?.method === "DELETE" ? { signal: AbortSignal.timeout(3000) } : {}),
+      }),
+  });
+  const capabilities = { experimental: {}, logging: {} };
+  const client = new Client({ name: "TradingAgents OsTester", version: "1" }, { capabilities });
+  const events = new Set<string>();
+  client.setNotificationHandler(LoggingMessageNotificationSchema, ({ params }) => {
+    const data = params.data;
+    if (isRecord(data) && typeof data.event === "string" && /^tester\.test\.[a-z]+$/.test(data.event))
+      events.add(data.event);
+  });
+  const phase = { last: "initialize" };
+  try {
+    await mkdir(out);
+    await client.connect(transport, { timeout: 8000 });
+    if (!transport.sessionId) throw new Error("MCP V2 session ID missing.");
+    const inventory = new Map<string, Awaited<ReturnType<typeof client.listTools>>["tools"][number]>();
+    const cursors = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await client.listTools(cursor ? { cursor } : {}, { timeout: 8000 });
+      for (const tool of page.tools) inventory.set(tool.name, tool);
+      cursor = page.nextCursor;
+      if (cursor && (cursors.has(cursor) || cursors.size >= 50))
+        throw new Error("Invalid OsEngine cursor sequence.");
+      if (cursor) cursors.add(cursor);
+    } while (cursor);
+    for (const name of [...READS, ...WRITES])
+      if (!inventory.has(name)) throw new Error(`OsEngine does not offer ${name}.`);
+    const invoke = async (name: Op, args: Row = {}) => {
+      phase.last = name;
+      const schema = inventory.get(name)?.inputSchema;
+      if (
+        !schema ||
+        schema.required?.some((field) => !Object.hasOwn(args, field)) ||
+        Object.keys(args).some((field) => !Object.hasOwn(schema.properties ?? {}, field))
+      )
+        throw new Error(`Unexpected live argument schema for ${name}.`);
+      const answer = await client.callTool({ name, arguments: args }, undefined, { timeout: 25_000 });
+      const item = Array.isArray(answer.content) ? answer.content[0] : undefined;
+      const raw = isRecord(item) && typeof item.text === "string" ? item.text : "";
+      if (answer.isError) throw new Error(`${name}: ${raw.replaceAll(key, "***").slice(0, 350)}`);
+      return answer.structuredContent ?? JSON.parse(raw);
+    };
+    const mode = async () => record(await invoke("terminal_get_status"));
+    const read = async (name: Op, args?: Row) => record(await invoke(name, args));
+    const write = async (name: (typeof WRITES)[number], args?: Row) => {
+      if ((await mode()).mode !== "IsTester")
+        throw new Error("OsEngine must remain in historical tester mode.");
+      return invoke(name, args);
+    };
+    const terminal = await mode();
+    if (terminal.mode !== "IsTester") throw new Error("Open OsTester first in the isolated OsEngine window.");
+    const bots = await invoke("bot_get_list");
+    if (
+      !(Array.isArray(bots) && bots.length === 0) &&
+      !(isRecord(bots) && Array.isArray(bots.bots) && bots.bots.length === 0)
+    )
+      throw new Error("OsTester must have no pre-existing robots.");
+    const before = await read("tester_get_status");
+    if (
+      before.regime !== "NotActive" &&
+      !(before.regime === "Pause" && before.progress_percent === 100 && before.is_already_started === false)
+    )
+      throw new Error("OsTester is already in use; reset it before starting a fresh experiment.");
+    const map = await read("wiki_securities_mapping_info", {
+      query: spec.ticker,
+      connector: "MoexDataServer",
+      exact: true,
+      limit: 10,
+    });
+    if (
+      !Array.isArray(map.results) ||
+      map.results.filter(
+        (row) =>
+          isRecord(row) &&
+          row.is_data_feed_supported === true &&
+          isRecord(row.security) &&
+          row.security.name === spec.ticker &&
+          String(row.security.nameClass).endsWith("#TQBR"),
+      ).length !== 1
+    )
+      throw new Error("No unique MOEX TQBR share in OsEngine's data directory.");
+    const robot = await read("wiki_robot_info", { class_name: STRATEGY });
+    if (robot.class_name !== STRATEGY) throw new Error("The requested bundled strategy is unavailable.");
+    phase.last = "MOEX ISS dataset";
+    const folder = join(out, "data");
+    const data = await prepareTesterDataset(folder, spec);
+    if (data.candles < spec.slow + 20) throw new Error("Insufficient candles after EMA warmup.");
+    await save(out, "request.json", { spec, data, strategy: STRATEGY, osengine_version: terminal.version });
+    await write("tester_data_set_config", {
+      source_type: "Folder",
+      folder_path: folder,
+      type_tester_data: "Candle",
+      date_from: `${data.first}T00:00:00`,
+      date_to: `${data.last}T00:00:00`,
+      delete_trades_from_memory: true,
+    });
+    let security: Row | undefined;
+    for (let i = 0; i < 16 && !security; i++) {
+      const available = await read("tester_get_securities");
+      if (Array.isArray(available.securities))
+        security = available.securities.find((item) => isRecord(item) && item.name === data.name);
+      if (!security) await pause(750);
+    }
+    if (!security) throw new Error("The imported security has not appeared in OsTester.");
+    await write("tester_execution_set_config", {
+      slippage_to_simple_order: spec.slippage_steps,
+      slippage_to_stop_order: spec.slippage_steps,
+      order_execution_type: "Intersection",
+    });
+    await write("tester_portfolio_set_config", {
+      start_portfolio: spec.capital,
+      portfolio_calculation_enabled: true,
+    });
+    await write("tester_charges_set_config", {
+      dividends_is_on: false,
+      taxes_is_on: false,
+      margin_regime: "Off",
+    });
+    await write("bot_create", { strategy_name: STRATEGY, name: id });
+    const source = await read("bot_get_sources", { bot_id: id });
+    const tabs = source.sources;
+    if (!Array.isArray(tabs) || tabs.length !== 1 || !isRecord(tabs[0]) || typeof tabs[0].name !== "string")
+      throw new Error("The EMA strategy must expose a single tab.");
+    const tab = tabs[0].name;
+    await write("bot_set_config_tab_simple", {
+      bot_id: id,
+      tab_name: tab,
+      server_type: "Tester",
+      server_full_name: "Tester",
+      portfolio_name: "GodMode",
+      emulator_is_on: true,
+      security_name: data.name,
+      time_frame: "Day",
+      commission_type: "Percent",
+      commission_value: spec.commission_percent,
+    });
+    const parameters = {
+      Regime: "OnlyLong",
+      "fast EMA1 period": spec.fast,
+      "slow EMA2 period": spec.slow,
+      "Volume type": "Contracts",
+      Volume: 1,
+    };
+    await write("bot_set_params", { bot_id: id, parameters });
+    await save(out, "tester-config.json", {
+      data: await read("tester_data_get_config"),
+      execution: await read("tester_execution_get_config"),
+      portfolio: await read("tester_portfolio_get_config"),
+      charges: await read("tester_charges_get_config"),
+      tab: await read("bot_get_config_tab_simple", { bot_id: id, tab_name: tab }),
+      parameters: await invoke("bot_get_params", { bot_id: id }),
+    });
+    await pause(6000);
+    await write("tester_start", { fast_forward: true });
+    let status: Row | undefined;
+    for (let i = 0; i < 120; i++) {
+      status = await read("tester_get_status");
+      if (status.regime === "Pause" && status.progress_percent === 100) break;
+      await pause(1000);
+    }
+    if (status?.regime !== "Pause" || status.progress_percent !== 100)
+      throw new Error("OsTester did not confirm completion; tester_start was not retried.");
+    const report = await read("tester_get_report");
+    const journal = await read("bot_journal_get_statistics", { bot_name: id, side: "All" });
+    await save(out, "ostester-report.json", report);
+    await save(out, "robot-journal.json", journal);
+    const metrics = verifySingleRobotReport(report, journal, id, {
+      capital: spec.capital,
+      slippage: spec.slippage_steps,
+      commission: spec.commission_percent,
+      security: data.name,
+    });
+    const summary = {
+      status: "completed",
+      run: id,
+      folder: out,
+      strategy: STRATEGY,
+      data,
+      tester: status,
+      events: [...events],
+      metrics,
+    };
+    await save(out, "summary.json", summary);
+    await write("bot_delete", { bot_id: id });
+    return summary;
+  } catch (error) {
+    const reason = (error instanceof Error ? error.message : String(error)).replaceAll(key, "***");
+    await save(out, "failure.json", { status: "failed", step: phase.last, reason }).catch(() => {});
+    throw new Error(`OsTester (${phase.last}): ${reason}. Check ${out}`);
+  } finally {
+    await transport.terminateSession().catch(() => {});
+    await client.close().catch(() => {});
+    await lock.close();
+    await unlink(lockPath);
+  }
+}
+
+function record(value: unknown): Row {
+  if (!isRecord(value)) throw new Error("OsEngine result is not an object.");
+  return value;
+}
+
+export function verifySingleRobotReport(
+  report: Row,
+  journal: Row,
+  id: string,
+  expected: { capital: number; slippage: number; commission: number; security: string },
+) {
+  const settings = record(report.tester_settings);
+  const [robot] = Array.isArray(report.robots) ? report.robots : [];
+  const [result] = Array.isArray(report.robot_results) ? report.robot_results : [];
+  const stats = record(report.statistics_full);
+  if (
+    !Array.isArray(report.robots) ||
+    report.robots.length !== 1 ||
+    !isRecord(robot) ||
+    robot.name !== id ||
+    !Array.isArray(report.robot_results) ||
+    report.robot_results.length !== 1 ||
+    !isRecord(result) ||
+    result.robot !== id
+  )
+    throw new Error("OsTester report does not belong to the requested single robot.");
+  const [source] = Array.isArray(robot.sources) ? robot.sources : [];
+  if (
+    !isRecord(source) ||
+    source.security !== expected.security ||
+    source.timeframe !== "Day" ||
+    source.portfolio !== "GodMode" ||
+    source.commission_type !== "Percent" ||
+    source.commission_value !== expected.commission ||
+    settings.start_portfolio !== expected.capital ||
+    settings.order_execution_type !== "Intersection" ||
+    settings.slippage_to_simple_order !== expected.slippage ||
+    settings.slippage_to_stop_order !== expected.slippage
+  )
+    throw new Error("OsTester report differs from requested data, capital or execution settings.");
+  const pairs = [
+    ["profit_abs", "net_profit"],
+    ["trades", "deals_count"],
+    ["commission", "commission"],
+  ] as const;
+  for (const [reportKey, journalKey] of pairs) {
+    const value = stats[reportKey];
+    if (
+      typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      value !== journal[journalKey] ||
+      value !== result[reportKey]
+    )
+      throw new Error(`Mismatch between OsTester, robot result and journal for ${reportKey}.`);
+  }
+  return {
+    source: "OsTester statistics_full, verified against robot result and journal",
+    net_profit: stats.profit_abs,
+    net_profit_percent_osengine: stats.profit_percent,
+    trades: stats.trades,
+    commission: stats.commission,
+    profit_factor: stats.profit_factor,
+    max_drawdown_percent_osengine: stats.max_drawdown,
+    sharpe_osengine: stats.sharpe_ratio,
+    win_rate_percent: stats.winning_trades_percent,
+    capital_utilization_percent: stats.capital_utilization_percent,
+  };
+}
+
+function save(folder: string, file: string, value: unknown) {
+  return writeFile(join(folder, file), `${JSON.stringify(value, null, 2)}\n`, { flag: "wx" });
+}

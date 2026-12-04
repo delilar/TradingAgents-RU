@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { join } from "node:path";
 // Copyright 2026 Tauric Research
 // SPDX-License-Identifier: Apache-2.0
 /**
@@ -45,6 +46,7 @@ import {
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
 import { probeOsEngine } from "../integrations/osengine/probe.js";
+import { runOsEngineBacktest } from "../integrations/osengine/tester.js";
 import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
 import { setupMoexProviders } from "../markets/moex/setup.js";
 import { setupRuResearch } from "../markets/ru/setup.js";
@@ -114,6 +116,10 @@ async function main(argv: string[]): Promise<number> {
   // stops the command, saying why.
   const paths = resolvePaths();
   if (command === "osengine") {
+    if (rest[0] === "backtest" && rest[1]) {
+      const result = await runOsEngineBacktest(process.env, rest[1], join(paths.home, "osengine-runs"));
+      return print(JSON.stringify(result, null, 2));
+    }
     const report = await probeOsEngine(process.env);
     print(JSON.stringify(report, null, 2));
     return report.checks.every(({ status }) => status === "ok") && report.sseOpened ? 0 : 1;

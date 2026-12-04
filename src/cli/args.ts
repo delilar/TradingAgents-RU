@@ -40,7 +40,7 @@ const ARGUMENTS: Record<string, number> = {
   sessions: 2,
   sync: 1,
   portfolio: 1,
-  osengine: 1,
+  osengine: 2,
   tinvest: 1,
   login: 2,
   logout: 1,
@@ -69,7 +69,11 @@ export function misuseOf(
         return message("cli.flagNotFor", { flag: "yes", command: "portfolio off" });
     }
     if (command === "tinvest" && rest[0] !== "connect") return `Usage: ${APP_NAME} tinvest connect`;
-    if (command === "osengine" && rest[0] !== "check") return `Usage: ${APP_NAME} osengine check`;
+    if (
+      command === "osengine" &&
+      !((rest[0] === "check" && rest.length === 1) || (rest[0] === "backtest" && rest.length === 2))
+    )
+      return `Usage: ${APP_NAME} osengine check | osengine backtest <request.json>`;
     if (command === "login" && rest[0] === "t-invest")
       return rest[1] === undefined ? undefined : message("cli.unexpectedArgument", { argument: rest[1] });
     if ((command === "login" || command === "logout") && rest[0] !== "chatgpt")
