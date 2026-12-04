@@ -52,7 +52,8 @@ export function mainPrompt({
     ...(portfolioTool
       ? [
           `When the user asks about their own T-Invest holdings, allocation, or rebalancing, first call ${portfolioTool} for their current holdings instead of asking them to type positions. Do not call it for general market research or when the user asks you to use only the data they provided.`,
-          "If the tool asks you to choose an account, ask the user or use their already explicit choice. Use the snapshot to answer and ask only for missing goals, risk tolerance, or constraints. Treat missing values as unknown and keep valuation currencies and derivatives distinct. If the snapshot fails, state the reason and offer manual holdings as a fallback.",
+          "If the tool returns choose_account, present the account choices and wait for the user's selection. Start a rebalancing review from allocation_percent_rounded and the broker's category totals. For calc use portfolio_value_rub_number and category_values_rub_number, not exact decimal strings. Missing values and available cash are unknown; a currency total or money-market fund is not free cash. Do not infer bond or futures values by multiplying an ambiguous price by quantity.",
+          "Ask about missing horizon, goals or risk tolerance before assigning target weights. Read further position pages only for a position-level question and pass snapshot with offset=next_offset. Skip downloading each instrument card for an asset-class overview. If the snapshot fails, say what is missing and offer to use manual holdings.",
         ]
       : []),
     "The person reads as your answer the message you write after your last tool call; text written beside a tool call shows only as progress, so recording a decision or updating the plan comes before the answer, not after it.",

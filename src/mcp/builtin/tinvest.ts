@@ -450,7 +450,7 @@ export function createBuiltinTinvestServer(options: BuiltinTinvestOptions): McpS
       "get_portfolio",
       {
         description:
-          "Private T-Invest portfolio snapshot, only for a user request about their portfolio. Prices have individual currencies and quantities are units. Omit account for a single active account. For multiple accounts, ask which one to read and use the returned reference. Use next_offset to read additional positions.",
+          "Private T-Invest portfolio snapshot, only for a user request about their portfolio. Omit account for a single active account. For multiple accounts, ask which one to read and use the returned reference. Read more positions with snapshot and offset=next_offset. Use numeric RUB totals and allocation for calculations. Position prices have individual currencies and quantities are units.",
         inputSchema: portfolioInput.shape,
         annotations: RO,
       },

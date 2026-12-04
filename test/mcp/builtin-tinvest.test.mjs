@@ -16,6 +16,7 @@ import {
   BuiltinTinvestError,
   builtinTinvestRequest,
 } from "../../dist/mcp/builtin/tinvest-http.js";
+import { calcTool } from "../../dist/tools/calc.js";
 
 // Synthetic fixtures follow official REST JSON/protobuf schemas (units are int64 strings):
 // https://developer.tbank.ru/invest/api/instruments-service-find-instrument
@@ -352,13 +353,18 @@ test("opted-in portfolio tools scope reads to an accessible account and keep ide
     status: "ACCOUNT_STATUS_OPEN",
   });
   const rows = [account(accountId), account(anotherId, "ACCOUNT_TYPE_TINKOFF_IIS")];
+  let clock = NOW;
+  let price = 305;
   const f = fixture({
     "UsersService/GetAccounts": () => ({
       accounts: [...rows, { ...account("closed"), status: "ACCOUNT_STATUS_CLOSED" }],
     }),
-    "OperationsService/GetPortfolio": {
+    "OperationsService/GetPortfolio": () => ({
       accountId,
       totalAmountPortfolio: { currency: "rub", ...Q("9007199254740993", 123000000) },
+      totalAmountBonds: { currency: "rub", ...Q("4503599627370496") },
+      totalAmountShares: { currency: "rub", ...Q(0) },
+      totalAmountCurrencies: { currency: "usd", ...Q(12) },
       expectedYield: Q(0, -250000000),
       positions: Array.from({ length: 51 }, () => ({
         positionUid: "sensitive-position-id",
@@ -366,15 +372,15 @@ test("opted-in portfolio tools scope reads to an accessible account and keep ide
         ticker: "SBER",
         classCode: "TQBR",
         quantity: Q(3, 500000000),
-        currentPrice: { currency: "rub", ...Q(305) },
+        currentPrice: { currency: "rub", ...Q(price) },
       })),
-    },
+    }),
   });
   const server = createBuiltinTinvestServer({
     token: TOKEN,
     postJson: f.postJson,
     portfolio: true,
-    now: () => NOW,
+    now: () => clock,
   });
   const client = new Client({ name: "portfolio-test", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -419,10 +425,46 @@ test("opted-in portfolio tools scope reads to an accessible account and keep ide
   assert.equal(portfolio.positions[0].ticker, "SBER");
   assert.equal(portfolio.positions[0].average_price, null);
   assert.equal(portfolio.next_offset, 50);
+  assert.equal(portfolio.allocation_percent_rounded.bonds, 50);
+  assert.equal(portfolio.allocation_percent_rounded.shares, 0);
+  assert.equal(portfolio.allocation_percent_rounded.currencies, null);
+  assert.equal(portfolio.allocation_percent_rounded.funds, null);
+  assert.equal(portfolio.available_cash, null);
+  const calc = calcTool();
+  const figures = calc.input.parse({
+    expression: "b / p * 100",
+    values: { b: portfolio.category_values_rub_number.bonds, p: portfolio.portfolio_value_rub_number },
+  });
+  const calculated = (await calc.run(figures, { signal: new AbortController().signal })).payload.value;
+  assert.ok(Math.abs(calculated - 50) < 1e-10);
   assert.deepEqual(f.calls.at(-1).body, { accountId, currency: "RUB" });
-  const next = await call("get_portfolio", { account: alias, offset: portfolio.next_offset });
+  price = 306;
+  clock = new Date(NOW.getTime() + 1000);
+  const callsBeforePage = f.calls.length;
+  const next = await call("get_portfolio", {
+    account: alias,
+    snapshot: portfolio.snapshot,
+    offset: portfolio.next_offset,
+  });
   assert.equal(next.positions.length, 1);
   assert.equal(next.next_offset, null);
+  assert.equal(next.retrieved_at, portfolio.retrieved_at);
+  assert.equal(next.positions[0].current_price.amount, "305");
+  const wrong = await call("get_portfolio", {
+    account: choice.accounts[1].account,
+    snapshot: portfolio.snapshot,
+    offset: portfolio.next_offset,
+  });
+  assert.equal(wrong.status, "snapshot_unavailable");
+  assert.equal(f.calls.length, callsBeforePage);
+  const fresh = await call("get_portfolio", { account: alias });
+  assert.notEqual(fresh.snapshot, portfolio.snapshot);
+  assert.equal(fresh.positions[0].current_price.amount, "306");
+  clock = new Date(NOW.getTime() + 5 * 60_000);
+  assert.equal(
+    (await call("get_portfolio", { snapshot: portfolio.snapshot, offset: 50 })).status,
+    "snapshot_unavailable",
+  );
   rows.splice(1, 1); // Once the token sees only one account, the optional alias is unnecessary.
   assert.equal((await call("get_portfolio", {})).status, "ok");
 });

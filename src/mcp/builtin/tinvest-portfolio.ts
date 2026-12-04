@@ -11,16 +11,24 @@ export const portfolioInput = z
       .regex(/^acct_[a-f0-9]{32}$/)
       .optional(),
     offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+    snapshot: z
+      .string()
+      .regex(/^pf_[a-f0-9]{32}$/)
+      .optional(),
   })
   .strict();
 
 type RecordRow = Record<string, unknown>;
 type Ask = (...args: Parameters<BuiltinTinvestPost>) => Promise<RecordRow>;
 const PAGE_SIZE = 50;
+const SNAPSHOT_TTL_MS = 5 * 60_000;
+const SNAPSHOT_LIMIT = 4;
+type Snapshot = ReturnType<typeof snapshotOf>;
 
 /** Only return selected portfolio fields. The account number and user-defined name stay inside the MCP. */
 export function createTinvestPortfolio(ask: Ask, now: () => Date) {
   const aliases = randomBytes(32);
+  const snapshots = new Map<string, Snapshot>();
   const accounts = async (signal?: AbortSignal) => {
     const response = await ask("UsersService/GetAccounts", { status: "ACCOUNT_STATUS_OPEN" }, signal);
     const visible = new Map<
@@ -49,7 +57,23 @@ export function createTinvestPortfolio(ask: Ask, now: () => Date) {
       };
     },
     async getPortfolio(input: z.input<typeof portfolioInput>, signal?: AbortSignal) {
-      const { account, offset = 0 } = portfolioInput.parse(input);
+      const { account, offset = 0, snapshot } = portfolioInput.parse(input);
+      signal?.throwIfAborted();
+      for (const [key, value] of snapshots) {
+        if (now().getTime() - Date.parse(value.retrieved_at) >= SNAPSHOT_TTL_MS) snapshots.delete(key);
+      }
+      if (snapshot || offset > 0) {
+        const cached = snapshot
+          ? snapshots.get(snapshot)
+          : [...snapshots.values()].reverse().find((value) => value.account === account);
+        if (!cached || (account && cached.account !== account))
+          return {
+            status: "snapshot_unavailable",
+            message:
+              "Request a new first page, then pass its snapshot and next_offset together. Do not combine pages of different snapshots.",
+          };
+        return pageOf(cached, offset);
+      }
       const available = await accounts(signal);
       const selected = account ? available.find((row) => row.account === account) : available[0];
       if (!available.length)
@@ -77,40 +101,82 @@ export function createTinvestPortfolio(ask: Ask, now: () => Date) {
         signal,
       );
       if (response.accountId !== selected.id) throw malformed("portfolio account");
-      const positions = rows(response.positions, "positions");
-      return {
-        status: "ok",
-        account: selected.account,
-        account_type: selected.type,
-        retrieved_at: now().toISOString(),
-        valuation_currency: "RUB",
-        totals: {
-          portfolio: money(response.totalAmountPortfolio),
-          shares: money(response.totalAmountShares),
-          bonds: money(response.totalAmountBonds),
-          funds: money(response.totalAmountEtf),
-          currencies: money(response.totalAmountCurrencies),
-          futures: money(response.totalAmountFutures),
-          options: money(response.totalAmountOptions),
-          structured_notes: money(response.totalAmountSp),
-        },
-        expected_yield_percent: decimal(response.expectedYield),
-        position_count: positions.length,
-        offset,
-        next_offset: offset + PAGE_SIZE < positions.length ? offset + PAGE_SIZE : null,
-        positions: positions.slice(offset, offset + PAGE_SIZE).map((row) => ({
-          ticker: identifier(row.ticker),
-          class_code: identifier(row.classCode),
-          figi: identifier(row.figi),
-          instrument_uid: identifier(row.instrumentUid),
-          type: identifier(row.instrumentType),
-          quantity_units: decimal(row.quantity),
-          average_price: money(row.averagePositionPrice),
-          current_price: money(row.currentPrice),
-          accrued_interest: money(row.currentNkd),
-        })),
-      };
+      const fresh = snapshotOf(response, selected, now());
+      snapshots.set(fresh.snapshot, fresh);
+      if (snapshots.size > SNAPSHOT_LIMIT) {
+        const oldest = snapshots.keys().next().value;
+        if (oldest !== undefined) snapshots.delete(oldest);
+      }
+      return pageOf(fresh, 0);
     },
+  };
+}
+
+function snapshotOf(response: RecordRow, selected: { account: string; type: string | null }, time: Date) {
+  const totals = {
+    portfolio: money(response.totalAmountPortfolio),
+    shares: money(response.totalAmountShares),
+    bonds: money(response.totalAmountBonds),
+    funds: money(response.totalAmountEtf),
+    currencies: money(response.totalAmountCurrencies),
+    futures: money(response.totalAmountFutures),
+    options: money(response.totalAmountOptions),
+    structured_notes: money(response.totalAmountSp),
+  };
+  const { portfolio, ...categories } = totals;
+  const denominator = portfolio?.currency === "RUB" ? Number(portfolio.amount) : null;
+  const amounts = Object.fromEntries(
+    Object.entries(categories).map(([category, value]) => [
+      category,
+      value?.currency === "RUB" ? Number(value.amount) : null,
+    ]),
+  );
+  const allocation = Object.fromEntries(
+    Object.entries(amounts).map(([category, value]) => [
+      category,
+      denominator !== null && denominator > 0 && value !== null
+        ? Math.round((value / denominator) * 10_000) / 100
+        : null,
+    ]),
+  );
+  return {
+    account: selected.account,
+    account_type: selected.type,
+    snapshot: `pf_${randomBytes(16).toString("hex")}`,
+    retrieved_at: time.toISOString(),
+    valuation_currency: "RUB",
+    portfolio_value_rub_number: denominator,
+    allocation_percent_rounded: allocation,
+    category_values_rub_number: amounts,
+    available_cash: null,
+    accounting_notes:
+      "Allocation uses broker totals independently; categories need not add to 100%. Missing totals and available cash are unknown. Currencies and money-market funds do not establish cash available to trade.",
+    totals,
+    expected_yield_percent: decimal(response.expectedYield),
+    positions: rows(response.positions, "positions").map((row) => ({
+      ticker: identifier(row.ticker),
+      class_code: identifier(row.classCode),
+      figi: identifier(row.figi),
+      instrument_uid: identifier(row.instrumentUid),
+      type: identifier(row.instrumentType),
+      quantity_units: decimal(row.quantity),
+      average_price: money(row.averagePositionPrice),
+      current_price: money(row.currentPrice),
+      accrued_interest: money(row.currentNkd),
+    })),
+  };
+}
+
+function pageOf({ positions, snapshot, account, ...figures }: Snapshot, offset: number) {
+  return {
+    status: "ok",
+    snapshot,
+    account,
+    offset,
+    next_offset: offset + PAGE_SIZE < positions.length ? offset + PAGE_SIZE : null,
+    position_count: positions.length,
+    ...figures,
+    positions: positions.slice(offset, offset + PAGE_SIZE),
   };
 }
 
