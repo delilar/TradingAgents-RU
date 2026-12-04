@@ -4,7 +4,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { osEngineBacktestTool } from "../../dist/integrations/osengine/chat-tool.js";
 import { prepareTesterDataset } from "../../dist/integrations/osengine/dataset.js";
+import { readOsDataCandles } from "../../dist/integrations/osengine/osdata.js";
 import { verifySingleRobotReport } from "../../dist/integrations/osengine/tester.js";
 
 test("MOEX pages become ordered OsTester candles; duplicates never make a dataset", async (t) => {
@@ -79,4 +81,51 @@ test("OsTester results are tied to one robot, instrument and costs and reconcile
     /differs/,
   );
   assert.throws(() => verifySingleRobotReport(report, journal, "another", expected), /single robot/);
+});
+
+test("OsData candlestick verification rejects duplicate dates and out-of-range data", () => {
+  const rows = Array.from({ length: 60 }, (_, i) => {
+    const day = new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10);
+    return `${day.replaceAll("-", "")},100000,100,102,99,101,10`;
+  });
+  const bounds = { from: "2026-01-01", to: "2026-03-01" };
+  assert.deepEqual(readOsDataCandles(rows.join("\n"), bounds), {
+    candles: 60,
+    first: bounds.from,
+    last: bounds.to,
+  });
+  assert.throws(() => readOsDataCandles([rows[0], ...rows].join("\n"), bounds), /duplicate/);
+  assert.throws(() => readOsDataCandles(rows.join("\n"), { ...bounds, to: "2026-02-27" }), /out-of-range/);
+});
+
+test("chat backtest requires an explicit source and returns the reconciled result without credentials", async () => {
+  const env = { OSENGINE_MCP_API_KEY: "test-only-local-key", OSENGINE_TESTER_ISOLATED: "1" };
+  const signal = new AbortController().signal;
+  const input = {
+    ticker: "SBER",
+    from: "2026-05-01",
+    to: "2026-11-30",
+    fast: 10,
+    slow: 30,
+    capital: 100000,
+    commission_percent: 0.05,
+    slippage_steps: 1,
+  };
+  const tool = osEngineBacktestTool(env, "folder", async (receivedEnv, spec, root, receivedSignal) => {
+    assert.equal(receivedEnv, env);
+    assert.equal(spec.source, "iss");
+    assert.equal(root, "folder");
+    assert.equal(receivedSignal, signal);
+    return {
+      run: "ta_fixture",
+      strategy: "IntersectionOfTwoEma",
+      data: { ticker: "SBER", candles: 149, last: "2026-11-30" },
+      metrics: { trades: 16, net_profit: -8.496255 },
+    };
+  });
+  assert.equal(tool.input.safeParse(input).success, false);
+  const answer = await tool.run(tool.input.parse({ ...input, source: "iss" }), { signal });
+  assert.equal(answer.payload.metrics.trades, 16);
+  assert.equal(answer.provenance.source, "mcp:osengine/OsTester");
+  assert.doesNotMatch(JSON.stringify(answer), /test-only-local-key/);
 });

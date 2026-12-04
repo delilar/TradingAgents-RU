@@ -45,8 +45,9 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
+import { osEngineBacktestTool } from "../integrations/osengine/chat-tool.js";
 import { probeOsEngine } from "../integrations/osengine/probe.js";
-import { runOsEngineBacktest } from "../integrations/osengine/tester.js";
+import { hasIsolatedOsTester, runOsEngineBacktest } from "../integrations/osengine/tester.js";
 import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
 import { setupMoexProviders } from "../markets/moex/setup.js";
 import { setupRuResearch } from "../markets/ru/setup.js";
@@ -312,6 +313,12 @@ async function main(argv: string[]): Promise<number> {
 
   // Every key found; one stored during the session (/login) joins it, so a model error never shows it either.
   const liveKeys = [...settings.keys];
+  const osEngineEnabled = hasIsolatedOsTester(process.env);
+  const osEngineKey = osEngineEnabled ? process.env.OSENGINE_MCP_API_KEY?.trim() : undefined;
+  if (osEngineKey) liveKeys.push(osEngineKey);
+  const experimentTool = osEngineEnabled
+    ? osEngineBacktestTool(process.env, join(paths.home, "osengine-runs"))
+    : undefined;
   /** How a session on `model` is copied to the Tauric account of `key`, while sync stays on. */
   const syncTo = (key: string, model: ModelRoute): SyncSetup => ({
     remote: tauricSessions(key),
@@ -325,7 +332,11 @@ async function main(argv: string[]): Promise<number> {
       // /mcp enable or reconnect may make previously unavailable custom agent patterns resolvable.
       catalog = await loadCatalog(
         { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
-        [...dataToolNames(), ...mcp.tools().map((tool) => tool.name)],
+        [
+          ...dataToolNames(),
+          ...mcp.tools().map((tool) => tool.name),
+          ...(experimentTool ? [experimentTool.name] : []),
+        ],
       ).catch(() => catalog);
     }
     const context = await resolveContextWindow(model, { chatgptAuthPath: paths.chatgptAuth });
@@ -347,7 +358,9 @@ async function main(argv: string[]): Promise<number> {
         asks: !headless,
         ...(catalog ? { catalog } : {}),
         // Read as the engine is built, so a server that came back since (/mcp) is among the tools now.
-        ...(mcp ? { mcpTools: mcp.tools() } : {}),
+        ...(mcp || experimentTool
+          ? { mcpTools: [...(experimentTool ? [experimentTool] : []), ...(mcp ? mcp.tools() : [])] }
+          : {}),
         moexProviders: setupMoexProviders(
           chosen.moex ?? resolveMoexConfiguration({ server: chosen.moexServer ?? "t-invest" }).config,
           mcp,

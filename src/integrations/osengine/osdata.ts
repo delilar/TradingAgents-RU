@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createHash } from "node:crypto";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { isAbsolute, join, relative } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { isRecord } from "../../config/json.js";
+
+const OPS = [
+  "terminal_get_status",
+  "terminal_launch",
+  "tester_get_status",
+  "bot_get_list",
+  "data_get_sets",
+  "server_management_get_data_connectors",
+  "server_management_activate",
+  "server_instance_connect",
+  "server_instance_get_securities",
+  "data_create_set",
+  "data_set_securities_add",
+  "data_set_on",
+  "data_get_security_status",
+  "data_set_off",
+] as const;
+type Op = (typeof OPS)[number];
+type Row = Record<string, unknown>;
+type Request = { ticker: string; from: string; to: string };
+const CONNECTOR = "MoexDataServer";
+
+export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, signal?: AbortSignal) {
+  if (
+    !/^[A-Z0-9]{1,16}$/.test(spec.ticker) ||
+    !isoDate(spec.from) ||
+    !isoDate(spec.to) ||
+    spec.from >= spec.to
+  )
+    throw new Error("OsData requires a ticker and increasing ISO date bounds.");
+  const key = env.OSENGINE_MCP_API_KEY?.trim();
+  const port = Number(env.OSENGINE_MCP_PORT ?? "6500");
+  const dataDir = env.OSENGINE_LOCAL_DATA_DIR;
+  if (
+    env.OSENGINE_TESTER_ISOLATED !== "1" ||
+    !key ||
+    /[\r\n]/.test(key) ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535 ||
+    !dataDir ||
+    !isAbsolute(dataDir)
+  )
+    throw new Error(
+      "OsData requires the isolated local OsEngine and its absolute data directory (OSENGINE_LOCAL_DATA_DIR).",
+    );
+  const root = await realpath(dataDir);
+  const endpoint = new URL(`http://localhost:${port}/api/v2/mcp`);
+  const setSlug = `TA_${spec.ticker}_${spec.from.replaceAll("-", "")}_${spec.to.replaceAll("-", "")}`;
+  const setName = `Set_${setSlug}`;
+  const cancellable = signal ? { signal } : {};
+
+  async function session(activeSignal?: AbortSignal) {
+    const cancel = activeSignal ? { signal: activeSignal } : {};
+    const client = new Client({ name: "TradingAgents OsData", version: "1" });
+    const transport = new StreamableHTTPClientTransport(endpoint, {
+      requestInit: { headers: { "X-Api-Key": key as string } },
+      fetch: (input, init) =>
+        fetch(input, {
+          ...init,
+          redirect: "error",
+          ...(init?.method === "DELETE" ? { signal: AbortSignal.timeout(3000) } : {}),
+        }),
+    });
+    const close = async () => {
+      await transport.terminateSession().catch(() => {});
+      await client.close().catch(() => {});
+    };
+    try {
+      await client.connect(transport, { timeout: 3500, ...cancel });
+      if (!transport.sessionId) throw new Error("OsData did not establish V2 session.");
+      const tools = new Map<
+        string,
+        Awaited<ReturnType<typeof client.listTools>>["tools"][number]["inputSchema"]
+      >();
+      const cursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const page = await client.listTools(cursor ? { cursor } : {}, { timeout: 3500, ...cancel });
+        for (const tool of page.tools) tools.set(tool.name, tool.inputSchema);
+        cursor = page.nextCursor;
+        if (cursor && (cursors.has(cursor) || cursors.size >= 50))
+          throw new Error("Invalid OsData discovery cursor.");
+        if (cursor) cursors.add(cursor);
+      } while (cursor);
+      return {
+        close,
+        async call(name: Op, args: Row = {}): Promise<unknown> {
+          const schema = tools.get(name);
+          if (
+            !schema ||
+            schema.required?.some((field) => !Object.hasOwn(args, field)) ||
+            Object.keys(args).some((field) => !Object.hasOwn(schema.properties ?? {}, field))
+          )
+            throw new Error(`OsData tool schema unavailable: ${name}.`);
+          const reply = await client.callTool({ name, arguments: args }, undefined, {
+            timeout: 15000,
+            ...cancel,
+          });
+          if (reply.isError) throw new Error(`OsEngine rejected ${name}.`);
+          const item = Array.isArray(reply.content) ? reply.content[0] : undefined;
+          return (
+            reply.structuredContent ??
+            (isRecord(item) && typeof item.text === "string" ? JSON.parse(item.text) : undefined)
+          );
+        },
+      };
+    } catch (error) {
+      await close();
+      throw error;
+    }
+  }
+
+  async function waitForMode(expected: string, activeSignal?: AbortSignal) {
+    const deadline = Date.now() + 45000;
+    while (Date.now() < deadline) {
+      activeSignal?.throwIfAborted();
+      let candidate: Awaited<ReturnType<typeof session>> | undefined;
+      try {
+        candidate = await session(activeSignal);
+        if (row(await candidate.call("terminal_get_status")).mode === expected) return candidate;
+      } catch {
+        /* server is expected to disappear during restart */
+      }
+      await candidate?.close();
+      await sleep(1000, undefined, activeSignal ? { signal: activeSignal } : {});
+    }
+    throw new Error(`OsEngine did not reach ${expected} after restart.`);
+  }
+
+  let connection = await session(signal);
+  let inData = false;
+  let failed = "";
+  const restoreTester = async () => {
+    const restore = await session();
+    try {
+      if (row(await restore.call("terminal_get_status")).mode !== "IsOsData")
+        throw new Error("OsEngine mode changed during OsData preparation; tester was not reopened.");
+      await restore.call("terminal_launch", { mode: "testerlight" });
+    } finally {
+      await restore.close();
+    }
+    const ready = await waitForMode("IsTester");
+    await ready.close();
+  };
+  try {
+    const mode = row(await connection.call("terminal_get_status")).mode;
+    if (mode !== "IsTester" && mode !== "IsMainWindow" && mode !== "IsOsData")
+      throw new Error("OsData refuses to switch other modes of OsEngine.");
+    if (mode === "IsTester") {
+      const bots = await connection.call("bot_get_list");
+      const status = row(await connection.call("tester_get_status"));
+      const list = Array.isArray(bots) ? bots : row(bots).bots;
+      if (
+        !Array.isArray(list) ||
+        list.length ||
+        !(
+          status.regime === "NotActive" ||
+          (status.regime === "Pause" &&
+            status.progress_percent === 100 &&
+            status.is_already_started === false)
+        )
+      )
+        throw new Error("OsData refuses to switch a tester with an active experiment or existing robots.");
+    }
+    if (mode !== "IsOsData") {
+      await connection.call("terminal_launch", { mode: "data" });
+      await connection.close();
+      connection = await waitForMode("IsOsData", signal);
+    }
+    inData = true;
+
+    const fetched = await connection.call("data_get_sets");
+    if (!Array.isArray(fetched)) throw new Error("OsData set inventory is unreadable.");
+    const known = fetched.find((item) => isRecord(item) && item.name === setName);
+    if (
+      known &&
+      (!isRecord(known) ||
+        known.source !== CONNECTOR ||
+        known.regime !== "Off" ||
+        !Array.isArray(known.securities) ||
+        known.securities.length !== 1 ||
+        known.securities[0] !== spec.ticker)
+    )
+      throw new Error(
+        "Existing OsData set is active or does not match the requested source and ticker; it was left untouched.",
+      );
+    if (!known) {
+      const advertised = await connection.call("server_management_get_data_connectors");
+      if (!Array.isArray(advertised) || !advertised.includes(CONNECTOR))
+        throw new Error("Public MoexDataServer connector unavailable in OsData.");
+      await connection.call("server_management_activate", { type: CONNECTOR });
+      await connection.call("server_instance_connect", { type: CONNECTOR });
+      let match: Row | undefined;
+      for (let i = 0; i < 6 && !match; i++) {
+        const inventory = row(
+          await connection.call("server_instance_get_securities", {
+            type: CONNECTOR,
+            filter: spec.ticker,
+          }),
+        );
+        const list = Array.isArray(inventory.securities) ? inventory.securities : [];
+        const matches = list.filter(
+          (item) =>
+            isRecord(item) &&
+            item.name === spec.ticker &&
+            typeof item.nameClass === "string" &&
+            item.nameClass.endsWith("#TQBR"),
+        );
+        if (matches.length > 1) throw new Error("Ambiguous MoexDataServer TQBR listing.");
+        match = matches[0];
+        if (!match && i < 5) await sleep(4000, undefined, cancellable);
+      }
+      if (!match)
+        throw new Error(
+          "MoexDataServer did not load the matching TQBR security. Check its connectivity and Windows certificate trust. No dataset was created.",
+        );
+      const created = row(
+        await connection.call("data_create_set", {
+          name: setSlug,
+          source: CONNECTOR,
+          source_name: CONNECTOR,
+          timeframes: ["Day"],
+          date_from: `${spec.from}T00:00:00`,
+          date_to: `${spec.to}T23:59:59`,
+        }),
+      );
+      if (created.name !== setName) throw new Error("OsData returned a different dataset name.");
+      const added = row(
+        await connection.call("data_set_securities_add", {
+          name: setName,
+          securities: [
+            {
+              name: spec.ticker,
+              class: match.nameClass,
+              exchange: typeof match.exchange === "string" ? match.exchange : "",
+            },
+          ],
+        }),
+      );
+      if (added.added_count !== 1) throw new Error("OsData did not add exactly one security.");
+      await connection.call("data_set_on", { name: setName });
+    }
+    let status: Row | undefined;
+    for (let i = 0; i < 30; i++) {
+      status = row(
+        await connection.call("data_get_security_status", {
+          name: setName,
+          security: spec.ticker,
+          timeframe: "Day",
+        }),
+      );
+      if (status.status === "Load" && typeof status.objects_count === "number" && status.objects_count >= 60)
+        break;
+      await sleep(3000, undefined, cancellable);
+    }
+    if (status?.status !== "Load" || typeof status.objects_count !== "number" || status.objects_count < 60)
+      throw new Error("OsData has not reported a ready daily series with at least 60 bars.");
+    if (!known) await connection.call("data_set_off", { name: setName });
+    return {
+      setName,
+      ticker: spec.ticker,
+      board: "TQBR" as const,
+      timeframe: "Day" as const,
+      source: CONNECTOR,
+      requested_from: spec.from,
+      requested_to: spec.to,
+      ...(await snapshot(root, setName, spec, status.objects_count)),
+    };
+  } catch (error) {
+    failed = error instanceof Error ? error.message : String(error);
+    throw error;
+  } finally {
+    await connection.close();
+    if (inData) {
+      await restoreTester().catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(failed ? `${failed} OsTester restoration also failed: ${reason}` : reason);
+      });
+    }
+  }
+}
+
+async function snapshot(root: string, set: string, spec: Request, count: number) {
+  const path = await realpath(join(root, set, spec.ticker, "Day", `${spec.ticker}.txt`));
+  const contained = relative(root, path);
+  if (contained.startsWith("..") || isAbsolute(contained) || (await stat(path)).size > 8 * 1024 * 1024)
+    throw new Error("OsData candle file is outside the expected location or too large.");
+  const raw = await readFile(path);
+  const candles = readOsDataCandles(raw.toString("utf8"), spec);
+  if (candles.candles !== count) throw new Error("OsData count disagrees with the saved candle file.");
+  return {
+    ...candles,
+    sha256: createHash("sha256").update(raw).digest("hex"),
+    calendar_verified: false,
+    corporate_adjustments: "not_applied",
+  };
+}
+
+export function readOsDataCandles(raw: string, spec: Pick<Request, "from" | "to">) {
+  const dates: string[] = [];
+  for (const line of raw.trim().split(/\r?\n/)) {
+    const [day, time, o, h, l, c, v, ...rest] = line.split(",");
+    const date = day?.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3") ?? "";
+    const open = Number(o),
+      high = Number(h),
+      low = Number(l),
+      close = Number(c),
+      volume = Number(v);
+    if (
+      !isoDate(date) ||
+      date < spec.from ||
+      date > spec.to ||
+      (dates.at(-1) ?? "") >= date ||
+      !/^\d{6}$/.test(time ?? "") ||
+      rest.length ||
+      ![open, high, low, close].every((n) => Number.isFinite(n) && n > 0) ||
+      low > Math.min(open, close) ||
+      high < Math.max(open, close) ||
+      !v?.trim() ||
+      !Number.isSafeInteger(volume) ||
+      volume < 0
+    )
+      throw new Error("Invalid, duplicate or out-of-range OsData OHLCV row.");
+    dates.push(date);
+  }
+  const first = dates[0],
+    last = dates.at(-1);
+  if (!first || !last || dates.length < 60) throw new Error("OsData candle file has insufficient coverage.");
+  return { candles: dates.length, first, last };
+}
+
+function row(value: unknown): Row {
+  if (!isRecord(value)) throw new Error("OsEngine returned an unreadable OsData result.");
+  return value;
+}
+
+function isoDate(value: string) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value
+  );
+}

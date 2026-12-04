@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -9,8 +10,9 @@ import { LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/type
 import { z } from "zod";
 import { isRecord } from "../../config/json.js";
 import { prepareTesterDataset } from "./dataset.js";
+import { prepareOsDataSet } from "./osdata.js";
 
-const specSchema = z
+export const testerInput = z
   .object({
     ticker: z.string().regex(/^[A-Z0-9]{1,16}$/),
     from: z.string(),
@@ -20,9 +22,9 @@ const specSchema = z
     capital: z.number().positive().max(1e9),
     commission_percent: z.number().min(0).max(10),
     slippage_steps: z.number().int().min(0).max(100),
+    source: z.enum(["osdata", "iss"]).optional(),
   })
-  .strict()
-  .refine((spec) => spec.fast < spec.slow, "fast must be smaller than slow");
+  .strict();
 
 const STRATEGY = "IntersectionOfTwoEma";
 const READS = [
@@ -58,16 +60,35 @@ type Row = Record<string, unknown>;
 
 /** Runs one fixed long-only strategy in a separately prepared, empty historical tester. */
 export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: string, root: string) {
-  const spec = specSchema.parse(JSON.parse(await readFile(specFile, "utf8")));
-  if (env.OSENGINE_TESTER_ISOLATED !== "1")
+  return runTesterExperiment(env, JSON.parse(await readFile(specFile, "utf8")), root);
+}
+
+export function hasIsolatedOsTester(env: NodeJS.ProcessEnv): boolean {
+  return env.OSENGINE_TESTER_ISOLATED === "1" && Boolean(env.OSENGINE_MCP_API_KEY?.trim());
+}
+
+export async function runTesterExperiment(
+  env: NodeJS.ProcessEnv,
+  input: unknown,
+  root: string,
+  signal?: AbortSignal,
+) {
+  const spec = testerInput.parse(input);
+  if (spec.fast >= spec.slow) throw new Error("fast must be smaller than slow.");
+  signal?.throwIfAborted();
+  if (!hasIsolatedOsTester(env))
     throw new Error("Use a separate OsEngine tester and set OSENGINE_TESTER_ISOLATED=1.");
   const key = env.OSENGINE_MCP_API_KEY?.trim();
   const port = Number(env.OSENGINE_MCP_PORT ?? "6500");
   if (!key || /[\r\n]/.test(key) || !Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("Set a valid local OsEngine MCP key and port.");
   await mkdir(root, { recursive: true });
-  const lockPath = join(root, `tester-${port}.lock`);
-  const lock = await open(lockPath, "wx");
+  const lockPath = join(tmpdir(), `tradingagents-osengine-tester-${port}.lock`);
+  const lock = await open(lockPath, "wx").catch((error: unknown) => {
+    if (isRecord(error) && error.code === "EEXIST")
+      throw new Error(`OsTester is locked for another run: ${lockPath}`);
+    throw error;
+  });
   const id = `ta_${randomUUID().replaceAll("-", "")}`;
   const out = join(root, id);
   const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/api/v2/mcp`), {
@@ -88,15 +109,19 @@ export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: stri
       events.add(data.event);
   });
   const phase = { last: "initialize" };
+  const cancel = signal ? { signal } : {};
   try {
     await mkdir(out);
-    await client.connect(transport, { timeout: 8000 });
+    phase.last = "OsData preparation";
+    const dataSet = spec.source === "osdata" ? await prepareOsDataSet(env, spec, signal) : undefined;
+    phase.last = "initialize";
+    await client.connect(transport, { timeout: 8000, ...cancel });
     if (!transport.sessionId) throw new Error("MCP V2 session ID missing.");
     const inventory = new Map<string, Awaited<ReturnType<typeof client.listTools>>["tools"][number]>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
     do {
-      const page = await client.listTools(cursor ? { cursor } : {}, { timeout: 8000 });
+      const page = await client.listTools(cursor ? { cursor } : {}, { timeout: 8000, ...cancel });
       for (const tool of page.tools) inventory.set(tool.name, tool);
       cursor = page.nextCursor;
       if (cursor && (cursors.has(cursor) || cursors.size >= 50))
@@ -114,7 +139,10 @@ export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: stri
         Object.keys(args).some((field) => !Object.hasOwn(schema.properties ?? {}, field))
       )
         throw new Error(`Unexpected live argument schema for ${name}.`);
-      const answer = await client.callTool({ name, arguments: args }, undefined, { timeout: 25_000 });
+      const answer = await client.callTool({ name, arguments: args }, undefined, {
+        timeout: 25_000,
+        ...cancel,
+      });
       const item = Array.isArray(answer.content) ? answer.content[0] : undefined;
       const raw = isRecord(item) && typeof item.text === "string" ? item.text : "";
       if (answer.isError) throw new Error(`${name}: ${raw.replaceAll(key, "***").slice(0, 350)}`);
@@ -163,15 +191,18 @@ export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: stri
     if (robot.class_name !== STRATEGY) throw new Error("The requested bundled strategy is unavailable.");
     phase.last = "MOEX ISS dataset";
     const folder = join(out, "data");
-    const data = await prepareTesterDataset(folder, spec);
+    const data = dataSet
+      ? { ...dataSet, name: `${spec.ticker}.txt` }
+      : await prepareTesterDataset(folder, spec);
     if (data.candles < spec.slow + 20) throw new Error("Insufficient candles after EMA warmup.");
     await save(out, "request.json", { spec, data, strategy: STRATEGY, osengine_version: terminal.version });
     await write("tester_data_set_config", {
-      source_type: "Folder",
-      folder_path: folder,
+      ...(dataSet
+        ? { source_type: "Set", set_name: dataSet.setName.replace(/^Set_/, "") }
+        : { source_type: "Folder", folder_path: folder }),
       type_tester_data: "Candle",
       date_from: `${data.first}T00:00:00`,
-      date_to: `${data.last}T00:00:00`,
+      date_to: `${data.last}T${dataSet ? "23:59:59" : "00:00:00"}`,
       delete_trades_from_memory: true,
     });
     let security: Row | undefined;
@@ -179,7 +210,7 @@ export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: stri
       const available = await read("tester_get_securities");
       if (Array.isArray(available.securities))
         security = available.securities.find((item) => isRecord(item) && item.name === data.name);
-      if (!security) await pause(750);
+      if (!security) await pause(750, undefined, cancel);
     }
     if (!security) throw new Error("The imported security has not appeared in OsTester.");
     await write("tester_execution_set_config", {
@@ -230,13 +261,13 @@ export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: stri
       tab: await read("bot_get_config_tab_simple", { bot_id: id, tab_name: tab }),
       parameters: await invoke("bot_get_params", { bot_id: id }),
     });
-    await pause(6000);
+    await pause(6000, undefined, cancel);
     await write("tester_start", { fast_forward: true });
     let status: Row | undefined;
     for (let i = 0; i < 120; i++) {
       status = await read("tester_get_status");
       if (status.regime === "Pause" && status.progress_percent === 100) break;
-      await pause(1000);
+      await pause(1000, undefined, cancel);
     }
     if (status?.regime !== "Pause" || status.progress_percent !== 100)
       throw new Error("OsTester did not confirm completion; tester_start was not retried.");
@@ -244,6 +275,14 @@ export async function runOsEngineBacktest(env: NodeJS.ProcessEnv, specFile: stri
     const journal = await read("bot_journal_get_statistics", { bot_name: id, side: "All" });
     await save(out, "ostester-report.json", report);
     await save(out, "robot-journal.json", journal);
+    if (dataSet) {
+      const actualSet = record(report.data_set).name;
+      if (
+        typeof actualSet !== "string" ||
+        actualSet.replace(/^Set_/, "") !== dataSet.setName.replace(/^Set_/, "")
+      )
+        throw new Error("OsTester report is for a different OsData set.");
+    }
     const metrics = verifySingleRobotReport(report, journal, id, {
       capital: spec.capital,
       slippage: spec.slippage_steps,
