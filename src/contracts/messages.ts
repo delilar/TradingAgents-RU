@@ -934,6 +934,7 @@ function usage(app: string): string {
     ["--reasoning level", "how hard the model reasons this run: none to max"],
     ["login chatgpt", "use your ChatGPT plan's models (prints an address to open)"],
     ["tinvest connect", "connect or change a read-only T-Invest token locally"],
+    ["osengine check", "check the local OsEngine MCP V2 connection and read capabilities"],
     ["portfolio on --yes", "allow the model to read the T-Invest portfolio"],
     ["portfolio off", "disable access to the T-Invest portfolio for future runs"],
     ["logout chatgpt", "sign out of ChatGPT"],

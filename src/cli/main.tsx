@@ -44,6 +44,7 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
+import { probeOsEngine } from "../integrations/osengine/probe.js";
 import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
 import { setupMoexProviders } from "../markets/moex/setup.js";
 import { setupRuResearch } from "../markets/ru/setup.js";
@@ -112,6 +113,11 @@ async function main(argv: string[]): Promise<number> {
   // Everything below reads or writes the home directory, found once here: a home that cannot be named
   // stops the command, saying why.
   const paths = resolvePaths();
+  if (command === "osengine") {
+    const report = await probeOsEngine(process.env);
+    print(JSON.stringify(report, null, 2));
+    return report.checks.every(({ status }) => status === "ok") && report.sseOpened ? 0 : 1;
+  }
   if (command === "key") return storeKey(rest[0], paths);
   if (command === "sessions")
     return rest[0] === "delete"
