@@ -43,5 +43,6 @@ export {
   saveModel,
   saveServer,
   saveSync,
+  saveTinvestPortfolio,
   saveTinvestSetup,
 } from "./settings.js";

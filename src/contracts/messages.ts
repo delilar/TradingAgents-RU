@@ -34,6 +34,13 @@ const catalog = {
   // Command line
   "cli.usage": ({ app }: { app: string }) => usage(app),
   "cli.unknownCommand": ({ command }: { command: string }) => `Unknown command: ${command}`,
+  "portfolio.usage": ({ app }: { app: string }) => `Usage: ${app} portfolio on --yes | portfolio off`,
+  "portfolio.consent": ({ app }: { app: string }) =>
+    `Данные портфеля могут быть переданы выбранной модели и сохранены в истории сессии. При включённой синхронизации история может копироваться в аккаунт Tauric. Чтобы разрешить чтение, повторите команду с --yes: ${app} portfolio on --yes`,
+  "portfolio.enabled": () =>
+    "Чтение портфеля T-Invest разрешено. Перезапустите TradingAgents, чтобы применить настройку.",
+  "portfolio.disabled": () =>
+    "Чтение портфеля T-Invest выключено. Завершите открытые запуски TradingAgents, чтобы применить настройку.",
   "cli.sayChatgpt": ({ app, command }: { app: string; command: string }) =>
     `Usage: ${app} ${command} chatgpt`,
   "cli.emptyQuestion": () => "The question is empty.",
@@ -927,6 +934,8 @@ function usage(app: string): string {
     ["--reasoning level", "how hard the model reasons this run: none to max"],
     ["login chatgpt", "use your ChatGPT plan's models (prints an address to open)"],
     ["login t-invest", "connect a read-only T-Invest token locally"],
+    ["portfolio on --yes", "allow the model to read the T-Invest portfolio"],
+    ["portfolio off", "disable access to the T-Invest portfolio for future runs"],
     ["logout chatgpt", "sign out of ChatGPT"],
     ["update", "update to the newest release"],
   ];

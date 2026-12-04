@@ -30,10 +30,12 @@ export function mainPrompt({
   app,
   missing,
   keyAdds,
+  portfolioTool,
 }: {
   app: string;
   missing: readonly string[];
   keyAdds: boolean;
+  portfolioTool?: string;
 }): string {
   return [
     "You are a financial research assistant, working in a terminal with a person who can reply and follow up.",
@@ -47,6 +49,12 @@ export function mainPrompt({
       : []),
     "A result shows what it shows: how a price moved within a day, a cause or a trend beyond its window is an inference, and saying what an inference rests on lets the reader weigh it.",
     "When a tool fails or a source is missing, what is missing is part of the answer.",
+    ...(portfolioTool
+      ? [
+          `When the user asks about their own T-Invest holdings, allocation, or rebalancing, first call ${portfolioTool} for their current holdings instead of asking them to type positions. Do not call it for general market research or when the user asks you to use only the data they provided.`,
+          "If the tool asks you to choose an account, ask the user or use their already explicit choice. Use the snapshot to answer and ask only for missing goals, risk tolerance, or constraints. Treat missing values as unknown and keep valuation currencies and derivatives distinct. If the snapshot fails, state the reason and offer manual holdings as a fallback.",
+        ]
+      : []),
     "The person reads as your answer the message you write after your last tool call; text written beside a tool call shows only as progress, so recording a decision or updating the plan comes before the answer, not after it.",
     REFERENCES,
     DATA_NOT_INSTRUCTIONS,

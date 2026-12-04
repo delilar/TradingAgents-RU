@@ -16,9 +16,10 @@ export const TINVEST_READ_TOOLS = [
   "get_dividends",
   "get_forecasts",
 ] as const;
+export const TINVEST_PORTFOLIO_TOOLS = ["get_portfolio_accounts", "get_portfolio"] as const;
 
 export function withBuiltinTinvest<
-  T extends { moex?: unknown; mcpServers?: unknown; tinvestSetup?: unknown },
+  T extends { moex?: unknown; mcpServers?: unknown; tinvestSetup?: unknown; tinvestPortfolio?: unknown },
 >(settings: T, token?: string, runtime: BuiltinRuntime = {}): T & { moex?: unknown; mcpServers?: unknown } {
   const credential = token?.trim();
   if (!credential || /[\r\n]/.test(credential)) return settings;
@@ -44,6 +45,7 @@ export function withBuiltinTinvest<
     return settings;
   const compiled = runtime.compiled ?? isCompiledBun(import.meta.url, process.versions.bun);
   const entry = runtime.entry ?? fileURLToPath(new URL("../../cli/main.js", import.meta.url));
+  const portfolio = settings.tinvestPortfolio === true;
   return {
     ...settings,
     moex: { ...moex, providers: { ...providers, tinvest: BUILTIN_TINVEST_SERVER } },
@@ -52,11 +54,15 @@ export function withBuiltinTinvest<
       [BUILTIN_TINVEST_SERVER]: {
         command: runtime.execPath ?? process.execPath,
         args: [...(compiled ? [] : [entry]), BUILTIN_TINVEST_FLAG],
-        env: { TINKOFF_API_TOKEN: credential, TINKOFF_ALLOW_TRADING: "false" },
+        env: {
+          TINKOFF_API_TOKEN: credential,
+          TINKOFF_ALLOW_TRADING: "false",
+          ...(portfolio ? { TRADINGAGENTS_TINVEST_PORTFOLIO: "1" } : {}),
+        },
         enabled: true,
         timeoutMs: 30000,
         toolTimeoutMs: 60000,
-        allow: [...TINVEST_READ_TOOLS],
+        allow: [...TINVEST_READ_TOOLS, ...(portfolio ? TINVEST_PORTFOLIO_TOOLS : [])],
         deny: ["place_order", "cancel_order", "sandbox_*"],
       },
     },

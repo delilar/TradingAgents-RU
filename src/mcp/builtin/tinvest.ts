@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Built-in, read-only REST implementation of the eight tool contracts consumed by our T-Invest
+/** Built-in, read-only REST implementation of the market tool contracts consumed by our T-Invest
  * adapters. MCP JSON payloads follow human-turn/t-invest-mcp 0.2.1, cc6c64b2 src/tools/read.ts;
  * REST contracts: https://developer.tbank.ru/invest/api/ (FindInstrument, GetInstrumentBy,
  * GetLastPrices, GetCandles, TradingSchedules, GetAssetFundamentals, GetDividends, GetForecastBy).
- * No external SDK, Node/Python installation, account access, orders or file export.
+ * Portfolio tools are opt-in. No orders, transfers or file export.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { BuiltinTinvestError, type BuiltinTinvestPost, createBuiltinTinvestRest } from "./tinvest-http.js";
+import { createTinvestPortfolio, portfolioInput } from "./tinvest-portfolio.js";
 
 type Row = Record<string, unknown>;
-export type BuiltinTinvestOptions = { token: string; postJson?: BuiltinTinvestPost; now?: () => Date };
+export type BuiltinTinvestOptions = {
+  token: string;
+  postJson?: BuiltinTinvestPost;
+  now?: () => Date;
+  portfolio?: boolean;
+};
 const id = z
   .string()
   .min(1)
@@ -159,6 +165,7 @@ export function createBuiltinTinvestService(options: BuiltinTinvestOptions) {
         : "currency";
   };
   return {
+    portfolio: options.portfolio === true ? createTinvestPortfolio(ask, now) : undefined,
     async findInstrument(input: z.input<typeof findInput>, signal?: AbortSignal) {
       const { query } = findInput.parse(input);
       const response = await ask(
@@ -427,6 +434,29 @@ export function createBuiltinTinvestServer(options: BuiltinTinvestOptions): McpS
     },
     (input, context) => answer(() => service.getForecasts(input, context.signal)),
   );
+  const portfolio = service.portfolio;
+  if (portfolio) {
+    server.registerTool(
+      "get_portfolio_accounts",
+      {
+        description:
+          "List active T-Invest accounts by temporary reference, type and masked suffix. Use only when the user asks about their own accounts or portfolio.",
+        inputSchema: {},
+        annotations: RO,
+      },
+      (_input, context) => answer(() => portfolio.getAccounts(context.signal)),
+    );
+    server.registerTool(
+      "get_portfolio",
+      {
+        description:
+          "Private T-Invest portfolio snapshot, only for a user request about their portfolio. Prices have individual currencies and quantities are units. Omit account for a single active account. For multiple accounts, ask which one to read and use the returned reference. Use next_offset to read additional positions.",
+        inputSchema: portfolioInput.shape,
+        annotations: RO,
+      },
+      (input, context) => answer(() => portfolio.getPortfolio(input, context.signal)),
+    );
+  }
   return server;
 }
 
@@ -444,7 +474,10 @@ export async function validateBuiltinTinvestToken(
 }
 export async function runBuiltinTinvestMcp(): Promise<void> {
   const token = process.env.TINKOFF_API_TOKEN?.trim() ?? "";
-  const server = createBuiltinTinvestServer({ token });
+  const server = createBuiltinTinvestServer({
+    token,
+    portfolio: process.env.TRADINGAGENTS_TINVEST_PORTFOLIO === "1",
+  });
   process.stdin.once("end", () => {
     void server.close();
   });

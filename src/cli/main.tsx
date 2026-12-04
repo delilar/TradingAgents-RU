@@ -12,6 +12,7 @@ import {
   resolveLimits,
   resolvePaths,
   type Settings,
+  saveTinvestPortfolio,
 } from "../config/index.js";
 import {
   APP_NAME,
@@ -117,6 +118,15 @@ async function main(argv: string[]): Promise<number> {
       ? deleteCommand(rest[1], Boolean(values.yes), paths)
       : sessions(rest[0], paths);
   if (command === "sync") return sync(rest[0], paths);
+  if (command === "portfolio") {
+    const on = rest[0] === "on";
+    if (on && !values.yes) {
+      toErr(`${message("portfolio.consent", { app: APP_NAME })}\n`);
+      return EXIT_USAGE;
+    }
+    await saveTinvestPortfolio(on, paths);
+    return print(message(on ? "portfolio.enabled" : "portfolio.disabled"));
+  }
   if (command === "update") return update(paths);
   if (command === "login" && rest[0] === "t-invest") {
     if (!process.stdin.isTTY || !process.stdout.isTTY) {

@@ -100,6 +100,8 @@ export type Settings = {
   tinvestKeyFrom?: "TINKOFF_API_TOKEN" | "stored";
   /** Nonsecret onboarding choice; it does not grant access or imply a live connection. */
   tinvestSetup?: "connected" | "public";
+  /** Explicit consent for the model to read this user's T-Invest portfolio. */
+  tinvestPortfolio?: boolean;
   /** Whether sessions are copied to Tauric. Off unless set on; an unreadable value is off. */
   sync: boolean;
   /** Whether sync was set at all (on or off); until it is, an interactive run asks. */
@@ -341,6 +343,7 @@ export async function loadSettings(
     ...(file.tinvestSetup === "connected" || file.tinvestSetup === "public"
       ? { tinvestSetup: file.tinvestSetup }
       : {}),
+    ...(typeof file.tinvestPortfolio === "boolean" ? { tinvestPortfolio: file.tinvestPortfolio } : {}),
     sync,
     syncAsked,
     keys,
@@ -402,6 +405,7 @@ async function readConfigFile(
   mcpMode?: unknown;
   moex?: unknown;
   tinvestSetup?: unknown;
+  tinvestPortfolio?: unknown;
 }> {
   let text: string;
   try {
@@ -428,6 +432,7 @@ async function readConfigFile(
     mcpMode?: unknown;
     moex?: unknown;
     tinvestSetup?: unknown;
+    tinvestPortfolio?: unknown;
   } = {
     ...(json.reasoning === undefined ? {} : { reasoning: json.reasoning }),
     ...(model === undefined ? {} : { modelNamed: true }),
@@ -438,6 +443,7 @@ async function readConfigFile(
     ...(json.mcpMode === undefined ? {} : { mcpMode: json.mcpMode }),
     ...(json.moex === undefined ? {} : { moex: json.moex }),
     ...(json.tinvestSetup === undefined ? {} : { tinvestSetup: json.tinvestSetup }),
+    ...(json.tinvestPortfolio === undefined ? {} : { tinvestPortfolio: json.tinvestPortfolio }),
   };
   if (typeof model === "string") {
     const choice = parseChoice(model, (problem) =>
@@ -515,6 +521,11 @@ export function saveSync(on: boolean, paths: Paths): Promise<string> {
 export function saveTinvestSetup(status: "connected" | "public", paths: Paths): Promise<string> {
   if (status !== "connected" && status !== "public") throw new Error("Unknown T-Invest onboarding choice");
   return rewriteConfig(paths, (current) => ({ ...current, tinvestSetup: status }));
+}
+
+/** Keep portfolio consent separate from the MCP mode and market-data credentials. */
+export function saveTinvestPortfolio(on: boolean, paths: Paths): Promise<string> {
+  return rewriteConfig(paths, (current) => ({ ...current, tinvestPortfolio: on }));
 }
 
 /**

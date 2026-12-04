@@ -32,6 +32,8 @@ import { type MoexProviders, routeMoex } from "../markets/moex/routing.js";
 import { researchOperations } from "../markets/ru/capabilities.js";
 import { type RuContextOptions, ruContextTool } from "../markets/ru/context.js";
 import { type RuResearchOptions, ruResearchTool } from "../markets/ru/research.js";
+import { BUILTIN_TINVEST_SERVER } from "../mcp/builtin/tinvest-defaults.js";
+import { toolName } from "../mcp/registry.js";
 import { ChatGPTAuth } from "../models/chatgpt-auth.js";
 import { type ProviderDeps, providerOf } from "../models/providers.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
@@ -234,12 +236,14 @@ export function createEngine(settings: EngineSettings): Engine {
   const hasMarketData = served.has("priceHistory");
   const missing = [...new Set(offered.map(([capability]) => capability))].filter((c) => !served.has(c));
   const registry = new ToolRegistry(tools);
+  const portfolioTool = mcp.find((tool) => tool.name === toolName(BUILTIN_TINVEST_SERVER, "get_portfolio"));
 
   // The main agent thinks: it gets that mode's sampling, and the server is told to think when it can be.
   const main: AgentSpec = {
     name: "main",
     system: mainPrompt({
       app: APP_NAME,
+      ...(portfolioTool ? { portfolioTool: portfolioTool.name } : {}),
       missing: missing.map((capability) => CAPABILITY_LABELS[capability]),
       keyAdds:
         Boolean(keyFix) &&

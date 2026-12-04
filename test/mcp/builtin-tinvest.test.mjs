@@ -134,7 +134,7 @@ function fixture(overrides = {}) {
   };
 }
 
-test("transport pins official host, verified TLS and an explicit eight-read-method allowlist", () => {
+test("transport pins official host, verified TLS and an exact market/portfolio read allowlist", () => {
   const request = builtinTinvestRequest("InstrumentsService/TradingSchedules", TOKEN);
   assert.equal(BUILTIN_TINVEST_HOST, "invest-public-api.tbank.ru");
   assert.equal(request.hostname, BUILTIN_TINVEST_HOST);
@@ -146,15 +146,21 @@ test("transport pins official host, verified TLS and an explicit eight-read-meth
     request.path,
     "/rest/tinkoff.public.invest.api.contract.v1.InstrumentsService/TradingSchedules",
   );
-  assert.equal(BUILTIN_TINVEST_METHODS.length, 8);
+  assert.equal(BUILTIN_TINVEST_METHODS.length, 10);
   assert.ok(
-    BUILTIN_TINVEST_METHODS.every((method) => !/Order|Account|Portfolio|Sandbox|Operation/.test(method)),
+    BUILTIN_TINVEST_METHODS.every((method) => !/Order|Sandbox|Transfer|GetBankAccounts/.test(method)),
+  );
+  assert.equal(builtinTinvestRequest("UsersService/GetAccounts", TOKEN).hostname, BUILTIN_TINVEST_HOST);
+  assert.match(
+    builtinTinvestRequest("OperationsService/GetPortfolio", TOKEN).path,
+    /OperationsService\/GetPortfolio$/,
   );
   for (const method of [
     "OrdersService/PostOrder",
     "InstrumentsService/TradingSchedules?redirect=evil",
     "https://evil.invalid/x",
-    "UsersService/GetAccounts",
+    "UsersService/GetBankAccounts",
+    "OperationsService/GetOperations",
   ])
     assert.throws(() => builtinTinvestRequest(method, TOKEN), /allowlist/);
   assert.throws(
@@ -307,6 +313,7 @@ test("official SDK transport discovers eight read-only tools and serves existing
   const listed = await client.listTools();
   assert.equal(listed.tools.length, 8);
   assert.ok(listed.tools.every((tool) => tool.annotations.readOnlyHint));
+  assert.equal((await client.callTool({ name: "get_portfolio", arguments: {} })).isError, true);
   const caller = {
     call: async (_server, name, args, signal) =>
       client.callTool({ name, arguments: args }, undefined, { signal }),
@@ -333,6 +340,91 @@ test("official SDK transport discovers eight read-only tools and serves existing
   assert.equal(schedule.payload.data[0].days[0].is_trading_day, true);
   const write = await client.callTool({ name: "place_order", arguments: { instrumentId: CARD.uid } });
   assert.equal(write.isError, true);
+});
+
+test("opted-in portfolio tools scope reads to an accessible account and keep identifiers private", async (t) => {
+  const accountId = "1000123456";
+  const anotherId = "2000654321";
+  const account = (id, type = "ACCOUNT_TYPE_TINKOFF") => ({
+    id,
+    type,
+    name: "Private user-defined account name",
+    status: "ACCOUNT_STATUS_OPEN",
+  });
+  const rows = [account(accountId), account(anotherId, "ACCOUNT_TYPE_TINKOFF_IIS")];
+  const f = fixture({
+    "UsersService/GetAccounts": () => ({
+      accounts: [...rows, { ...account("closed"), status: "ACCOUNT_STATUS_CLOSED" }],
+    }),
+    "OperationsService/GetPortfolio": {
+      accountId,
+      totalAmountPortfolio: { currency: "rub", ...Q("9007199254740993", 123000000) },
+      expectedYield: Q(0, -250000000),
+      positions: Array.from({ length: 51 }, () => ({
+        positionUid: "sensitive-position-id",
+        instrumentUid: CARD.uid,
+        ticker: "SBER",
+        classCode: "TQBR",
+        quantity: Q(3, 500000000),
+        currentPrice: { currency: "rub", ...Q(305) },
+      })),
+    },
+  });
+  const server = createBuiltinTinvestServer({
+    token: TOKEN,
+    postJson: f.postJson,
+    portfolio: true,
+    now: () => NOW,
+  });
+  const client = new Client({ name: "portfolio-test", version: "1" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  await Promise.all([client.connect(a), server.connect(b)]);
+  const listed = (await client.listTools()).tools;
+  assert.equal(listed.length, 10);
+  assert.equal(f.calls.length, 0);
+  const call = async (name, args) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.notEqual(result.isError, true, result.content[0].text);
+    const raw = result.content[0].text;
+    for (const secret of [
+      accountId,
+      anotherId,
+      TOKEN,
+      "Private user-defined account name",
+      "sensitive-position-id",
+    ])
+      assert.equal(raw.includes(secret), false);
+    return JSON.parse(raw);
+  };
+  const choice = await call("get_portfolio", {});
+  assert.equal(choice.status, "choose_account");
+  assert.equal(choice.accounts.length, 2);
+  assert.equal(choice.accounts[0].suffix, "3456");
+  assert.equal(f.calls.length, 1);
+  const { account: alias } = (await call("get_portfolio_accounts", {})).accounts[0];
+  assert.equal(alias, choice.accounts[0].account);
+  assert.equal(
+    (await call("get_portfolio", { account: `acct_${"f".repeat(32)}` })).status,
+    "unknown_account",
+  );
+  assert.ok(f.calls.every(({ method }) => method === "UsersService/GetAccounts"));
+  const portfolio = await call("get_portfolio", { account: alias });
+  assert.equal(portfolio.expected_yield_percent, "-0.25");
+  assert.deepEqual(portfolio.totals.portfolio, { amount: "9007199254740993.123", currency: "RUB" });
+  assert.equal(portfolio.positions[0].quantity_units, "3.5");
+  assert.equal(portfolio.positions[0].ticker, "SBER");
+  assert.equal(portfolio.positions[0].average_price, null);
+  assert.equal(portfolio.next_offset, 50);
+  assert.deepEqual(f.calls.at(-1).body, { accountId, currency: "RUB" });
+  const next = await call("get_portfolio", { account: alias, offset: portfolio.next_offset });
+  assert.equal(next.positions.length, 1);
+  assert.equal(next.next_offset, null);
+  rows.splice(1, 1); // Once the token sees only one account, the optional alias is unnecessary.
+  assert.equal((await call("get_portfolio", {})).status, "ok");
 });
 
 test("MCP failures redact the token and preserve authentication rejection classification", async (t) => {

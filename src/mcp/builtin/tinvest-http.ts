@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Official REST proxy only. The allowlist contains no account, order, sandbox or write methods.
+/** Official REST proxy only. The allowlist is limited to market and portfolio reads.
  * https://developer.tbank.ru/invest/intro/developer/protocols/
  */
 import { type RequestOptions, request } from "node:https";
@@ -17,6 +17,8 @@ export const BUILTIN_TINVEST_METHODS = [
   "InstrumentsService/GetAssetFundamentals",
   "InstrumentsService/GetDividends",
   "InstrumentsService/GetForecastBy",
+  "UsersService/GetAccounts",
+  "OperationsService/GetPortfolio",
 ] as const;
 export type BuiltinTinvestMethod = (typeof BUILTIN_TINVEST_METHODS)[number];
 export type BuiltinTinvestPost = (

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TINVEST_READ_TOOLS, withBuiltinTinvest } from "../../dist/mcp/builtin/tinvest-defaults.js";
+import {
+  TINVEST_PORTFOLIO_TOOLS,
+  TINVEST_READ_TOOLS,
+  withBuiltinTinvest,
+} from "../../dist/mcp/builtin/tinvest-defaults.js";
 
 const token = "fixture-t-invest-read-only-token";
 const runtime = { execPath: "C:/app/node.exe", entry: "C:/app/dist/cli/main.js", compiled: false };
@@ -51,4 +55,23 @@ test("public onboarding choice keeps explicit user servers and connected permits
   const explicit = { tinvestSetup: "public", mcpServers: { "t-invest": { command: "custom" } } };
   assert.equal(withBuiltinTinvest(explicit, token, runtime), explicit);
   assert.ok(withBuiltinTinvest({ tinvestSetup: "connected" }, token, runtime).mcpServers["t-invest"]);
+});
+
+test("only explicit consent adds the portfolio tools to the native read-only server", () => {
+  for (const tinvestPortfolio of [undefined, false, "true", 1]) {
+    const policy = withBuiltinTinvest({ tinvestPortfolio, mcpMode: "portfolio" }, token, runtime).mcpServers[
+      "t-invest"
+    ];
+    assert.deepEqual(policy.allow, [...TINVEST_READ_TOOLS]);
+    assert.equal(policy.env.TRADINGAGENTS_TINVEST_PORTFOLIO, undefined);
+  }
+  const accepted = withBuiltinTinvest({ tinvestPortfolio: true }, token, runtime).mcpServers["t-invest"];
+  assert.deepEqual(accepted.allow, [...TINVEST_READ_TOOLS, ...TINVEST_PORTFOLIO_TOOLS]);
+  assert.equal(accepted.env.TRADINGAGENTS_TINVEST_PORTFOLIO, "1");
+  assert.equal(accepted.env.TINKOFF_ALLOW_TRADING, "false");
+
+  const publicMode = { tinvestPortfolio: true, tinvestSetup: "public" };
+  assert.equal(withBuiltinTinvest(publicMode, token, runtime), publicMode);
+  const explicit = { tinvestPortfolio: true, mcpServers: { "t-invest": { command: "custom" } } };
+  assert.equal(withBuiltinTinvest(explicit, token, runtime), explicit);
 });
