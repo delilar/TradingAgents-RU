@@ -41,6 +41,7 @@ const ARGUMENTS: Record<string, number> = {
   sync: 1,
   portfolio: 1,
   osengine: 2,
+  experiments: 3,
   tinvest: 1,
   login: 2,
   logout: 1,
@@ -69,11 +70,19 @@ export function misuseOf(
         return message("cli.flagNotFor", { flag: "yes", command: "portfolio off" });
     }
     if (command === "tinvest" && rest[0] !== "connect") return `Usage: ${APP_NAME} tinvest connect`;
+    if (command === "experiments" && !(
+      (rest[0] === "list" && rest.length <= 2) ||
+      (["get", "import", "replay"].includes(rest[0] ?? "") && rest.length === 2) ||
+      (["compare", "report"].includes(rest[0] ?? "") && rest.length === 3)
+    )) return `Usage: ${APP_NAME} experiments list [filters.json] | get <id> | report <id> <file> | compare <id> <id> | import <run-directory> | replay <id>`;
     if (
       command === "osengine" &&
-      !((rest[0] === "check" && rest.length === 1) || (rest[0] === "backtest" && rest.length === 2))
+      !((rest[0] === "check" && rest.length === 1) ||
+        (["backtest", "optimize", "validate", "allocate", "generate", "generation-cycle", "paper", "allocation-plan"].includes(rest[0] ?? "") && rest.length === 2) ||
+        (["allocation-status", "allocation-resume"].includes(rest[0] ?? "") && rest.length === 1) ||
+        (rest[0] === "allocation-fixture" && rest.length === 1))
     )
-      return `Usage: ${APP_NAME} osengine check | osengine backtest <request.json>`;
+      return `Usage: ${APP_NAME} osengine check | backtest <request.json> | optimize <request.json> | validate <request.json> | allocate <request.json> | allocation-fixture`;
     if (command === "login" && rest[0] === "t-invest")
       return rest[1] === undefined ? undefined : message("cli.unexpectedArgument", { argument: rest[1] });
     if ((command === "login" || command === "logout") && rest[0] !== "chatgpt")

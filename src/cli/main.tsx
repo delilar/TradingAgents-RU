@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 // Copyright 2026 Tauric Research
 // SPDX-License-Identifier: Apache-2.0
 /**
@@ -45,7 +46,16 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
-import { osEngineBacktestTool } from "../integrations/osengine/chat-tool.js";
+import { osEngineGenerationTool, osEnginePaperTool, osEngineAllocationTool, osEngineBacktestTool, osEngineExperimentsTool, osEngineOptimizeTool, osEngineValidationTool } from "../integrations/osengine/chat-tool.js";
+import { runOsEngineOptimization } from "../integrations/osengine/optimizer.js";
+import { runOsEngineValidation } from "../integrations/osengine/validation.js";
+import { compareExperiments, getExperiment, getExperimentArtifact, importExperiments, listExperiments, setExperimentArchiveHook } from "../integrations/osengine/experiment-store.js";
+import { replayExperiment } from "../integrations/osengine/experiment-replay.js";
+import { createAllocationFixture, runOsEngineAllocation } from "../integrations/osengine/allocation.js";
+import { runGeneration } from "../integrations/osengine/generation.js";
+import { runGenerationWorkflow } from "../integrations/osengine/generation-workflow.js";
+import { runPaperCommand } from "../integrations/osengine/paper.js";
+import { configureDeferredAllocation, deferredAllocationStatus, resumeDeferredAllocation } from "../integrations/osengine/allocation-deferred.js";
 import { probeOsEngine } from "../integrations/osengine/probe.js";
 import { hasIsolatedOsTester, runOsEngineBacktest } from "../integrations/osengine/tester.js";
 import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
@@ -116,9 +126,45 @@ async function main(argv: string[]): Promise<number> {
   // Everything below reads or writes the home directory, found once here: a home that cannot be named
   // stops the command, saying why.
   const paths = resolvePaths();
+  const researchHome = process.env.OSENGINE_EXPERIMENT_HOME;
+  setExperimentArchiveHook((root) => resumeDeferredAllocation(process.env, root));
+  const researchRuns = join(researchHome && isAbsolute(researchHome) ? researchHome : paths.home, "osengine-runs");
+  if (command === "experiments") {
+    const runs = researchRuns;
+    const result = rest[0] === "import" ? await importExperiments(runs, rest[1] as string)
+      : rest[0] === "get" ? await getExperiment(runs, rest[1] as string)
+      : rest[0] === "report" ? await getExperimentArtifact(runs, rest[1] as string, rest[2] as string)
+      : rest[0] === "compare" ? await compareExperiments(runs, rest[1] as string, rest[2] as string)
+      : rest[0] === "replay" ? await replayExperiment(process.env, runs, rest[1] as string)
+      : await listExperiments(runs, rest[1] ? JSON.parse(await readFile(rest[1], "utf8")) : {});
+    return print(JSON.stringify(result, null, 2));
+  }
   if (command === "osengine") {
+    if (rest[0] === "allocation-status") return print(JSON.stringify(await deferredAllocationStatus(researchRuns), null, 2));
+    if (rest[0] === "allocation-resume") {
+      await resumeDeferredAllocation(process.env, researchRuns);
+      return print(JSON.stringify(await deferredAllocationStatus(researchRuns), null, 2));
+    }
+    if (["generate", "generation-cycle", "paper", "allocation-plan"].includes(rest[0] ?? "") && rest[1]) {
+      const request: unknown = JSON.parse(await readFile(rest[1], "utf8"));
+      const result = rest[0] === "generate" ? await runGeneration(process.env, request, researchRuns)
+        : rest[0] === "generation-cycle" ? await runGenerationWorkflow(process.env, request, researchRuns)
+        : rest[0] === "paper" ? await runPaperCommand(process.env, request, researchRuns)
+        : await configureDeferredAllocation(researchRuns, request);
+      return print(JSON.stringify(result, null, 2));
+    }
+    if (rest[0] === "allocation-fixture") return print(JSON.stringify(createAllocationFixture(), null, 2));
+    if (rest[0] === "allocate" && rest[1]) return print(JSON.stringify(await runOsEngineAllocation(process.env, rest[1], researchRuns), null, 2));
+    if (rest[0] === "validate" && rest[1]) {
+      const result = await runOsEngineValidation(process.env, rest[1], researchRuns);
+      return print(JSON.stringify(result, null, 2));
+    }
+    if (rest[0] === "optimize" && rest[1]) {
+      const result = await runOsEngineOptimization(process.env, rest[1], researchRuns);
+      return print(JSON.stringify(result, null, 2));
+    }
     if (rest[0] === "backtest" && rest[1]) {
-      const result = await runOsEngineBacktest(process.env, rest[1], join(paths.home, "osengine-runs"));
+      const result = await runOsEngineBacktest(process.env, rest[1], researchRuns);
       return print(JSON.stringify(result, null, 2));
     }
     const report = await probeOsEngine(process.env);
@@ -155,12 +201,18 @@ async function main(argv: string[]): Promise<number> {
   const flags = limitFlags(values.limit ?? []);
   // A limit given on the command line that cannot be used stops the run before it starts.
   const given = resolveLimits(flags.layer);
+  const osEngineEnabled = hasIsolatedOsTester(process.env);
+  const experimentRoot = researchRuns;
+  const experimentTools = osEngineEnabled
+    ? [osEngineBacktestTool(process.env, experimentRoot), osEngineOptimizeTool(process.env, experimentRoot), osEngineValidationTool(process.env, experimentRoot), osEngineExperimentsTool(experimentRoot), osEngineAllocationTool(process.env, experimentRoot), osEngineGenerationTool(process.env, experimentRoot), osEnginePaperTool(process.env, experimentRoot)]
+    : [];
+  const experimentNames = experimentTools.map((tool) => tool.name);
   // The user's agents and skills beside the built-in ones.
   let catalog: Catalog | undefined = await (async () => {
     try {
       return await loadCatalog(
         { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
-        dataToolNames(),
+        [...dataToolNames(), ...experimentNames],
       );
     } catch {
       return undefined;
@@ -227,7 +279,7 @@ async function main(argv: string[]): Promise<number> {
       // Discover user agents against native and external tool names together.
       catalog = await loadCatalog(
         { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
-        [...dataToolNames(), ...mcp.tools().map((tool) => tool.name)],
+        [...dataToolNames(), ...experimentNames, ...mcp.tools().map((tool) => tool.name)],
       ).catch(() => catalog);
     }
   }
@@ -313,12 +365,8 @@ async function main(argv: string[]): Promise<number> {
 
   // Every key found; one stored during the session (/login) joins it, so a model error never shows it either.
   const liveKeys = [...settings.keys];
-  const osEngineEnabled = hasIsolatedOsTester(process.env);
   const osEngineKey = osEngineEnabled ? process.env.OSENGINE_MCP_API_KEY?.trim() : undefined;
   if (osEngineKey) liveKeys.push(osEngineKey);
-  const experimentTool = osEngineEnabled
-    ? osEngineBacktestTool(process.env, join(paths.home, "osengine-runs"))
-    : undefined;
   /** How a session on `model` is copied to the Tauric account of `key`, while sync stays on. */
   const syncTo = (key: string, model: ModelRoute): SyncSetup => ({
     remote: tauricSessions(key),
@@ -335,7 +383,7 @@ async function main(argv: string[]): Promise<number> {
         [
           ...dataToolNames(),
           ...mcp.tools().map((tool) => tool.name),
-          ...(experimentTool ? [experimentTool.name] : []),
+          ...experimentNames,
         ],
       ).catch(() => catalog);
     }
@@ -358,8 +406,8 @@ async function main(argv: string[]): Promise<number> {
         asks: !headless,
         ...(catalog ? { catalog } : {}),
         // Read as the engine is built, so a server that came back since (/mcp) is among the tools now.
-        ...(mcp || experimentTool
-          ? { mcpTools: [...(experimentTool ? [experimentTool] : []), ...(mcp ? mcp.tools() : [])] }
+        ...(mcp || experimentTools.length
+          ? { mcpTools: [...experimentTools, ...(mcp ? mcp.tools() : [])] }
           : {}),
         moexProviders: setupMoexProviders(
           chosen.moex ?? resolveMoexConfiguration({ server: chosen.moexServer ?? "t-invest" }).config,

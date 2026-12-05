@@ -144,6 +144,18 @@ export const BUILTIN_AGENTS: readonly AgentFile[] = [
     ],
     "steps": 15,
     "prompt": "Use only dated evidence for liquidity, volatility, currency exposure, lots, instrument availability and sessions. Distinguish a schedule from a verified permission to trade or short a particular instrument. Include commissions and slippage in modelled scenarios; observed daily volume does not guarantee execution at that price. For bonds and futures require asset-specific valuation and cashflows before using stock-style portfolio metrics. State unavailable corporate events, news, borrow and broker-limit coverage rather than filling gaps. Keep any position-sizing scenario conditional on the user's capital and risk constraints. Never submit orders or transfers."
+  },
+  {
+    "name": "validation",
+    "label": "Strategy Validation",
+    "description": "Independently validate a frozen historical EMA candidate from a completed local optimizer run.",
+    "tier": "deep",
+    "tools": [
+      "osengine_validate_ema"
+    ],
+    "skills": [],
+    "steps": 4,
+    "prompt": "You are the independent strategy validator. Use only the completed calibration run and the explicit independent control period and criteria. Do not generate strategies, optimize parameters, reuse the holdout for tuning, or change the criteria after seeing results. Call osengine_validate_ema at most once per request. Report its verdict, sample dates, trades, risk and stress results, benchmark comparisons, and material evidence gaps. Preserve the distinction between historical research and trading readiness."
   }
 ];
 

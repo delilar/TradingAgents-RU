@@ -11,6 +11,11 @@ import { z } from "zod";
 import { isRecord } from "../../config/json.js";
 import { prepareTesterDataset } from "./dataset.js";
 import { prepareOsDataSet } from "./osdata.js";
+import { archiveExperiment } from "./experiment-store.js";
+import { saveExperimentProvenance } from "./experiment-provenance.js";
+import { researchPeriodsValid, researchRobot, researchStrategies, researchTimeframes, type ResearchTimeframe } from "./research-strategies.js";
+import { registeredProfile } from "./generated-profile.js";
+import { generatedId } from "./generation.js";
 
 export const testerInput = z
   .object({
@@ -18,15 +23,18 @@ export const testerInput = z
     from: z.string(),
     to: z.string(),
     fast: z.number().int().min(2).max(100),
-    slow: z.number().int().min(3).max(200),
+    slow: z.number().int().min(1).max(200),
     capital: z.number().positive().max(1e9),
     commission_percent: z.number().min(0).max(10),
     slippage_steps: z.number().int().min(0).max(100),
     source: z.enum(["osdata", "iss"]).optional(),
+    strategy: z.enum(researchStrategies).optional(),
+    generated_id: generatedId.optional(),
+    hypothesis: z.string().min(20).max(4000).optional(),
+    timeframe: z.enum(researchTimeframes).optional(),
   })
   .strict();
 
-const STRATEGY = "IntersectionOfTwoEma";
 const READS = [
   "terminal_get_status",
   "wiki_securities_mapping_info",
@@ -74,7 +82,17 @@ export async function runTesterExperiment(
   signal?: AbortSignal,
 ) {
   const spec = testerInput.parse(input);
-  if (spec.fast >= spec.slow) throw new Error("fast must be smaller than slow.");
+  const generated = spec.generated_id ? await registeredProfile(root, spec.generated_id) : undefined;
+  if (generated && spec.strategy) throw new Error("Choose either a generated robot or an existing strategy.");
+  const strategy = generated?.strategy ?? spec.strategy ?? "IntersectionOfTwoEma";
+  const timeframe = spec.timeframe ?? "Day";
+  const profile = generated ? { warmup: Math.max(spec.fast, spec.slow), parameters: {
+    Regime: "OnlyLong", "Volume type": "Contracts", Volume: 1, "Order type": "Market", "Slippage %": 0,
+    [generated.axes[0]]: spec.fast, [generated.axes[1]]: spec.slow,
+  } } : researchRobot(spec.strategy ?? "IntersectionOfTwoEma", spec.fast, spec.slow);
+  if (timeframe !== "Day" && spec.source !== "osdata") throw new Error("Intraday backtests require a native OsData set.");
+  if (!researchPeriodsValid(spec.strategy ?? "IntersectionOfTwoEma", spec.fast, spec.fast, spec.slow, spec.slow))
+    throw new Error("Robot parameters are outside the supported research bounds.");
   signal?.throwIfAborted();
   if (!hasIsolatedOsTester(env))
     throw new Error("Use a separate OsEngine tester and set OSENGINE_TESTER_ISOLATED=1.");
@@ -112,8 +130,9 @@ export async function runTesterExperiment(
   const cancel = signal ? { signal } : {};
   try {
     await mkdir(out);
+    await save(out, "submitted-request.json", { spec, strategy });
     phase.last = "OsData preparation";
-    const dataSet = spec.source === "osdata" ? await prepareOsDataSet(env, spec, signal) : undefined;
+    const dataSet = spec.source === "osdata" ? await prepareOsDataSet(env, { ...spec, timeframe }, signal) : undefined;
     phase.last = "initialize";
     await client.connect(transport, { timeout: 8000, ...cancel });
     if (!transport.sessionId) throw new Error("MCP V2 session ID missing.");
@@ -187,22 +206,23 @@ export async function runTesterExperiment(
       ).length !== 1
     )
       throw new Error("No unique MOEX TQBR share in OsEngine's data directory.");
-    const robot = await read("wiki_robot_info", { class_name: STRATEGY });
-    if (robot.class_name !== STRATEGY) throw new Error("The requested bundled strategy is unavailable.");
+    const robot = await read("wiki_robot_info", { class_name: strategy });
+    if (robot.class_name !== strategy) throw new Error("The requested bundled strategy is unavailable.");
     phase.last = "MOEX ISS dataset";
     const folder = join(out, "data");
     const data = dataSet
       ? { ...dataSet, name: `${spec.ticker}.txt` }
       : await prepareTesterDataset(folder, spec);
-    if (data.candles < spec.slow + 20) throw new Error("Insufficient candles after EMA warmup.");
-    await save(out, "request.json", { spec, data, strategy: STRATEGY, osengine_version: terminal.version });
+    if (data.candles < profile.warmup + 20) throw new Error("Insufficient candles after the strategy warmup.");
+    await save(out, "request.json", { spec, data, strategy, osengine_version: terminal.version });
+    await saveExperimentProvenance(out, generated ? { ...env, OSENGINE_STRATEGY_DIR: undefined, OSENGINE_STRATEGY_FILE: generated.source } : env, terminal.version, generated ? "IntersectionOfTwoEma" : strategy);
     await write("tester_data_set_config", {
       ...(dataSet
         ? { source_type: "Set", set_name: dataSet.setName.replace(/^Set_/, "") }
         : { source_type: "Folder", folder_path: folder }),
       type_tester_data: "Candle",
-      date_from: `${data.first}T00:00:00`,
-      date_to: `${data.last}T${dataSet ? "23:59:59" : "00:00:00"}`,
+      date_from: dataSet?.first_timestamp ?? `${data.first}T00:00:00`,
+      date_to: dataSet?.last_timestamp ?? `${data.last}T00:00:00`,
       delete_trades_from_memory: true,
     });
     let security: Row | undefined;
@@ -227,11 +247,11 @@ export async function runTesterExperiment(
       taxes_is_on: false,
       margin_regime: "Off",
     });
-    await write("bot_create", { strategy_name: STRATEGY, name: id });
+    await write("bot_create", { strategy_name: strategy, name: id });
     const source = await read("bot_get_sources", { bot_id: id });
     const tabs = source.sources;
     if (!Array.isArray(tabs) || tabs.length !== 1 || !isRecord(tabs[0]) || typeof tabs[0].name !== "string")
-      throw new Error("The EMA strategy must expose a single tab.");
+      throw new Error("The research strategy must expose a single tab.");
     const tab = tabs[0].name;
     await write("bot_set_config_tab_simple", {
       bot_id: id,
@@ -241,17 +261,11 @@ export async function runTesterExperiment(
       portfolio_name: "GodMode",
       emulator_is_on: true,
       security_name: data.name,
-      time_frame: "Day",
+      time_frame: timeframe,
       commission_type: "Percent",
       commission_value: spec.commission_percent,
     });
-    const parameters = {
-      Regime: "OnlyLong",
-      "fast EMA1 period": spec.fast,
-      "slow EMA2 period": spec.slow,
-      "Volume type": "Contracts",
-      Volume: 1,
-    };
+    const parameters = profile.parameters;
     await write("bot_set_params", { bot_id: id, parameters });
     await save(out, "tester-config.json", {
       data: await read("tester_data_get_config"),
@@ -288,12 +302,13 @@ export async function runTesterExperiment(
       slippage: spec.slippage_steps,
       commission: spec.commission_percent,
       security: data.name,
+      timeframe,
     });
     const summary = {
       status: "completed",
       run: id,
       folder: out,
-      strategy: STRATEGY,
+      strategy,
       data,
       tester: status,
       events: [...events],
@@ -311,6 +326,7 @@ export async function runTesterExperiment(
     await client.close().catch(() => {});
     await lock.close();
     await unlink(lockPath);
+    await archiveExperiment(root, id);
   }
 }
 
@@ -323,7 +339,7 @@ export function verifySingleRobotReport(
   report: Row,
   journal: Row,
   id: string,
-  expected: { capital: number; slippage: number; commission: number; security: string },
+  expected: { capital: number; slippage: number; commission: number; security: string; timeframe?: ResearchTimeframe },
 ) {
   const settings = record(report.tester_settings);
   const [robot] = Array.isArray(report.robots) ? report.robots : [];
@@ -344,7 +360,7 @@ export function verifySingleRobotReport(
   if (
     !isRecord(source) ||
     source.security !== expected.security ||
-    source.timeframe !== "Day" ||
+    source.timeframe !== (expected.timeframe ?? "Day") ||
     source.portfolio !== "GodMode" ||
     source.commission_type !== "Percent" ||
     source.commission_value !== expected.commission ||

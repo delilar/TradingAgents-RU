@@ -6,6 +6,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { isRecord } from "../../config/json.js";
+import { checkOsDataQuality, type OsDataDay } from "./osdata-quality.js";
+import { researchTimeframes, type ResearchTimeframe } from "./research-strategies.js";
 
 const OPS = [
   "terminal_get_status",
@@ -25,15 +27,16 @@ const OPS = [
 ] as const;
 type Op = (typeof OPS)[number];
 type Row = Record<string, unknown>;
-type Request = { ticker: string; from: string; to: string };
+type Request = { ticker: string; from: string; to: string; timeframe?: ResearchTimeframe };
 const CONNECTOR = "MoexDataServer";
 
 export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, signal?: AbortSignal) {
+  const timeframe = spec.timeframe ?? "Day";
   if (
     !/^[A-Z0-9]{1,16}$/.test(spec.ticker) ||
     !isoDate(spec.from) ||
     !isoDate(spec.to) ||
-    spec.from >= spec.to
+    spec.from >= spec.to || !researchTimeframes.includes(timeframe)
   )
     throw new Error("OsData requires a ticker and increasing ISO date bounds.");
   const key = env.OSENGINE_MCP_API_KEY?.trim();
@@ -54,7 +57,7 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
     );
   const root = await realpath(dataDir);
   const endpoint = new URL(`http://localhost:${port}/api/v2/mcp`);
-  const setSlug = `TA_${spec.ticker}_${spec.from.replaceAll("-", "")}_${spec.to.replaceAll("-", "")}`;
+  const setSlug = `TA_${spec.ticker}_${spec.from.replaceAll("-", "")}_${spec.to.replaceAll("-", "")}${timeframe === "Day" ? "" : `_${timeframe}`}`;
   const setName = `Set_${setSlug}`;
   const cancellable = signal ? { signal } : {};
 
@@ -120,7 +123,7 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
   }
 
   async function waitForMode(expected: string, activeSignal?: AbortSignal) {
-    const deadline = Date.now() + 45000;
+    const deadline = Date.now() + 90000;
     while (Date.now() < deadline) {
       activeSignal?.throwIfAborted();
       let candidate: Awaited<ReturnType<typeof session>> | undefined;
@@ -200,7 +203,8 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
       await connection.call("server_management_activate", { type: CONNECTOR });
       await connection.call("server_instance_connect", { type: CONNECTOR });
       let match: Row | undefined;
-      for (let i = 0; i < 6 && !match; i++) {
+      const catalogueDeadline = Date.now() + 90000;
+      while (!match && Date.now() < catalogueDeadline) {
         const inventory = row(
           await connection.call("server_instance_get_securities", {
             type: CONNECTOR,
@@ -208,27 +212,19 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
           }),
         );
         const list = Array.isArray(inventory.securities) ? inventory.securities : [];
-        const matches = list.filter(
-          (item) =>
-            isRecord(item) &&
-            item.name === spec.ticker &&
-            typeof item.nameClass === "string" &&
-            item.nameClass.endsWith("#TQBR"),
-        );
-        if (matches.length > 1) throw new Error("Ambiguous MoexDataServer TQBR listing.");
-        match = matches[0];
-        if (!match && i < 5) await sleep(4000, undefined, cancellable);
+        match = selectMoexTqbr(list, spec.ticker);
+        if (!match) await sleep(4000, undefined, cancellable);
       }
       if (!match)
         throw new Error(
-          "MoexDataServer did not load the matching TQBR security. Check its connectivity and Windows certificate trust. No dataset was created.",
+          "MoexDataServer did not load the matching TQBR security. Check the OsEngine connector log. No dataset was created.",
         );
       const created = row(
         await connection.call("data_create_set", {
           name: setSlug,
           source: CONNECTOR,
           source_name: CONNECTOR,
-          timeframes: ["Day"],
+          timeframes: [timeframe],
           date_from: `${spec.from}T00:00:00`,
           date_to: `${spec.to}T23:59:59`,
         }),
@@ -248,32 +244,37 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
       );
       if (added.added_count !== 1) throw new Error("OsData did not add exactly one security.");
       await connection.call("data_set_on", { name: setName });
+      try {
+        let loaded = false;
+        for (let i = 0; i < 30; i++) {
+          const status = row(
+            await connection.call("data_get_security_status", {
+              name: setName,
+              security: spec.ticker,
+              timeframe,
+            }),
+          );
+          // OsEngine counts rows by download chunk, before merging overlapping boundary candles.
+          if (status.status === "Load" && status.percent_load === 100) {
+            loaded = true;
+            break;
+          }
+          await sleep(3000, undefined, cancellable);
+        }
+        if (!loaded) throw new Error(`OsData did not finish downloading the ${timeframe} series.`);
+      } finally {
+        await connection.call("data_set_off", { name: setName });
+      }
     }
-    let status: Row | undefined;
-    for (let i = 0; i < 30; i++) {
-      status = row(
-        await connection.call("data_get_security_status", {
-          name: setName,
-          security: spec.ticker,
-          timeframe: "Day",
-        }),
-      );
-      if (status.status === "Load" && typeof status.objects_count === "number" && status.objects_count >= 60)
-        break;
-      await sleep(3000, undefined, cancellable);
-    }
-    if (status?.status !== "Load" || typeof status.objects_count !== "number" || status.objects_count < 60)
-      throw new Error("OsData has not reported a ready daily series with at least 60 bars.");
-    if (!known) await connection.call("data_set_off", { name: setName });
     return {
       setName,
       ticker: spec.ticker,
       board: "TQBR" as const,
-      timeframe: "Day" as const,
+      timeframe,
       source: CONNECTOR,
       requested_from: spec.from,
       requested_to: spec.to,
-      ...(await snapshot(root, setName, spec, status.objects_count)),
+      ...(await snapshot(root, setName, spec, timeframe, signal)),
     };
   } catch (error) {
     failed = error instanceof Error ? error.message : String(error);
@@ -289,39 +290,68 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
   }
 }
 
-async function snapshot(root: string, set: string, spec: Request, count: number) {
-  const path = await realpath(join(root, set, spec.ticker, "Day", `${spec.ticker}.txt`));
+export function selectMoexTqbr(list: readonly unknown[], ticker: string) {
+  const matches = new Map<string, Row>();
+  for (const item of list) {
+    if (!isRecord(item) || item.name !== ticker || typeof item.nameId !== "string" ||
+        !item.nameId.startsWith(`${ticker}#stock#shares#TQBR#`) ||
+        typeof item.nameClass !== "string" || !item.nameClass.endsWith("#TQBR")) continue;
+    const previous = matches.get(item.nameId);
+    if (previous && (previous.nameClass !== item.nameClass || previous.exchange !== item.exchange))
+      throw new Error("Conflicting records for the same MoexDataServer TQBR listing.");
+    matches.set(item.nameId, item);
+  }
+  if (matches.size > 1) throw new Error("Ambiguous MoexDataServer TQBR listing.");
+  return matches.values().next().value;
+}
+
+async function snapshot(root: string, set: string, spec: Request, timeframe: ResearchTimeframe, signal?: AbortSignal) {
+  const path = await realpath(join(root, set, spec.ticker, timeframe, `${spec.ticker}.txt`));
   const contained = relative(root, path);
   if (contained.startsWith("..") || isAbsolute(contained) || (await stat(path)).size > 8 * 1024 * 1024)
     throw new Error("OsData candle file is outside the expected location or too large.");
   const raw = await readFile(path);
-  const candles = readOsDataCandles(raw.toString("utf8"), spec);
-  if (candles.candles !== count) throw new Error("OsData count disagrees with the saved candle file.");
+  const days = parseOsDataCandles(raw.toString("utf8"), spec, timeframe);
+  const candles = describeCandles(days);
+  const quality = timeframe === "Day" ? await checkOsDataQuality(spec, days, signal) : undefined;
+  const timestamp = ({ date, time }: OsDataDay) => `${date}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}`;
+  const first = days[0];
+  const last = days.at(-1);
   return {
     ...candles,
     sha256: createHash("sha256").update(raw).digest("hex"),
-    calendar_verified: false,
+    calendar_verified: quality?.calendar.status === "matched",
     corporate_adjustments: "not_applied",
+    quality,
+    ...(timeframe !== "Day" && first && last ? { first_timestamp: timestamp(first), last_timestamp: timestamp(last) } : {}),
   };
 }
 
 export function readOsDataCandles(raw: string, spec: Pick<Request, "from" | "to">) {
-  const dates: string[] = [];
+  return describeCandles(parseOsDataCandles(raw, spec));
+}
+
+export function parseOsDataCandles(raw: string, spec: Pick<Request, "from" | "to">, timeframe: ResearchTimeframe = "Day") {
+  const days: OsDataDay[] = [];
   for (const line of raw.trim().split(/\r?\n/)) {
-    const [day, time, o, h, l, c, v, ...rest] = line.split(",");
+    const [day, time, o, h, l, c, v, openInterest, ...rest] = line.split(",");
     const date = day?.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3") ?? "";
     const open = Number(o),
       high = Number(h),
       low = Number(l),
       close = Number(c),
       volume = Number(v);
+    const previous = days.at(-1);
     if (
       !isoDate(date) ||
       date < spec.from ||
       date > spec.to ||
-      (dates.at(-1) ?? "") >= date ||
-      !/^\d{6}$/.test(time ?? "") ||
+      (previous && (previous.date > date || (previous.date === date && (timeframe === "Day" || previous.time >= (time ?? ""))))) ||
+      !time ||
+      !/^([01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(time) ||
       rest.length ||
+      (openInterest !== undefined &&
+        (!/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(openInterest) || !Number.isFinite(Number(openInterest)))) ||
       ![open, high, low, close].every((n) => Number.isFinite(n) && n > 0) ||
       low > Math.min(open, close) ||
       high < Math.max(open, close) ||
@@ -330,12 +360,16 @@ export function readOsDataCandles(raw: string, spec: Pick<Request, "from" | "to"
       volume < 0
     )
       throw new Error("Invalid, duplicate or out-of-range OsData OHLCV row.");
-    dates.push(date);
+    days.push({ date, time, prices: [open, high, low, close, volume] });
   }
-  const first = dates[0],
-    last = dates.at(-1);
-  if (!first || !last || dates.length < 60) throw new Error("OsData candle file has insufficient coverage.");
-  return { candles: dates.length, first, last };
+  return days;
+}
+
+function describeCandles(days: readonly OsDataDay[]) {
+  const first = days[0]?.date;
+  const last = days.at(-1)?.date;
+  if (!first || !last || days.length < 60) throw new Error("OsData candle file has insufficient coverage.");
+  return { candles: days.length, first, last };
 }
 
 function row(value: unknown): Row {

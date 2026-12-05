@@ -29,9 +29,10 @@ export type Catalog = {
   notices: string[];
 };
 
-export function builtinCatalog(): Catalog {
+export function builtinCatalog(tools: readonly string[] = []): Catalog {
   return {
-    agents: BUILTIN_AGENTS.map((agent) => ({ ...agent, source: BUILT_IN })),
+    agents: BUILTIN_AGENTS.filter((agent) => agent.name !== "validation" || tools.includes("osengine_validate_ema"))
+      .map((agent) => ({ ...agent, source: BUILT_IN })),
     skills: BUILTIN_SKILLS.map((skill) => ({ ...skill, source: BUILT_IN })),
     notices: [],
   };
@@ -82,7 +83,7 @@ export async function loadCatalog(
     return !problem;
   });
   // A user's agent replaces a built-in one of its name, as /agents shows; skills say so, as their standard asks.
-  return { agents: layered([builtinCatalog().agents, agents], skip), skills, notices };
+  return { agents: layered([builtinCatalog(tools).agents, agents], skip), skills, notices };
 }
 
 /**
