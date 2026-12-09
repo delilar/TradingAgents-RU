@@ -30,8 +30,21 @@ export async function hasArcGenerationCycle(runs: string, campaignId: string) {
 
 const schema = `
 CREATE TABLE IF NOT EXISTS arc_campaign(id TEXT PRIMARY KEY, state TEXT NOT NULL, outcome TEXT, created_at TEXT NOT NULL, started_at TEXT, config TEXT NOT NULL, protocol_hash TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS arc_budget_group(
+  id TEXT PRIMARY KEY, budget TEXT NOT NULL, created_at TEXT NOT NULL,
+  deadline_utc TEXT NOT NULL, failure TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS arc_budget_member(
+  campaign_id TEXT PRIMARY KEY REFERENCES arc_campaign(id),
+  group_id TEXT NOT NULL REFERENCES arc_budget_group(id), logical_key TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('research','final')), UNIQUE(group_id,logical_key)
+) STRICT;
 CREATE TABLE IF NOT EXISTS arc_hypothesis(id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), parent_id TEXT REFERENCES arc_hypothesis(id), fingerprint TEXT NOT NULL, generation INTEGER NOT NULL, body TEXT NOT NULL, UNIQUE(campaign_id,fingerprint)) STRICT;
 CREATE TABLE IF NOT EXISTS arc_job(id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), hypothesis_id TEXT NOT NULL REFERENCES arc_hypothesis(id), fingerprint TEXT NOT NULL UNIQUE, state TEXT NOT NULL, estimated_passes INTEGER NOT NULL, actual_passes INTEGER, experiment_id TEXT, body TEXT NOT NULL, result TEXT, error TEXT) STRICT;
+CREATE TABLE IF NOT EXISTS arc_budget_final_commitment(
+  job_id TEXT PRIMARY KEY REFERENCES arc_job(id), group_id TEXT NOT NULL REFERENCES arc_budget_group(id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS arc_budget_final_commitment_group ON arc_budget_final_commitment(group_id);
 CREATE TABLE IF NOT EXISTS arc_ledger(id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), job_id TEXT NOT NULL UNIQUE REFERENCES arc_job(id), reserved_passes INTEGER NOT NULL, actual_passes INTEGER, created_at TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS arc_decision(id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), created_at TEXT NOT NULL, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS arc_resource(name TEXT PRIMARY KEY, job_id TEXT NOT NULL UNIQUE REFERENCES arc_job(id)) STRICT;

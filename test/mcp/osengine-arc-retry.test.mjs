@@ -9,9 +9,12 @@ import {
   addHypothesis,
   authorizePrestartRetry,
   checkResearchPlanDuplicate,
+  createBudgetGroup,
   createCampaign,
+  createLinkedCampaign,
   planCampaign,
   runCampaign,
+  sharedBudgetStatus,
 } from "../../dist/integrations/osengine/arc-core.js";
 import { listExperiments } from "../../dist/integrations/osengine/experiment-store.js";
 
@@ -86,12 +89,15 @@ const plan = (hypothesisId) => ({
 });
 const run = "ta_" + "a".repeat(32),
   reason = "Explicit operator retry after public dictionary repair";
-async function fixture(fn) {
+async function fixture(fn, groupId) {
   const folder = await mkdtemp(join(tmpdir(), "arc-retry-")),
     runs = join(folder, "runs");
   try {
     await listExperiments(runs);
-    const c = await createCampaign(runs, config()),
+    if (groupId) await createBudgetGroup(runs, groupId, config().budget);
+    const c = groupId
+        ? await createLinkedCampaign(runs, groupId, "source", config())
+        : await createCampaign(runs, config()),
       h = await addHypothesis(runs, c.id, hypothesis),
       jobs = await planCampaign(runs, c.id, [plan(h.id)]);
     const db = new DatabaseSync(join(folder, "experiments.sqlite"));
@@ -140,8 +146,10 @@ async function fixture(fn) {
     await rm(folder, { recursive: true, force: true });
   }
 }
-async function newPlan(runs) {
-  const c = await createCampaign(runs, config()),
+async function newPlan(runs, groupId) {
+  const c = groupId
+      ? await createLinkedCampaign(runs, groupId, "retry", config())
+      : await createCampaign(runs, config()),
     h = await addHypothesis(runs, c.id, hypothesis);
   return { c, p: plan(h.id) };
 }
@@ -198,3 +206,34 @@ test("proof tampering after explicit authorization blocks consumption and retain
     assert.equal(db.prepare("SELECT consumed_job FROM arc_retry_authorization").get().consumed_job, null);
     db.close();
   }));
+
+test("prestart retry retains group identity and cumulative charge across child campaigns", () =>
+  fixture(async (f) => {
+    await authorizePrestartRetry(f.runs, f.sourceJob, reason);
+    await createBudgetGroup(f.runs, "other", config().budget);
+    for (const group of [undefined, "other"]) {
+      const target = await newPlan(f.runs, group);
+      const db = new DatabaseSync(join(f.folder, "experiments.sqlite"), { readOnly: true });
+      try {
+        assert.throws(
+          () => checkResearchPlanDuplicate(db, target.p, target.c.id),
+          /retain its shared budget/,
+        );
+      } finally {
+        db.close();
+      }
+      await assert.rejects(planCampaign(f.runs, target.c.id, [target.p]), /retain its shared budget/);
+    }
+    const same = await newPlan(f.runs, "original");
+    await planCampaign(f.runs, same.c.id, [same.p]);
+    await runCampaign(f.runs, same.c.id, async () => ({
+      experimentId: run,
+      actualPasses: 1,
+      actualInvocations: 1,
+      verdict: "REJECT",
+    }));
+    const status = await sharedBudgetStatus(f.runs, "original");
+    assert.equal(status.used.queueIterations, 2);
+    assert.equal(status.used.nativeInvocations, 2);
+    assert.equal(status.used.passes, 1);
+  }, "original"));

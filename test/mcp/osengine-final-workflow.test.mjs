@@ -12,7 +12,13 @@ import {
   arcFingerprint,
   campaignReport,
   campaignStatus,
+  createBudgetGroup,
   createCampaign,
+  createLinkedCampaign,
+  planCampaign,
+  runCampaign,
+  sharedBudgetStatus,
+  transitionCampaign,
 } from "../../dist/integrations/osengine/arc-core.js";
 import {
   NATIVE_MARKET_STRESS_MODEL,
@@ -22,7 +28,7 @@ import {
 import { getExperimentArtifact, listExperiments } from "../../dist/integrations/osengine/experiment-store.js";
 import { hasFinalAdmission } from "../../dist/integrations/osengine/final-admission.js";
 import { loadFinalEvidence } from "../../dist/integrations/osengine/final-evidence.js";
-import { finalProtocol } from "../../dist/integrations/osengine/final-registry.js";
+import { finalProtocol, prepareFinalCandidate } from "../../dist/integrations/osengine/final-registry.js";
 import {
   assessFinalWorkflow,
   authorizeFinalWorkflow,
@@ -132,12 +138,15 @@ function artifact(db, run, name, value) {
     text,
   );
 }
-async function fixture(fn) {
+async function fixture(fn, groupBudget) {
   const folder = await mkdtemp(join(tmpdir(), "arc-final-workflow-")),
     runs = join(folder, "runs");
   try {
     await listExperiments(runs);
-    const c = await createCampaign(runs, config());
+    const group = groupBudget ? await createBudgetGroup(runs, "fixture-budget", groupBudget) : null;
+    const c = group
+      ? await createLinkedCampaign(runs, group.id, "independent", config(), "final")
+      : await createCampaign(runs, config());
     const h = await addHypothesis(runs, c.id, {
       title: "TEST_ONLY final workflow",
       family: "trend",
@@ -227,7 +236,7 @@ async function fixture(fn) {
       estimatedPasses: 3,
       payload,
     };
-    await fn({ runs, c, protocol, plan });
+    await fn({ runs, c, protocol, plan, group });
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -426,9 +435,24 @@ test("supporting policies require an explicit version and cannot replace the cam
     };
     await assert.rejects(freezeFinalWorkflow(x.runs, x.c.id, wrong), /benchmark differs/);
   }));
-for (const version of [1, 2, 3])
-  test(`whole final workflow v${version} uses three-pass queue and fails closed on insufficient evidence`, () =>
-    fixture(async (x) => {
+function finalFixture(linked) {
+  const limits = linked
+    ? {
+        ...config().budget,
+        stagePassLimits: { screening: 0, detailed: 0, development: 0, independent: 3 },
+        independentReserve: { nativeInvocations: 3, queueIterations: 1, hypotheses: 1 },
+      }
+    : undefined;
+  return (fn) => fixture(fn, limits);
+}
+for (const [version, linked] of [
+  [1, false],
+  [2, false],
+  [3, false],
+  [1, true],
+])
+  test(`whole ${linked ? "shared" : "legacy"} final workflow v${version} uses three-pass queue and fails closed on insufficient evidence`, () =>
+    finalFixture(linked)(async (x) => {
       const supporting = version >= 2;
       if (supporting)
         Object.assign(x.protocol, {
@@ -467,7 +491,10 @@ for (const version of [1, 2, 3])
       if (version === 3) {
         const { native_slippage_policy, ...oldPayload } = plan.payload;
         await assert.rejects(
-          planFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id, plans: [{ ...plan, payload: oldPayload }] }),
+          planFinalWorkflow(x.runs, x.c.id, {
+            cohort: frozen.id,
+            plans: [{ ...plan, payload: oldPayload }],
+          }),
           /slippage policy/,
         );
       }
@@ -487,8 +514,22 @@ for (const version of [1, 2, 3])
         protocol_hash: frozen.protocol_hash,
       });
       let calls = 0;
+      if (linked) {
+        const pledged = await sharedBudgetStatus(x.runs, x.group.id);
+        assert.deepEqual(
+          [pledged.native.reservedPasses, pledged.native.reservedInvocations, pledged.native.runs],
+          [3, 3, 1],
+        );
+      }
       const result = await runFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id }, async () => {
         calls++;
+        if (linked) {
+          const pending = await sharedBudgetStatus(x.runs, x.group.id);
+          assert.deepEqual(
+            [pending.native.reservedPasses, pending.native.reservedInvocations, pending.native.runs],
+            [3, 3, 1],
+          );
+        }
         const db = new DatabaseSync(join(dirname(x.runs), "experiments.sqlite"));
         db.prepare("INSERT INTO dataset VALUES(?,?)").run(`sha256:${data}`, data);
         const scenarios = [];
@@ -620,6 +661,18 @@ for (const version of [1, 2, 3])
       assert.equal(calls, 1);
       assert.equal(result.state, "CONSUMED");
       assert.equal(result.budget.actualPasses, 3);
+      if (linked) {
+        const settled = await sharedBudgetStatus(x.runs, x.group.id);
+        assert.deepEqual(
+          [
+            settled.native.actualPasses,
+            settled.native.reservedPasses,
+            settled.native.actualInvocations,
+            settled.native.runs,
+          ],
+          [3, 0, 3, 1],
+        );
+      }
       assert.equal(result.budget.reservedPasses, 0);
       const assessment = await assessFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id });
       assert.equal(assessment.outcomes[0].status, "INSUFFICIENT_DATA");
@@ -673,3 +726,95 @@ for (const version of [1, 2, 3])
         await assert.rejects(loadFinalEvidence(x.runs, frozen.id, "candidate"), /damaged/);
       }
     }));
+
+test("insufficient parent final headroom prevents authorization and sealed exposure", () =>
+  fixture(
+    async (x) => {
+      const frozen = await freezeFinalWorkflow(x.runs, x.c.id, x.protocol);
+      const plan = {
+        ...x.plan,
+        execution: { ...x.plan.execution, final_cohort: frozen.id, final_candidate: "candidate" },
+      };
+      await planFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id, plans: [plan] });
+      await assert.rejects(
+        authorizeFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id, protocol_hash: frozen.protocol_hash }),
+        /whole frozen queue/,
+      );
+      assert.equal((await sharedBudgetStatus(x.runs, x.group.id)).used.passes, 0);
+      const db = new DatabaseSync(join(dirname(x.runs), "experiments.sqlite"), { readOnly: true });
+      try {
+        assert.equal(
+          db.prepare("SELECT state FROM arc_final_cohort WHERE id=?").get(frozen.id).state,
+          "FROZEN",
+        );
+        assert.equal(
+          db.prepare("SELECT COUNT(*) AS n FROM arc_data_exposure WHERE purpose='SEALED_FINAL'").get().n,
+          0,
+        );
+      } finally {
+        db.close();
+      }
+    },
+    { ...config().budget, maxExperimentRuns: 2 },
+  ));
+
+test("cancelling a linked final before dispatch releases its pledge without enabling a worker claim", () =>
+  fixture(async (x) => {
+    const frozen = await freezeFinalWorkflow(x.runs, x.c.id, x.protocol);
+    const plan = {
+      ...x.plan,
+      execution: { ...x.plan.execution, final_cohort: frozen.id, final_candidate: "candidate" },
+    };
+    const [job] = await planFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id, plans: [plan] });
+    await authorizeFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id, protocol_hash: frozen.protocol_hash });
+    assert.equal((await sharedBudgetStatus(x.runs, x.group.id)).used.passes, 3);
+    await assert.rejects(
+      prepareFinalCandidate(x.runs, frozen.id, "candidate", job.id),
+      /active ARC dispatch/,
+    );
+    await transitionCampaign(x.runs, x.c.id, "cancel");
+    const status = await sharedBudgetStatus(x.runs, x.group.id);
+    assert.equal(status.used.passes, 0);
+    assert.equal(status.used.queueIterations, 0);
+    await assert.rejects(
+      prepareFinalCandidate(x.runs, frozen.id, "candidate", job.id),
+      /active ARC dispatch/,
+    );
+  }, config().budget));
+
+test("ongoing linked native dispatch prevents final authorization until its actual usage settles", () =>
+  fixture(
+    async (x) => {
+      const frozen = await freezeFinalWorkflow(x.runs, x.c.id, x.protocol);
+      const finalPlan = {
+        ...x.plan,
+        execution: { ...x.plan.execution, final_cohort: frozen.id, final_candidate: "candidate" },
+      };
+      await planFinalWorkflow(x.runs, x.c.id, { cohort: frozen.id, plans: [finalPlan] });
+      const childConfig = config();
+      delete childConfig.protocol.dataset_pins;
+      const child = await createLinkedCampaign(x.runs, x.group.id, "research", childConfig);
+      const original = await campaignStatus(x.runs, x.c.id);
+      const hyp = await addHypothesis(x.runs, child.id, original.hypotheses[0].body);
+      await planCampaign(x.runs, child.id, [
+        {
+          ...x.plan,
+          ...childConfig.protocol.discovery,
+          hypothesisId: hyp.id,
+          kind: "screening",
+          estimatedPasses: 1,
+          execution: {},
+          payload: {},
+        },
+      ]);
+      const args = { cohort: frozen.id, protocol_hash: frozen.protocol_hash };
+      const research = await runCampaign(x.runs, child.id, async () => {
+        await assert.rejects(authorizeFinalWorkflow(x.runs, x.c.id, args), /Reconcile shared operations/);
+        return { experimentId: id("ta", 99), actualPasses: 1, actualInvocations: 1, verdict: "REJECT" };
+      });
+      assert.equal(research.state, "COMPLETED");
+      assert.equal((await authorizeFinalWorkflow(x.runs, x.c.id, args)).state, "AUTHORIZED");
+      assert.equal((await sharedBudgetStatus(x.runs, x.group.id)).native.reservedPasses, 3);
+    },
+    { ...config().budget, maxBacktestPasses: 4, maxExperimentRuns: 4 },
+  ));

@@ -3,7 +3,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type ArcPlan, arcFingerprint } from "./arc-core.js";
+import { type ArcPlan, arcFingerprint, reserveSharedFinalQueue } from "./arc-core.js";
+import { assertFinalBudgetLineage, budgetMembership } from "./arc-shared-budget.js";
 import { arcDb, arcTransaction } from "./arc-storage.js";
 import {
   canonicalInstrument,
@@ -301,6 +302,7 @@ export async function freezeFinalCohort(
         const c = cohortDb(db, String(duplicate.id));
         return { id: c.id, protocol_hash: c.protocol_hash, state: c.state };
       }
+      assertFinalBudgetLineage(db, protocol);
       if (
         db
           .prepare("SELECT id FROM arc_final_cohort WHERE json_extract(body,'$.campaign')=?")
@@ -409,6 +411,7 @@ export async function authorizeFinalCohort(runs: string, id: string, expectedHas
         throw Error(
           "Research final cohort budget must cover all three native validation stress scenarios per candidate",
         );
+      assertFinalBudgetLineage(db, c.protocol);
       const readiness = finalPreparationDb(db, c);
       if (readiness.status === "INSUFFICIENT_DATA")
         throw Error("Holdout retained: " + readiness.reason_codes.join(", "));
@@ -430,6 +433,12 @@ export async function authorizeFinalCohort(runs: string, id: string, expectedHas
         )
           throw Error("Archived observations prevent independent final authorization");
       }
+      reserveSharedFinalQueue(
+        db,
+        c.protocol.campaign,
+        id,
+        c.protocol.candidates.map((candidate) => candidate.id),
+      );
       const now = new Date().toISOString();
       for (const symbol of c.protocol.holdout.instruments)
         db.prepare("INSERT INTO arc_data_exposure VALUES(?,?,?,?,?,?,?,?)").run(
@@ -465,6 +474,7 @@ export function assertFinalPlanDb(
     (phase === "dispatch" && c.state !== "AUTHORIZED")
   )
     throw Error("Final plan is not authorized in this cohort state");
+  assertFinalBudgetLineage(db, c.protocol);
   if (
     !["backtest", "validation"].includes(plan.kind) ||
     plan.estimatedPasses !== (plan.kind === "validation" ? 3 : 1) ||
@@ -534,6 +544,17 @@ export async function prepareFinalCandidate(
         .get(jobId, c.protocol.campaign);
       if (!job) throw Error("Final candidate requires its planned existing ARC job");
       const plan = JSON.parse(String(job.body)) as ArcPlan;
+      if (
+        budgetMembership(db, c.protocol.campaign) &&
+        (plan.execution.final_cohort !== cohort ||
+          plan.execution.final_candidate !== candidateId ||
+          !db
+            .prepare(`SELECT 1 FROM arc_job j JOIN arc_ledger l ON l.job_id=j.id
+          JOIN arc_resource r ON r.job_id=j.id AND r.name='osengine' JOIN arc_campaign c ON c.id=j.campaign_id
+          WHERE j.id=? AND j.state='RUNNING' AND c.state IN ('RUNNING','PAUSING') AND l.actual_passes IS NULL`)
+            .get(jobId))
+      )
+        throw Error("Shared final claim requires the active ARC dispatch reservation");
       assertFinalPlanDb(db, plan);
       const claimed = c.candidates
         .filter((row) => row.job_id !== null)

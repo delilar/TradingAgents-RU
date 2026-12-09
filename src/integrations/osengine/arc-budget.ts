@@ -2,92 +2,30 @@
 
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { arcBudgetSchema, campaignDeadline, count, modelIdentity, tariff } from "./arc-budget-schema.js";
 import { arcFingerprint } from "./arc-fingerprint.js";
-import { type LocalWorker, localWorkerLimits, runLocalWorker } from "./arc-local-worker.js";
+import { type LocalWorker, runLocalWorker } from "./arc-local-worker.js";
+import {
+  assertSharedCapacity,
+  failBudgetGroup,
+  groupForCampaign,
+  sharedProviderUsage,
+} from "./arc-shared-budget.js";
 import { arcDb, arcTransaction } from "./arc-storage.js";
 
-const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+export { arcBudgetSchema, campaignDeadline, stagePassLimits } from "./arc-budget-schema.js";
+
 const tokenBound = count.max(100_000_000);
-const modelIdentity = {
-  provider: z.string().min(1),
-  model: z.string().min(1),
-  modelVersion: z.string().min(1),
-};
-const tariff = z.strictObject({
-  ...modelIdentity,
-  version: z.string().min(1),
-  currency: z.literal("USD"),
-  inputMicrosPerMillion: count,
-  outputMicrosPerMillion: count,
-  reasoningMicrosPerMillion: count,
-});
-export const stagePassLimits = z.strictObject({
-  screening: count,
-  detailed: count,
-  development: count,
-  independent: count.positive(),
-});
-export const arcBudgetSchema = z
-  .strictObject({
-    maxHypotheses: count.positive(),
-    maxExperimentRuns: count.positive(),
-    maxBacktestPasses: count.positive(),
-    maxIterations: count.positive(),
-    localWorkerLimits: localWorkerLimits.optional(),
-    stagePassLimits: stagePassLimits.optional(),
-    independentReserve: z
-      .strictObject({ nativeInvocations: count.positive(), queueIterations: count.positive() })
-      .optional(),
-    deadlineUtc: z.iso.datetime().optional(),
-    maxWallTimeHours: z.number().positive(),
-    maxHypothesisDepth: count,
-    maxLlmRequests: count.default(0),
-    maxTokens: count.default(0),
-    maxApiCost: z
-      .number()
-      .nonnegative()
-      .max(Number.MAX_SAFE_INTEGER / 1_000_000)
-      .default(0),
-    maxConcurrentLlmRequests: count.positive().default(1),
-    maxConcurrentAgents: count.positive().default(1),
-    maxProcessCpuPercent: z.number().positive().optional(),
-    maxProcessRssBytes: count.positive().optional(),
-    llmTariffs: z.array(tariff).max(100).default([]),
-  })
-  .refine(
-    (x) =>
-      !x.stagePassLimits ||
-      Object.values(x.stagePassLimits).reduce((n, limit) => n + BigInt(limit), 0n) <=
-        BigInt(x.maxBacktestPasses),
-    "Stage allocations exceed total backtest pass limit",
-  )
-  .refine(
-    (x) =>
-      !x.independentReserve ||
-      (x.independentReserve.nativeInvocations <= x.maxExperimentRuns &&
-        x.independentReserve.queueIterations <= x.maxIterations),
-    "Independent reserve exceeds campaign budget",
-  )
-  .refine(
-    (x) =>
-      new Set(
-        x.llmTariffs.map((t) =>
-          arcFingerprint({
-            provider: t.provider,
-            model: t.model,
-            modelVersion: t.modelVersion,
-            version: t.version,
-          }),
-        ),
-      ).size === x.llmTariffs.length,
-    "Duplicate tariff identity",
-  );
 type Tariff = z.infer<typeof tariff>;
 const requestSchema = z.strictObject({
   key: z.string().min(1).max(300),
   ...modelIdentity,
   tariffVersion: z.string().min(1),
   prompt: z.string().max(10_000_000),
+  responseSchemaHash: z
+    .string()
+    .regex(/^sha256:[0-9a-f]{64}$/)
+    .optional(),
   framingTokens: tokenBound,
   maxOutputTokens: tokenBound,
   maxReasoningTokens: tokenBound,
@@ -131,6 +69,7 @@ function readCampaign(db: DatabaseSync, campaignId: string) {
   const c = db.prepare("SELECT state,started_at,config FROM arc_campaign WHERE id=?").get(campaignId);
   if (!c) throw Error("Unknown campaign");
   return {
+    group: groupForCampaign(db, campaignId),
     state: String(c.state),
     startedAt: c.started_at ? Date.parse(String(c.started_at)) : null,
     limits: arcBudgetSchema.parse(JSON.parse(String(c.config)).budget),
@@ -149,14 +88,14 @@ export function markBudgetExhausted(db: DatabaseSync, campaignId: string, reason
     JSON.stringify({ action: "BUDGET_EXHAUSTED", reason }),
   );
 }
-export function campaignDeadline(startedAt: number | null, limits: z.infer<typeof arcBudgetSchema>) {
+function runtimeDeadline(c: ReturnType<typeof readCampaign>, fallback: number | null = null) {
   return Math.min(
-    startedAt === null ? Infinity : startedAt + limits.maxWallTimeHours * 3_600_000,
-    limits.deadlineUtc ? Date.parse(limits.deadlineUtc) : Infinity,
+    campaignDeadline(c.startedAt ?? fallback, c.limits),
+    c.group ? Date.parse(c.group.deadlineUtc) : Infinity,
   );
 }
 function wallExpired(c: ReturnType<typeof readCampaign>) {
-  return Date.now() >= campaignDeadline(c.startedAt, c.limits);
+  return Date.now() >= runtimeDeadline(c);
 }
 export function budgetRuntimeStatus(db: DatabaseSync, campaignId: string) {
   const c = readCampaign(db, campaignId);
@@ -271,6 +210,8 @@ export function markOutstandingLlmUnknown(db: DatabaseSync, campaignId: string) 
   if (changed.changes) pauseUnknown(db, campaignId);
 }
 export function assertNativeRuntimeCapacity(db: DatabaseSync, campaignId: string) {
+  const group = groupForCampaign(db, campaignId);
+  if (group) assertSharedCapacity(group, sharedProviderUsage(db, group.id), "native");
   const status = budgetRuntimeStatus(db, campaignId);
   if (status.llm.uncertain || status.capacity.nativeUncertain)
     throw Error("Reconcile external operations before dispatch");
@@ -348,13 +289,15 @@ export async function withRuntimeGuard<T>(
           reason ??
           (current.state === "CANCELLED"
             ? "CAMPAIGN_CANCELLED"
-            : wallExpired(current)
-              ? "WALL_TIME"
-              : c.limits.maxProcessRssBytes !== undefined && peakRss > c.limits.maxProcessRssBytes
-                ? "PROCESS_RSS"
-                : c.limits.maxProcessCpuPercent !== undefined && peakCpu > c.limits.maxProcessCpuPercent
-                  ? "PROCESS_CPU"
-                  : null);
+            : current.group?.failure
+              ? "SHARED_BUDGET_FAILED"
+              : wallExpired(current)
+                ? "WALL_TIME"
+                : c.limits.maxProcessRssBytes !== undefined && peakRss > c.limits.maxProcessRssBytes
+                  ? "PROCESS_RSS"
+                  : c.limits.maxProcessCpuPercent !== undefined && peakCpu > c.limits.maxProcessCpuPercent
+                    ? "PROCESS_CPU"
+                    : null);
         db.prepare(`INSERT INTO arc_runtime_observation VALUES(?,?,?,?,?,?,?,?)
         ON CONFLICT(campaign_id,operation_id,kind) DO UPDATE SET
         elapsed_ms=excluded.elapsed_ms,rss_bytes=MAX(rss_bytes,excluded.rss_bytes),
@@ -392,7 +335,7 @@ export async function withRuntimeGuard<T>(
                 await runLocalWorker(
                   worker,
                   limits,
-                  Math.floor(campaignDeadline(c.startedAt ?? started, c.limits)),
+                  Math.floor(runtimeDeadline(c, started)),
                   AbortSignal.any([workerOwner.signal, controller.signal]),
                 );
               } finally {
@@ -417,7 +360,7 @@ export async function withRuntimeGuard<T>(
           );
         };
         timer = setTimeout(poll, 100);
-        const wait = campaignDeadline(c.startedAt ?? started, c.limits) - Date.now();
+        const wait = runtimeDeadline(c, started) - Date.now();
         const deadline = () => {
           if (closed) return;
           if (wait > 2_147_000_000) return; // Poll still checks long campaigns.
@@ -495,6 +438,7 @@ function settle(db: DatabaseSync, campaignId: string, key: string, raw: ArcLlmRe
     db.prepare(
       "UPDATE arc_campaign SET state='FAILED',outcome='INCONCLUSIVE' WHERE id=? AND state!='CANCELLED'",
     ).run(campaignId);
+    failBudgetGroup(db, campaignId, "LLM_BUDGET_ESTIMATE_VIOLATION");
     db.prepare("INSERT INTO arc_decision(campaign_id,created_at,body) VALUES(?,?,?)").run(
       campaignId,
       new Date().toISOString(),
@@ -555,6 +499,17 @@ export async function runBudgetedLlm<T>(
           x.version === req.tariffVersion,
       );
       if (!t) throw Error("Unknown frozen model/tariff version");
+      const group = c.group;
+      if (group && !group.budget.llmTariffs.some((frozen) => arcFingerprint(frozen) === arcFingerprint(t)))
+        throw Error("Tariff differs from frozen shared budget");
+      if (
+        group &&
+        db
+          .prepare(`SELECT 1 FROM arc_llm_ledger l JOIN arc_budget_member m ON m.campaign_id=l.campaign_id
+        WHERE m.group_id=? AND l.request_key=?`)
+          .get(group.id, req.key)
+      )
+        throw Error("Shared LLM idempotency key already used; reconcile or retrieve its receipt");
       const u = {
         inputTokens: Buffer.byteLength(req.prompt, "utf8") + req.framingTokens,
         outputTokens: req.maxOutputTokens,
@@ -567,6 +522,20 @@ export async function runBudgetedLlm<T>(
       const status = budgetRuntimeStatus(db, campaignId);
       if (status.llm.uncertain || status.capacity.nativeUncertain)
         throw Error("Reconcile external operations before dispatch");
+      if (group) {
+        const shared = sharedProviderUsage(db, group.id);
+        assertSharedCapacity(group, shared, "llm");
+        if (
+          shared.requests >= group.budget.maxLlmRequests ||
+          BigInt(shared.actualTokens) + BigInt(shared.reservedTokens) + BigInt(tokens) >
+            BigInt(group.budget.maxTokens) ||
+          BigInt(shared.actualCostMicros) + BigInt(shared.reservedCostMicros) + BigInt(micros) >
+            BigInt(Math.floor(group.budget.maxApiCost * 1_000_000))
+        ) {
+          markBudgetExhausted(db, campaignId, "SHARED_LLM_LIMIT");
+          return false;
+        }
+      }
       if (
         wallExpired(c) ||
         status.llm.requests >= c.limits.maxLlmRequests ||

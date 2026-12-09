@@ -20,6 +20,20 @@ import type { LocalWorker } from "./arc-local-worker.js";
 export type { ArcLlmContext, ArcLlmReceipt, ArcLlmRequest, ArcLlmResult } from "./arc-budget.js";
 export { reconcileLlmReservation, runBudgetedLlm } from "./arc-budget.js";
 
+import {
+  budgetKey,
+  budgetMembership,
+  failBudgetGroup,
+  getBudgetGroup,
+  groupForCampaign,
+  type MemberRole,
+  memberRole,
+  sharedHypotheses,
+  sharedProviderUsage,
+} from "./arc-shared-budget.js";
+
+export { createBudgetGroup } from "./arc-shared-budget.js";
+
 import { arcDb, arcTransaction } from "./arc-storage.js";
 import { recordDataExposure, seedArchiveExposure } from "./data-exposure.js";
 import { conditionalExecutionModel, NATIVE_MARKET_STRESS_MODEL } from "./execution-model.js";
@@ -347,6 +361,13 @@ export function checkResearchPlanDuplicate(db: DatabaseSync, plan: ArcPlan, ownC
     : undefined;
   if (!permit || existing.length !== 1 || existing[0]?.id !== permit.source_job)
     throw new Error("Duplicate experiment requires verified reuse or explicit prestart retry authorization");
+  if (
+    ownCampaignId &&
+    db.prepare("SELECT 1 FROM sqlite_master WHERE name='arc_budget_member'").get() &&
+    budgetMembership(db, String(existing[0]!.campaign_id))?.groupId !==
+      budgetMembership(db, ownCampaignId)?.groupId
+  )
+    throw Error("Prestart retry must retain its shared budget");
   if (prestartProof(db, String(permit.source_job)).proofHash !== permit.proof_hash)
     throw new Error("Prestart retry proof changed after authorization");
   return { authorizationId: String(permit.id), sourceJob: String(permit.source_job) };
@@ -395,11 +416,27 @@ function fitsStages(used: StagePasses, plan: ArcPlan, limits: StagePasses) {
     (stage) => BigInt(used[stage]) + BigInt(charge[stage]) <= BigInt(limits[stage]),
   );
 }
-function budget(db: DatabaseSync, campaignId: string) {
+function budget(
+  db: DatabaseSync,
+  scopeId: string,
+  shared = false,
+  dispatchingCampaign: string | null = null,
+) {
   const rows = db
     .prepare(`SELECT l.reserved_passes,l.actual_passes,j.state,j.body,j.result
-      FROM arc_ledger l JOIN arc_job j ON l.job_id=j.id WHERE l.campaign_id=?`)
-    .all(campaignId);
+      FROM arc_ledger l JOIN arc_job j ON l.job_id=j.id WHERE l.campaign_id ${shared ? "IN (SELECT campaign_id FROM arc_budget_member WHERE group_id=?)" : "=?"}`)
+    .all(scopeId);
+  if (shared) {
+    // A registered final cohort pledges its full queue before irreversible authorization.
+    // Its own dispatch transaction replaces one pledge with one ordinary ledger entry.
+    rows.push(
+      ...db
+        .prepare(`SELECT j.estimated_passes AS reserved_passes, NULL AS actual_passes,
+      j.state,j.body,j.result FROM arc_budget_final_commitment e JOIN arc_job j ON j.id=e.job_id
+      WHERE e.group_id=? AND j.campaign_id IS NOT ?`)
+        .all(scopeId, dispatchingCampaign),
+    );
+  }
   const stagePasses = { screening: 0, detailed: 0, development: 0, independent: 0 };
   const nonFinalUsage = { nativeInvocations: 0, queueIterations: 0 };
   const totals = rows.reduce<{ runs: number; reservedInvocations: number; actualInvocations: number }>(
@@ -439,24 +476,191 @@ function budget(db: DatabaseSync, campaignId: string) {
     actualPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? 0 : Number(r.actual_passes)), 0),
   };
 }
+function fitsNativeBudget(used: ReturnType<typeof budget>, plan: ArcPlan, limits: ArcConfig["budget"]) {
+  const additional = BigInt(nativeInvocationBound(plan));
+  const reserve = limits.independentReserve;
+  if (
+    reserve &&
+    typeof plan.execution.final_cohort !== "string" &&
+    (used.nonFinalUsage.queueIterations >= limits.maxIterations - reserve.queueIterations ||
+      BigInt(used.nonFinalUsage.nativeInvocations) + additional >
+        BigInt(limits.maxExperimentRuns - reserve.nativeInvocations))
+  )
+    return false;
+  return (
+    used.runs < limits.maxIterations &&
+    BigInt(used.actualInvocations) + BigInt(used.reservedInvocations) + additional <=
+      BigInt(limits.maxExperimentRuns) &&
+    BigInt(used.actualPasses) + BigInt(used.reservedPasses) + BigInt(plan.estimatedPasses) <=
+      BigInt(limits.maxBacktestPasses) &&
+    (!limits.stagePassLimits || fitsStages(used.stagePasses, plan, limits.stagePassLimits))
+  );
+}
+/** Caller owns the final authorization transaction, including sealed exposure and cohort state. */
+export function reserveSharedFinalQueue(
+  db: DatabaseSync,
+  campaignId: string,
+  cohortId: string,
+  candidateIds: string[],
+) {
+  const group = groupForCampaign(db, campaignId);
+  if (!group) return;
+  const c = campaign(db, campaignId);
+  const rows = db.prepare("SELECT id,state,body FROM arc_job WHERE campaign_id=?").all(campaignId);
+  const candidates = new Set(candidateIds);
+  const external = sharedProviderUsage(db, group.id);
+  if (external.uncertainLlm || external.pendingNative)
+    throw Error("Reconcile shared operations before final authorization");
+  if (
+    group.member.role !== "final" ||
+    c.state !== "READY" ||
+    rows.length !== candidates.size ||
+    group.failure ||
+    Date.now() >=
+      Math.min(
+        Date.parse(group.deadlineUtc),
+        campaignDeadline(c.startedAt ? Date.parse(c.startedAt) : null, c.config.budget),
+      )
+  )
+    throw Error("Shared final authorization requires a complete, live final campaign");
+  const usage = budget(db, group.id, true),
+    local = budget(db, campaignId);
+  let passes = 0n,
+    invocations = 0n;
+  for (const row of rows) {
+    const plan = arcPlan.parse(JSON.parse(String(row.body)));
+    if (
+      row.state !== "QUEUED" ||
+      plan.execution.final_cohort !== cohortId ||
+      typeof plan.execution.final_candidate !== "string" ||
+      !candidates.delete(plan.execution.final_candidate)
+    )
+      throw Error("Shared final reservation requires each frozen candidate exactly once");
+    passes += BigInt(plan.estimatedPasses);
+    invocations += BigInt(nativeInvocationBound(plan));
+  }
+  for (const [consumed, limits] of [
+    [usage, group.budget],
+    [local, c.config.budget],
+  ] as const) {
+    if (
+      BigInt(consumed.actualPasses) + BigInt(consumed.reservedPasses) + passes >
+        BigInt(limits.maxBacktestPasses) ||
+      BigInt(consumed.actualInvocations) + BigInt(consumed.reservedInvocations) + invocations >
+        BigInt(limits.maxExperimentRuns) ||
+      BigInt(consumed.runs) + BigInt(rows.length) > BigInt(limits.maxIterations) ||
+      (limits.stagePassLimits &&
+        BigInt(consumed.stagePasses.independent) + passes > BigInt(limits.stagePassLimits.independent))
+    )
+      throw Error("Shared final budget cannot cover the whole frozen queue");
+  }
+  const insert = db.prepare("INSERT INTO arc_budget_final_commitment VALUES(?,?)");
+  for (const row of rows) insert.run(String(row.id), group.id);
+}
+
+function insertCampaign(db: DatabaseSync, config: ArcConfig) {
+  const campaignId = id("arc");
+  db.prepare("INSERT INTO arc_campaign VALUES(?,?,?,?,?,?,?)").run(
+    campaignId,
+    "DRAFT",
+    null,
+    new Date().toISOString(),
+    null,
+    JSON.stringify(config),
+    arcFingerprint(config.protocol),
+  );
+  return campaignId;
+}
 export async function createCampaign(runs: string, input: unknown) {
-  const config = arcConfig.parse(input),
-    campaignId = id("arc");
-  await arcDb(runs, (db) =>
-    db
-      .prepare("INSERT INTO arc_campaign VALUES(?,?,?,?,?,?,?)")
-      .run(
-        campaignId,
-        "DRAFT",
-        null,
-        new Date().toISOString(),
-        null,
-        JSON.stringify(config),
-        arcFingerprint(config.protocol),
-      ),
+  const config = arcConfig.parse(input);
+  const campaignId = await arcDb(runs, (db) => insertCampaign(db, config));
+  return campaignStatus(runs, campaignId);
+}
+export async function createLinkedCampaign(
+  runs: string,
+  groupId: string,
+  logicalKey: string,
+  input: unknown,
+  role: MemberRole = "research",
+) {
+  const config = arcConfig.parse(input);
+  const key = budgetKey.parse(logicalKey);
+  memberRole.parse(role);
+  const campaignId = await arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      const group = getBudgetGroup(db, groupId);
+      const existing = db
+        .prepare("SELECT campaign_id,role FROM arc_budget_member WHERE group_id=? AND logical_key=?")
+        .get(groupId, key);
+      if (existing) {
+        const previous = campaign(db, String(existing.campaign_id));
+        if (
+          existing.role !== role ||
+          arcFingerprint(previous.config) !== arcFingerprint(JSON.parse(JSON.stringify(config)))
+        )
+          throw Error("Conflicting linked campaign key");
+        return previous.id;
+      }
+      if (group.failure || Date.now() >= Date.parse(group.deadlineUtc))
+        throw Error("Shared budget failed or expired");
+      const g = group.budget,
+        c = config.budget;
+      if (
+        (g.maxProcessCpuPercent !== undefined &&
+          (c.maxProcessCpuPercent ?? Infinity) > g.maxProcessCpuPercent) ||
+        (g.maxProcessRssBytes !== undefined && (c.maxProcessRssBytes ?? Infinity) > g.maxProcessRssBytes) ||
+        (g.localWorkerLimits &&
+          (!c.localWorkerLimits ||
+            c.localWorkerLimits.machineCpuPercent > g.localWorkerLimits.machineCpuPercent ||
+            c.localWorkerLimits.committedMemoryBytes > g.localWorkerLimits.committedMemoryBytes))
+      )
+        throw Error("Child cannot weaken shared runtime limits");
+      const campaignId = insertCampaign(db, config);
+      db.prepare("INSERT INTO arc_budget_member VALUES(?,?,?,?)").run(campaignId, groupId, key, role);
+      return campaignId;
+    }),
   );
   return campaignStatus(runs, campaignId);
 }
+
+function groupStatus(db: DatabaseSync, groupId: string) {
+  const group = getBudgetGroup(db, groupId);
+  const native = budget(db, groupId, true);
+  const llm = sharedProviderUsage(db, groupId);
+  const hypotheses = sharedHypotheses(db, groupId);
+  const used = {
+    passes: native.actualPasses + native.reservedPasses,
+    nativeInvocations: native.actualInvocations + native.reservedInvocations,
+    queueIterations: native.runs,
+    hypotheses: hypotheses.total,
+    llmRequests: llm.requests,
+    tokens: llm.actualTokens + llm.reservedTokens,
+    costMicros: llm.actualCostMicros + llm.reservedCostMicros,
+  };
+  const b = group.budget;
+  const remaining = {
+    passes: b.maxBacktestPasses - used.passes,
+    nativeInvocations: b.maxExperimentRuns - used.nativeInvocations,
+    queueIterations: b.maxIterations - used.queueIterations,
+    hypotheses: b.maxHypotheses - used.hypotheses,
+    llmRequests: b.maxLlmRequests - used.llmRequests,
+    tokens: b.maxTokens - used.tokens,
+    costMicros: Math.floor(b.maxApiCost * 1_000_000) - used.costMicros,
+    wallTimeMs: Math.max(0, Date.parse(group.deadlineUtc) - Date.now()),
+  };
+  return {
+    ...group,
+    native,
+    llm,
+    used,
+    remaining,
+    nonFinalUsage: { ...native.nonFinalUsage, hypotheses: hypotheses.research },
+  };
+}
+export async function sharedBudgetStatus(runs: string, groupId: string) {
+  return arcDb(runs, (db) => arcTransaction(db, () => groupStatus(db, groupId)));
+}
+
 export async function addHypothesis(runs: string, campaignId: string, input: unknown) {
   const hypothesis = arcHypothesis.parse(input);
   return arcDb(runs, (db) =>
@@ -499,6 +703,19 @@ export async function addHypothesis(runs: string, campaignId: string, input: unk
         db.prepare("SELECT COUNT(*) AS n FROM arc_hypothesis WHERE campaign_id=?").get(campaignId)?.n,
       );
       if (count >= c.config.budget.maxHypotheses) throw new Error("Hypothesis budget exhausted");
+      const shared = groupForCampaign(db, campaignId);
+      if (shared) {
+        const h = sharedHypotheses(db, shared.id);
+        if (
+          shared.failure ||
+          Date.now() >= Date.parse(shared.deadlineUtc) ||
+          generation > shared.budget.maxHypothesisDepth ||
+          h.total >= shared.budget.maxHypotheses ||
+          (shared.member.role === "research" &&
+            h.research >= shared.budget.maxHypotheses - (shared.budget.independentReserve?.hypotheses ?? 0))
+        )
+          throw Error("Shared hypothesis or wall budget exhausted");
+      }
       const hypothesisId = id("hyp");
       db.prepare("INSERT INTO arc_hypothesis VALUES(?,?,?,?,?,?)").run(
         hypothesisId,
@@ -533,6 +750,7 @@ export async function planCampaign(runs: string, campaignId: string, inputs: unk
             .prepare("SELECT id FROM arc_final_cohort WHERE json_extract(body,'$.campaign')=?")
             .get(campaignId)
         : null;
+      const member = budgetMembership(db, campaignId);
       const jobs: { id: string; reused: boolean }[] = [];
       for (const plan of plans) {
         if (plan.kind === "generation_cycle") {
@@ -558,6 +776,8 @@ export async function planCampaign(runs: string, campaignId: string, inputs: unk
         if (!c.config.instruments.includes(plan.ticker) || !c.config.timeframes.includes(plan.timeframe))
           throw new Error("Plan outside declared market universe");
         const final = typeof plan.execution.final_cohort === "string";
+        if (member && (member.role === "final") !== final)
+          throw Error("Plan differs from linked campaign role");
         if ((finalOwner && plan.execution.final_cohort !== finalOwner.id) || (final && !finalOwner))
           throw Error("Final plans must belong to the campaign's frozen cohort");
         if (final) assertFinalPlanDb(db, plan, "planning");
@@ -614,6 +834,8 @@ export async function planCampaign(runs: string, campaignId: string, inputs: unk
             throw new Error(
               "Duplicate experiment in another campaign requires verified reuse or explicit prestart retry authorization",
             );
+          if (budgetMembership(db, String(existing[0]!.campaign_id))?.groupId !== member?.groupId)
+            throw Error("Prestart retry must retain its shared budget");
           const proof = prestartProof(db, String(permit.source_job));
           if (proof.proofHash !== permit.proof_hash)
             throw new Error("Prestart retry proof changed after authorization");
@@ -655,6 +877,7 @@ export async function campaignStatus(runs: string, campaignId: string) {
   return arcDb(runs, (db) =>
     arcTransaction(db, () => ({
       ...campaign(db, campaignId),
+      sharedBudget: budgetMembership(db, campaignId),
       budget: { ...budget(db, campaignId), ...budgetRuntimeStatus(db, campaignId) },
       hypotheses: db
         .prepare("SELECT id,parent_id,generation,body FROM arc_hypothesis WHERE campaign_id=? ORDER BY rowid")
@@ -730,6 +953,10 @@ export async function transitionCampaign(
         new Date().toISOString(),
         campaignId,
       );
+      if (action === "cancel") {
+        db.prepare(`DELETE FROM arc_budget_final_commitment WHERE job_id IN
+          (SELECT id FROM arc_job WHERE campaign_id=? AND state='QUEUED')`).run(campaignId);
+      }
       decision(db, campaignId, { action, previous: c.state });
     }),
   );
@@ -766,31 +993,14 @@ export async function runCampaign(
         const queued = db
           .prepare("SELECT * FROM arc_job WHERE campaign_id=? AND state='QUEUED' ORDER BY rowid")
           .all(campaignId);
-        const reserve = c.config.budget.independentReserve;
-        const fitsIndependentReserve = (plan: ArcPlan) =>
-          !reserve ||
-          typeof plan.execution.final_cohort === "string" ||
-          (used.nonFinalUsage.queueIterations < c.config.budget.maxIterations - reserve.queueIterations &&
-            BigInt(used.nonFinalUsage.nativeInvocations) + BigInt(nativeInvocationBound(plan)) <=
-              BigInt(c.config.budget.maxExperimentRuns - reserve.nativeInvocations));
-        const fitsAggregate = (plan: ArcPlan) =>
-          used.runs < c.config.budget.maxIterations &&
-          BigInt(used.actualInvocations) +
-            BigInt(used.reservedInvocations) +
-            BigInt(nativeInvocationBound(plan)) <=
-            BigInt(c.config.budget.maxExperimentRuns) &&
-          BigInt(used.actualPasses) + BigInt(used.reservedPasses) + BigInt(plan.estimatedPasses) <=
-            BigInt(c.config.budget.maxBacktestPasses);
+        const group = groupForCampaign(db, campaignId);
+        const groupNative = group ? budget(db, group.id, true, campaignId) : null;
+        const affordable = (plan: ArcPlan) =>
+          fitsNativeBudget(used, plan, c.config.budget) &&
+          (!group || !groupNative || fitsNativeBudget(groupNative, plan, group.budget));
         const row =
-          limits || reserve
-            ? queued.find((entry) => {
-                const plan = arcPlan.parse(JSON.parse(String(entry.body)));
-                return (
-                  fitsAggregate(plan) &&
-                  fitsIndependentReserve(plan) &&
-                  (!limits || fitsStages(used.stagePasses, plan, limits))
-                );
-              })
+          limits || c.config.budget.independentReserve || group
+            ? queued.find((entry) => affordable(arcPlan.parse(JSON.parse(String(entry.body)))))
             : queued[0];
         if (!row) {
           const pending = db
@@ -825,12 +1035,20 @@ export async function runCampaign(
           reserved = Number(row.estimated_passes);
         if (
           reserved !== plan.estimatedPasses ||
-          !fitsAggregate(plan) ||
+          !affordable(plan) ||
+          (group && (group.failure || Date.now() >= Date.parse(group.deadlineUtc))) ||
           Date.now() >= campaignDeadline(Date.parse(c.startedAt!), c.config.budget)
         ) {
           markBudgetExhausted(db, campaignId, "NATIVE_PASS_RUN_ITERATION_OR_WALL_LIMIT");
           return null;
         }
+        if (
+          group?.member.role === "final" &&
+          !db
+            .prepare("SELECT 1 FROM arc_budget_final_commitment WHERE job_id=? AND group_id=?")
+            .get(String(row.id), group.id)
+        )
+          throw Error("Shared final dispatch requires an authorized cohort budget commitment");
         assertNativeRuntimeCapacity(db, campaignId);
         if (db.prepare("SELECT job_id FROM arc_resource WHERE name='osengine'").get())
           throw new Error("OsEngine is reserved by another ARC job");
@@ -838,6 +1056,7 @@ export async function runCampaign(
         db.prepare(
           "INSERT INTO arc_ledger(campaign_id,job_id,reserved_passes,created_at) VALUES(?,?,?,?)",
         ).run(campaignId, String(row.id), reserved, new Date().toISOString());
+        db.prepare("DELETE FROM arc_budget_final_commitment WHERE job_id=?").run(String(row.id));
         db.prepare("UPDATE arc_job SET state='RUNNING' WHERE id=?").run(String(row.id));
         return { id: String(row.id), campaignId, plan };
       }),
@@ -974,6 +1193,7 @@ async function settleJob(runs: string, jobId: string, result: ArcExecutionResult
         db.prepare(
           "UPDATE arc_campaign SET state='FAILED',outcome='INCONCLUSIVE' WHERE id=? AND state!='CANCELLED'",
         ).run(String(row.campaign_id));
+        failBudgetGroup(db, String(row.campaign_id), "NATIVE_BUDGET_ESTIMATE_VIOLATION");
         decision(db, String(row.campaign_id), { action: "BUDGET_ESTIMATE_VIOLATION", jobId, result });
       }
     }),
