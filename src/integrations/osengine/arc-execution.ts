@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { z } from "zod";
-import { type ArcExecutionResult, type ArcJob, arcFingerprint } from "./arc-core.js";
+import {
+  type ArcExecutionResult,
+  type ArcJob,
+  arcFingerprint,
+  assertNativeBenchmarkPlanRegistration,
+} from "./arc-core.js";
+import { arcDb } from "./arc-storage.js";
 import {
   conditionalExecutionModel,
   executionSensitivitySchema,
@@ -226,6 +232,9 @@ export async function executeArcJob(
   job: ArcJob,
 ): Promise<ArcExecutionResult> {
   job.signal?.throwIfAborted();
+  if (job.plan.kind === "development_backtest") {
+    await arcDb(root, (db) => assertNativeBenchmarkPlanRegistration(db, job.campaignId, job.plan));
+  }
   if (job.plan.kind === "generation_cycle")
     throw Error(
       "Generated compound ARC requires the dedicated verified adapter; production execution unavailable",

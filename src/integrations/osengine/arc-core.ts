@@ -154,7 +154,15 @@ export const arcHypothesis = z.strictObject({
 export type ArcHypothesis = z.infer<typeof arcHypothesis>;
 export const arcPlan = z.strictObject({
   hypothesisId: z.string(),
-  kind: z.enum(["screening", "backtest", "optimization", "validation", "allocation", "generation_cycle"]),
+  kind: z.enum([
+    "screening",
+    "backtest",
+    "optimization",
+    "validation",
+    "allocation",
+    "generation_cycle",
+    "development_backtest",
+  ]),
   strategy: z.string().min(1),
   strategyVersion: z.string().min(1),
   ticker: z.string(),
@@ -393,6 +401,31 @@ function decision(db: DatabaseSync, campaignId: string, body: unknown) {
     JSON.stringify(body),
   );
 }
+/** Internal benchmark controller registers the exact immutable plan before queue admission.
+ * The comparison ID is a deliberate dependent paired repetition, not independent evidence.
+ */
+export function assertNativeBenchmarkPlanRegistration(db: DatabaseSync, campaignId: string, plan: ArcPlan) {
+  const membership = budgetMembership(db, campaignId);
+  const benchmark = membership?.logicalKey.startsWith("native-benchmark/");
+  if (!benchmark && plan.kind !== "development_backtest") return;
+  const registered = db.prepare("SELECT name FROM sqlite_master WHERE name='arc_native_benchmark_pass'").get()
+    ? db.prepare("SELECT * FROM arc_native_benchmark_pass WHERE campaign_id=?").get(campaignId)
+    : undefined;
+  if (
+    !benchmark ||
+    !membership ||
+    membership.role !== "research" ||
+    !registered ||
+    registered.group_id !== membership.groupId ||
+    registered.plan_hash !== arcFingerprint(plan) ||
+    registered.comparison_id !== plan.execution.comparison_id ||
+    (plan.kind !== "screening" && plan.kind !== "development_backtest") ||
+    plan.estimatedPasses !== 1 ||
+    plan.execution.final_cohort !== undefined ||
+    plan.execution.final_candidate !== undefined
+  )
+    throw Error("Native benchmark plan requires an exact registered development-only pass");
+}
 function nativeInvocationBound(plan: ArcPlan) {
   return plan.kind === "generation_cycle" ? 5 : plan.kind === "validation" ? 3 : 1;
 }
@@ -405,7 +438,7 @@ function stageCharge(plan: ArcPlan, passes: number, invocations?: number): Stage
     const scenarios = Math.min(3, Math.max(0, (invocations ?? 5) - 2));
     charge.development = Math.min(passes - charge.screening, scenarios);
     charge.detailed = passes - charge.screening - charge.development;
-  } else if (plan.kind === "validation") charge.development = passes;
+  } else if (plan.kind === "validation" || plan.kind === "development_backtest") charge.development = passes;
   else if (plan.kind === "screening") charge.screening = passes;
   else charge.detailed = passes;
   return charge;
@@ -775,6 +808,7 @@ export async function planCampaign(runs: string, campaignId: string, inputs: unk
           throw new Error("Unknown hypothesis");
         if (!c.config.instruments.includes(plan.ticker) || !c.config.timeframes.includes(plan.timeframe))
           throw new Error("Plan outside declared market universe");
+        assertNativeBenchmarkPlanRegistration(db, campaignId, plan);
         const final = typeof plan.execution.final_cohort === "string";
         if (member && (member.role === "final") !== final)
           throw Error("Plan differs from linked campaign role");
@@ -783,7 +817,7 @@ export async function planCampaign(runs: string, campaignId: string, inputs: unk
         if (final) assertFinalPlanDb(db, plan, "planning");
         const window = final
           ? c.config.protocol.holdout
-          : plan.kind === "validation"
+          : plan.kind === "validation" || plan.kind === "development_backtest"
             ? c.config.protocol.development
             : c.config.protocol.discovery;
         if (!window) throw new Error("Final validation requires a frozen holdout partition");
@@ -1029,6 +1063,7 @@ export async function runCampaign(
         }
         const plan = arcPlan.parse(JSON.parse(String(row.body))),
           reserved = Number(row.estimated_passes);
+        assertNativeBenchmarkPlanRegistration(db, campaignId, plan);
         if (
           reserved !== plan.estimatedPasses ||
           !affordable(plan) ||
@@ -1081,7 +1116,10 @@ export async function runCampaign(
           instrument: job.plan.ticker,
           from: job.plan.from,
           to: job.plan.to,
-          purpose: job.plan.kind === "validation" ? "DEVELOPMENT" : "DISCOVERY",
+          purpose:
+            job.plan.kind === "validation" || job.plan.kind === "development_backtest"
+              ? "DEVELOPMENT"
+              : "DISCOVERY",
           evidence: job.id,
         });
         signal.throwIfAborted();
