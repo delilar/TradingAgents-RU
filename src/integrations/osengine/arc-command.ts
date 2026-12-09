@@ -19,6 +19,15 @@ import {
 } from "./arc-core.js";
 import { executeArcJob } from "./arc-execution.js";
 import { prepareResearchLoop, runResearchLoop } from "./arc-loop.js";
+import {
+  hasNativeAdaptiveChild,
+  nativeAdaptiveStatus,
+  prepareNativeAdaptive,
+  previewNativeAdaptive,
+  recoverNativeAdaptive,
+  runNativeAdaptive,
+  transitionNativeAdaptive,
+} from "./arc-native-adaptive.js";
 import { preflightResearchLoop } from "./arc-preflight.js";
 import {
   hasStagedResearch,
@@ -85,6 +94,15 @@ export const arcCommandInput = z.strictObject({
     "event-plan",
     "event-run",
     "generation-topology-check",
+    "native-adaptive-preview",
+    "native-adaptive-prepare",
+    "native-adaptive-start",
+    "native-adaptive-status",
+    "native-adaptive-pause",
+    "native-adaptive-resume",
+    "native-adaptive-cancel",
+    "native-adaptive-report",
+    "native-adaptive-recover",
     "generation-cycle-plan",
     "generation-cycle-run",
     "preflight",
@@ -213,7 +231,52 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
   if (c.operation === "event-plan") return prepareEventResearch(root, c.input);
   if (c.operation === "event-run") return runEventResearch(root, c.input);
   if (c.operation === "generation-topology-check") return runGenerationTopologyCheck(c.input);
+  if (c.operation === "native-adaptive-preview") return previewNativeAdaptive(root, c.input);
+  if (c.operation === "native-adaptive-prepare") {
+    const reviewed = z
+      .strictObject({ spec: z.unknown(), approved_hash: z.string().regex(/^[a-f0-9]{64}$/) })
+      .parse(c.input);
+    return prepareNativeAdaptive(root, reviewed.spec, reviewed.approved_hash);
+  }
   if (!c.campaign) throw new Error("Campaign id required");
+  if (c.operation === "native-adaptive-status" || c.operation === "native-adaptive-report")
+    return nativeAdaptiveStatus(root, c.campaign);
+  if (c.operation === "native-adaptive-recover") return recoverNativeAdaptive(root, c.campaign);
+  if (c.operation === "native-adaptive-pause" || c.operation === "native-adaptive-cancel")
+    return transitionNativeAdaptive(
+      root,
+      c.campaign,
+      c.operation === "native-adaptive-pause" ? "pause" : "cancel",
+    );
+  if (c.operation === "native-adaptive-start" || c.operation === "native-adaptive-resume") {
+    const opts = z.strictObject({ steps: z.number().int().min(1).max(10).optional() }).parse(c.input ?? {});
+    if (c.operation === "native-adaptive-resume") {
+      const resumed = await transitionNativeAdaptive(root, c.campaign, "resume");
+      if (resumed.active_driver) return resumed;
+    }
+    return runNativeAdaptive(env, root, c.campaign, opts.steps);
+  }
+  if (
+    [
+      "hypothesis",
+      "plan",
+      "start",
+      "resume",
+      "pause",
+      "cancel",
+      "generation-cycle-plan",
+      "generation-cycle-run",
+      "staged-plan",
+      "staged-run",
+      "comparison-plan",
+      "comparison-run",
+      "loop-plan",
+      "loop-run",
+      "intent-prepare",
+    ].includes(c.operation) &&
+    (await hasNativeAdaptiveChild(root, c.campaign))
+  )
+    throw Error("Use the owning adaptive campaign; standalone child dispatch is forbidden");
   if (c.operation === "final-v4-preparation") return prepareFinalV4Commitment(root, c.campaign, c.input);
   if (c.operation === "final-freeze") return freezeFinalWorkflow(root, c.campaign, c.input);
   if (c.operation === "final-plan") return planFinalWorkflow(root, c.campaign, c.input);

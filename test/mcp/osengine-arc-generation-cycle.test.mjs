@@ -20,6 +20,13 @@ import {
   runArcGenerationCycle,
 } from "../../dist/integrations/osengine/arc-generation-cycle.js";
 import {
+  nativeAdaptiveStatus,
+  prepareNativeAdaptive,
+  previewNativeAdaptive,
+  runTestOnlyNativeAdaptive,
+  transitionNativeAdaptive,
+} from "../../dist/integrations/osengine/arc-native-adaptive.js";
+import {
   developmentDataAllowed,
   recordDataExposure,
 } from "../../dist/integrations/osengine/data-exposure.js";
@@ -522,3 +529,91 @@ for (const depth of [0, 2])
       );
     },
   );
+
+test("ADR-0015 adaptive controller creates linked jobs lazily from settled measurements and pauses safely", async (t) => {
+  const f = await fixture(t),
+    cfg = structuredClone(f.cfg);
+  cfg.name = "Adaptive TEST_ONLY";
+  cfg.instruments = ["SBER", "LKOH"];
+  cfg.protocol.dataset_pins.push(...cfg.protocol.dataset_pins.map((x) => ({ ...x, ticker: "LKOH" })));
+  cfg.budget = {
+    ...cfg.budget,
+    maxHypotheses: 4,
+    maxExperimentRuns: 16,
+    maxBacktestPasses: 40,
+    maxIterations: 4,
+    maxHypothesisDepth: 2,
+    deadlineUtc: new Date(Date.now() + 3600000 - 10000).toISOString(),
+    stagePassLimits: { screening: 3, detailed: 24, development: 9, independent: 4 },
+    independentReserve: { nativeInvocations: 1, queueIterations: 1, hypotheses: 1 },
+  };
+  const axes = { fast: { start: 10, stop: 11, step: 1 }, slow: { start: 30, stop: 30, step: 1 } };
+  const spec = {
+    config: cfg,
+    datasets: cfg.instruments.map((ticker) => ({
+      ticker,
+      discovery: { path: f.input.discovery_dataset_path, version: did },
+      development: { path: f.input.development_dataset_path, version: vid },
+    })),
+    families: [
+      { model: "sma_cross", ...axes },
+      { model: "price_channel", ...axes },
+    ],
+    capital: 10000,
+    calibration_min_trades: 2,
+    commission_stress_multiplier: 2,
+    extra_slippage_steps: 1,
+    maxIterations: 3,
+  };
+  const plan = await previewNativeAdaptive(f.runs, spec);
+  assert.equal(plan.classification, "TEST_ONLY");
+  await assert.rejects(prepareNativeAdaptive(f.runs, spec, "f".repeat(64)), /changed/);
+  const campaign = await prepareNativeAdaptive(f.runs, spec, plan.preview_hash);
+  assert.equal(campaign.steps.length, 0);
+  let dispatched = 0;
+  const invoke = async (w, j) => {
+    dispatched++;
+    const observed =
+      dispatched === 1
+        ? { metrics: { net_profit: 1 }, equity: { reconciled: true, closed_trades: 1, drawdown_percent: 1 } }
+        : dispatched === 2
+          ? {
+              metrics: { net_profit: -1 },
+              equity: { reconciled: true, closed_trades: 10, drawdown_percent: 1 },
+            }
+          : {
+              metrics: { net_profit: 4 },
+              equity: { reconciled: true, closed_trades: 10, drawdown_percent: 1 },
+            };
+    return measuredWorkflow(f.runs, w, j, false, 100 * dispatched, observed);
+  };
+  const paused = await runTestOnlyNativeAdaptive(f.runs, campaign.id, invoke, 1);
+  assert.equal(paused.state, "PAUSED");
+  assert.equal(paused.steps[0].result.diagnosis, "LOW_TRADE_COUNT");
+  assert.equal(dispatched, 1);
+  await assert.rejects(
+    runArcCommand({}, f.runs, { operation: "generation-cycle-run", campaign: paused.steps[0].campaign }),
+    /owning adaptive/,
+  );
+  await transitionNativeAdaptive(f.runs, campaign.id, "resume");
+  const complete = await runTestOnlyNativeAdaptive(f.runs, campaign.id, invoke, 3);
+  assert.equal(complete.state, "COMPLETED");
+  assert.deepEqual(
+    complete.steps.map((x) => [x.result.model, x.result.ticker, x.result.diagnosis]),
+    [
+      ["sma_cross", "SBER", "LOW_TRADE_COUNT"],
+      ["sma_cross", "LKOH", "RETURN_OR_DRAWDOWN_FAILURE"],
+      ["price_channel", "LKOH", "NO_MEASURED_FAILURE"],
+    ],
+  );
+  assert.equal(complete.budget.used.passes, 36);
+  assert.equal(complete.budget.used.nativeInvocations, 15);
+  assert.equal(dispatched, 3);
+  assert.equal((await nativeAdaptiveStatus(f.runs, campaign.id)).permits_admission, false);
+  assert.equal(
+    (await runArcCommand({}, f.runs, { operation: "native-adaptive-report", campaign: campaign.id })).state,
+    "COMPLETED",
+  );
+  await assert.rejects(runTestOnlyNativeAdaptive(f.runs, campaign.id, invoke, 3), /not ready/);
+  assert.equal(dispatched, 3);
+});

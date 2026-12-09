@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { isRecord } from "../../config/json.js";
+import { guardOwnedNative, hasOwnedNativeGuard, verifyOwnedNativeStatus } from "./arc-owned-guard.js";
 import { saveExperimentProvenance } from "./experiment-provenance.js";
 import { archiveExperiment } from "./experiment-store.js";
 import { assertFinalDataAccess, claimHistoricalDataAccess } from "./final-registry.js";
@@ -110,7 +111,7 @@ export async function runOptimizerExperiment(
     await save("dataset.json", data);
 
     stage = "open optimizer";
-    const tester = await connect(endpoint, key, signal);
+    const tester = await connect(endpoint, key, signal, undefined, env);
     try {
       if (row(await tester.call("terminal_get_status")).mode !== "IsTester")
         throw new Error("Expected the isolated historical tester.");
@@ -133,7 +134,7 @@ export async function runOptimizerExperiment(
     } finally {
       await tester.close();
     }
-    optimizer = await waitForMode(endpoint, key, "IsOsOptimizer", signal, events);
+    optimizer = await waitForMode(endpoint, key, "IsOsOptimizer", signal, events, env);
     const call = optimizer.call;
     await saveExperimentProvenance(
       folder,
@@ -351,7 +352,7 @@ export async function runOptimizerExperiment(
     try {
       await optimizer?.close();
       if (switched)
-        await restoreTester(endpoint, key).catch(async (error: unknown) => {
+        await restoreTester(endpoint, key, env).catch(async (error: unknown) => {
           const message = (error instanceof Error ? error.message : String(error)).replaceAll(key, "***");
           await save("restore-warning.json", { message });
         });
@@ -363,7 +364,14 @@ export async function runOptimizerExperiment(
   }
 }
 
-async function connect(endpoint: URL, key: string, signal?: AbortSignal, events?: Progress[]) {
+async function connect(
+  endpoint: URL,
+  key: string,
+  signal?: AbortSignal,
+  events?: Progress[],
+  env?: NodeJS.ProcessEnv,
+) {
+  if (env) await guardOwnedNative(env);
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { "X-Api-Key": key } },
     fetch: (input, init) =>
@@ -412,6 +420,20 @@ async function connect(endpoint: URL, key: string, signal?: AbortSignal, events?
     return {
       close,
       async call(name: string, args: Row = {}) {
+        if (env) await guardOwnedNative(env);
+        if (env && hasOwnedNativeGuard(env) && name !== "terminal_get_status") {
+          const proof = await client.callTool({ name: "terminal_get_status", arguments: {} }, undefined, {
+            timeout: 8000,
+            ...cancel,
+          });
+          if (proof.isError) throw Error("Owned optimizer same-session status unavailable");
+          const item = Array.isArray(proof.content) ? proof.content[0] : undefined;
+          verifyOwnedNativeStatus(
+            env,
+            proof.structuredContent ??
+              (isRecord(item) && typeof item.text === "string" ? JSON.parse(item.text) : undefined),
+          );
+        }
         const schema = schemas.get(name);
         if (
           !schema ||
@@ -430,6 +452,7 @@ async function connect(endpoint: URL, key: string, signal?: AbortSignal, events?
           (isRecord(content) && typeof content.text === "string" ? JSON.parse(content.text) : undefined);
         if (isRecord(value) && typeof value.code === "number" && value.code < 0)
           throw new Error(`OsEngine rejected ${name}: ${String(value.message)}`);
+        if (env && name === "terminal_get_status") verifyOwnedNativeStatus(env, value);
         return value;
       },
     };
@@ -461,12 +484,13 @@ async function waitForMode(
   mode: string,
   signal?: AbortSignal,
   events?: Progress[],
+  env?: NodeJS.ProcessEnv,
 ) {
   return waitFor(
     async () => {
       let session: Session | undefined;
       try {
-        session = await connect(endpoint, key, signal, events);
+        session = await connect(endpoint, key, signal, events, env);
         if (row(await session.call("terminal_get_status")).mode === mode) return session;
       } catch {
         /* OsEngine can be off while restarting. */
@@ -479,8 +503,8 @@ async function waitForMode(
   );
 }
 
-async function restoreTester(endpoint: URL, key: string) {
-  const session = await connect(endpoint, key);
+async function restoreTester(endpoint: URL, key: string, env?: NodeJS.ProcessEnv) {
+  const session = await connect(endpoint, key, undefined, undefined, env);
   try {
     const mode = row(await session.call("terminal_get_status")).mode;
     if (mode === "IsTester") return;
@@ -490,7 +514,7 @@ async function restoreTester(endpoint: URL, key: string) {
   } finally {
     await session.close();
   }
-  await (await waitForMode(endpoint, key, "IsTester")).close();
+  await (await waitForMode(endpoint, key, "IsTester", undefined, undefined, env)).close();
 }
 
 function row(value: unknown): Row {

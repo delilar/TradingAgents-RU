@@ -13,6 +13,7 @@ import {
   runCampaign,
 } from "./arc-core.js";
 import { arcFingerprint } from "./arc-fingerprint.js";
+import { bindOwnedNativeGuard } from "./arc-owned-guard.js";
 import { arcDb, hasArcGenerationCycle } from "./arc-storage.js";
 
 export { hasArcGenerationCycle } from "./arc-storage.js";
@@ -458,7 +459,10 @@ export async function runPinnedNativeArcGenerationCycle(
   env: NodeJS.ProcessEnv,
   runs: string,
   campaignId: string,
+  ownership?: { signal: AbortSignal; attest: () => Promise<unknown>; verify: (status: unknown) => unknown },
 ) {
+  ownership?.signal.throwIfAborted();
+  await ownership?.attest();
   const campaign = await campaignStatus(runs, campaignId);
   if (["COMPLETED", "CANCELLED", "FAILED", "BUDGET_EXHAUSTED"].includes(campaign.state)) return campaign;
   const body = await arcDb(runs, (db) =>
@@ -512,10 +516,22 @@ export async function runPinnedNativeArcGenerationCycle(
   );
   // The guarded adapter does not retry an unknown native invocation; core holds its reservation.
   return runArcGenerationCycle(runs, campaignId, async (workflow, job) => {
-    const result = await runGenerationWorkflow(env, workflow, runs, job.signal, {
-      ...pins,
-      arcOwner: { campaignId, jobId: job.id },
-    });
-    return result.workflow_id;
+    const signal = ownership
+      ? AbortSignal.any([ownership.signal, ...(job.signal ? [job.signal] : [])])
+      : job.signal;
+    signal?.throwIfAborted();
+    await ownership?.attest();
+    const release = ownership ? bindOwnedNativeGuard(env, ownership.attest, ownership.verify) : undefined;
+    try {
+      const result = await runGenerationWorkflow(env, workflow, runs, signal, {
+        ...pins,
+        arcOwner: { campaignId, jobId: job.id },
+      });
+      signal?.throwIfAborted();
+      await ownership?.attest();
+      return result.workflow_id;
+    } finally {
+      release?.();
+    }
   });
 }

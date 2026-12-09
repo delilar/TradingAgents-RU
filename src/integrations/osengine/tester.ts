@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { isRecord } from "../../config/json.js";
+import { guardOwnedNative, hasOwnedNativeGuard, verifyOwnedNativeStatus } from "./arc-owned-guard.js";
 import { prepareTesterDataset } from "./dataset.js";
 import {
   CONDITIONAL_TRACE_ENGINE_SHA256,
@@ -216,6 +217,7 @@ export async function runTesterExperiment(
         ? await prepareOsDataSet(env, { ...spec, timeframe }, signal)
         : undefined;
     phase.last = "initialize";
+    await guardOwnedNative(env);
     await client.connect(transport, { timeout: 8000, ...cancel });
     if (!transport.sessionId) throw new Error("MCP V2 session ID missing.");
     const inventory = new Map<string, Awaited<ReturnType<typeof client.listTools>>["tools"][number]>();
@@ -232,6 +234,20 @@ export async function runTesterExperiment(
     for (const name of [...READS, ...WRITES])
       if (!inventory.has(name)) throw new Error(`OsEngine does not offer ${name}.`);
     const invoke = async (name: Op | HistoricalTabTool, args: Row = {}) => {
+      await guardOwnedNative(env);
+      if (hasOwnedNativeGuard(env) && name !== "terminal_get_status") {
+        const proof = await client.callTool({ name: "terminal_get_status", arguments: {} }, undefined, {
+          timeout: 8000,
+          ...cancel,
+        });
+        if (proof.isError) throw Error("Owned tester same-session status unavailable");
+        const item = Array.isArray(proof.content) ? proof.content[0] : undefined;
+        verifyOwnedNativeStatus(
+          env,
+          proof.structuredContent ??
+            (isRecord(item) && typeof item.text === "string" ? JSON.parse(item.text) : undefined),
+        );
+      }
       phase.last = name;
       const schema = inventory.get(name)?.inputSchema;
       if (
@@ -247,7 +263,9 @@ export async function runTesterExperiment(
       const item = Array.isArray(answer.content) ? answer.content[0] : undefined;
       const raw = isRecord(item) && typeof item.text === "string" ? item.text : "";
       if (answer.isError) throw new Error(`${name}: ${raw.replaceAll(key, "***").slice(0, 350)}`);
-      return answer.structuredContent ?? JSON.parse(raw);
+      const value = answer.structuredContent ?? JSON.parse(raw);
+      if (name === "terminal_get_status") verifyOwnedNativeStatus(env, value);
+      return value;
     };
     const mode = async () => record(await invoke("terminal_get_status"));
     const read = async (name: Op, args?: Row) => record(await invoke(name, args));
