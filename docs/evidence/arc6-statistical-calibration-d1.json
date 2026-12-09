@@ -1,0 +1,712 @@
+{
+  "protocol": "ARC6-D1",
+  "scope": "TEST_ONLY",
+  "campaigns_per_row": 200,
+  "periods": 256,
+  "rows": [
+    {
+      "scenario": "null-iid",
+      "truth": "NULL",
+      "status": {
+        "ACCEPT": 0,
+        "REJECT": 200,
+        "INSUFFICIENT_DATA": 0,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_accept": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_reject": null,
+      "positive_edge_non_accept": null,
+      "abstentions": 0,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 200,
+        "pbo": 0,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        200
+      ],
+      "mean_trial_correlation": null,
+      "mean_bootstrap_lower_bound": -0.00068661,
+      "stationary_mean_in_interval": {
+        "count": 186,
+        "denominator": 200,
+        "rate": 0.93,
+        "wilson95": [
+          0.88594519,
+          0.95784783
+        ]
+      },
+      "mean_return_by_half": [
+        0.0000495,
+        -0.00005854
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "Profit factor below frozen threshold": 183,
+        "Annual Sharpe below frozen threshold": 137,
+        "Net return below frozen threshold": 111,
+        "PSR below frozen probability threshold": 196,
+        "DSR below frozen probability threshold": 193,
+        "Block-bootstrap mean lower bound below frozen threshold": 194,
+        "After-cost benchmark excess return below frozen threshold": 111,
+        "Native COMMISSION stress return below frozen threshold": 127,
+        "Native SLIPPAGE stress return below frozen threshold": 145,
+        "walk_forward positive fraction below frozen threshold": 151,
+        "parameter_neighbours positive fraction below frozen threshold": 107,
+        "Marked drawdown exceeds frozen maximum": 6
+      }
+    },
+    {
+      "scenario": "null-grid",
+      "truth": "NULL",
+      "status": {
+        "ACCEPT": 0,
+        "REJECT": 200,
+        "INSUFFICIENT_DATA": 0,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_accept": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_reject": null,
+      "positive_edge_non_accept": null,
+      "abstentions": 0,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 200,
+        "pbo": 200,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        36,
+        25,
+        21,
+        24,
+        28,
+        24,
+        24,
+        18
+      ],
+      "mean_trial_correlation": -0.00111504,
+      "mean_bootstrap_lower_bound": -0.00016715,
+      "stationary_mean_in_interval": {
+        "count": 152,
+        "denominator": 200,
+        "rate": 0.76,
+        "wilson95": [
+          0.69626659,
+          0.81393384
+        ]
+      },
+      "mean_return_by_half": [
+        0.00049224,
+        0.00054819
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "Profit factor below frozen threshold": 82,
+        "PSR below frozen probability threshold": 175,
+        "DSR below frozen probability threshold": 200,
+        "PBO exceeds frozen maximum": 158,
+        "Block-bootstrap mean lower bound below frozen threshold": 152,
+        "walk_forward positive fraction below frozen threshold": 140,
+        "parameter_neighbours positive fraction below frozen threshold": 108,
+        "Annual Sharpe below frozen threshold": 8,
+        "Native COMMISSION stress return below frozen threshold": 5,
+        "Native SLIPPAGE stress return below frozen threshold": 10,
+        "Net return below frozen threshold": 2,
+        "After-cost benchmark excess return below frozen threshold": 2
+      }
+    },
+    {
+      "scenario": "edge-moderate",
+      "truth": "EDGE",
+      "status": {
+        "ACCEPT": 63,
+        "REJECT": 137,
+        "INSUFFICIENT_DATA": 0,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 63,
+        "denominator": 200,
+        "rate": 0.315,
+        "wilson95": [
+          0.25462321,
+          0.38234956
+        ]
+      },
+      "false_accept": null,
+      "false_reject": {
+        "count": 137,
+        "denominator": 200,
+        "rate": 0.685,
+        "wilson95": [
+          0.61765044,
+          0.74537679
+        ]
+      },
+      "positive_edge_non_accept": {
+        "count": 137,
+        "denominator": 200,
+        "rate": 0.685,
+        "wilson95": [
+          0.61765044,
+          0.74537679
+        ]
+      },
+      "abstentions": 0,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 200,
+        "pbo": 0,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        200
+      ],
+      "mean_trial_correlation": null,
+      "mean_bootstrap_lower_bound": 0.00000325,
+      "stationary_mean_in_interval": {
+        "count": 190,
+        "denominator": 200,
+        "rate": 0.95,
+        "wilson95": [
+          0.91042185,
+          0.97261735
+        ]
+      },
+      "mean_return_by_half": [
+        0.00068932,
+        0.00066656
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "PSR below frozen probability threshold": 123,
+        "Block-bootstrap mean lower bound below frozen threshold": 101,
+        "walk_forward positive fraction below frozen threshold": 37,
+        "Profit factor below frozen threshold": 61,
+        "Annual Sharpe below frozen threshold": 20,
+        "DSR below frozen probability threshold": 81,
+        "Native COMMISSION stress return below frozen threshold": 12,
+        "Native SLIPPAGE stress return below frozen threshold": 21,
+        "parameter_neighbours positive fraction below frozen threshold": 1,
+        "Net return below frozen threshold": 7,
+        "After-cost benchmark excess return below frozen threshold": 7
+      }
+    },
+    {
+      "scenario": "edge-strong",
+      "truth": "EDGE",
+      "status": {
+        "ACCEPT": 195,
+        "REJECT": 5,
+        "INSUFFICIENT_DATA": 0,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 195,
+        "denominator": 200,
+        "rate": 0.975,
+        "wilson95": [
+          0.94282166,
+          0.98927528
+        ]
+      },
+      "false_accept": null,
+      "false_reject": {
+        "count": 5,
+        "denominator": 200,
+        "rate": 0.025,
+        "wilson95": [
+          0.01072472,
+          0.05717834
+        ]
+      },
+      "positive_edge_non_accept": {
+        "count": 5,
+        "denominator": 200,
+        "rate": 0.025,
+        "wilson95": [
+          0.01072472,
+          0.05717834
+        ]
+      },
+      "abstentions": 0,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 200,
+        "pbo": 0,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        200
+      ],
+      "mean_trial_correlation": null,
+      "mean_bootstrap_lower_bound": 0.00085325,
+      "stationary_mean_in_interval": {
+        "count": 190,
+        "denominator": 200,
+        "rate": 0.95,
+        "wilson95": [
+          0.91042185,
+          0.97261735
+        ]
+      },
+      "mean_return_by_half": [
+        0.00153932,
+        0.00151656
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "PSR below frozen probability threshold": 4,
+        "Block-bootstrap mean lower bound below frozen threshold": 3,
+        "walk_forward positive fraction below frozen threshold": 1,
+        "DSR below frozen probability threshold": 2,
+        "Profit factor below frozen threshold": 1
+      }
+    },
+    {
+      "scenario": "edge-grid",
+      "truth": "EDGE",
+      "status": {
+        "ACCEPT": 105,
+        "REJECT": 95,
+        "INSUFFICIENT_DATA": 0,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 105,
+        "denominator": 200,
+        "rate": 0.525,
+        "wilson95": [
+          0.45597396,
+          0.59308377
+        ]
+      },
+      "false_accept": null,
+      "false_reject": {
+        "count": 95,
+        "denominator": 200,
+        "rate": 0.475,
+        "wilson95": [
+          0.40691623,
+          0.54402604
+        ]
+      },
+      "positive_edge_non_accept": {
+        "count": 95,
+        "denominator": 200,
+        "rate": 0.475,
+        "wilson95": [
+          0.40691623,
+          0.54402604
+        ]
+      },
+      "abstentions": 0,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 200,
+        "pbo": 200,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        158,
+        8,
+        4,
+        8,
+        9,
+        5,
+        5,
+        3
+      ],
+      "mean_trial_correlation": -0.00111504,
+      "mean_bootstrap_lower_bound": 0.00087962,
+      "stationary_mean_in_interval": {
+        "count": 173,
+        "denominator": 200,
+        "rate": 0.865,
+        "wilson95": [
+          0.81070862,
+          0.9055343
+        ]
+      },
+      "mean_return_by_half": [
+        0.00155608,
+        0.00157227
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "PBO exceeds frozen maximum": 89,
+        "DSR below frozen probability threshold": 16,
+        "walk_forward positive fraction below frozen threshold": 4,
+        "parameter_neighbours positive fraction below frozen threshold": 1
+      }
+    },
+    {
+      "scenario": "null-correlated-grid",
+      "truth": "NULL",
+      "status": {
+        "ACCEPT": 0,
+        "REJECT": 0,
+        "INSUFFICIENT_DATA": 200,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_accept": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_reject": null,
+      "positive_edge_non_accept": null,
+      "abstentions": 200,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 0,
+        "pbo": 200,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        20,
+        26,
+        27,
+        20,
+        28,
+        23,
+        24,
+        32
+      ],
+      "mean_trial_correlation": 0.74978564,
+      "mean_bootstrap_lower_bound": -0.00039687,
+      "stationary_mean_in_interval": {
+        "count": 172,
+        "denominator": 200,
+        "rate": 0.86,
+        "wilson95": [
+          0.80510119,
+          0.90133017
+        ]
+      },
+      "mean_return_by_half": [
+        0.00030788,
+        0.00024531
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "Validated global multiplicity scope and independent-trial evidence unavailable": 200,
+        "Profit factor below frozen threshold": 133,
+        "Annual Sharpe below frozen threshold": 83,
+        "Net return below frozen threshold": 50,
+        "PSR below frozen probability threshold": 183,
+        "PBO exceeds frozen maximum": 158,
+        "Block-bootstrap mean lower bound below frozen threshold": 172,
+        "After-cost benchmark excess return below frozen threshold": 50,
+        "walk_forward positive fraction below frozen threshold": 133,
+        "Native COMMISSION stress return below frozen threshold": 67,
+        "Native SLIPPAGE stress return below frozen threshold": 89,
+        "parameter_neighbours positive fraction below frozen threshold": 100,
+        "Marked drawdown exceeds frozen maximum": 1
+      }
+    },
+    {
+      "scenario": "edge-ar",
+      "truth": "EDGE_UNSUPPORTED_IID",
+      "status": {
+        "ACCEPT": 0,
+        "REJECT": 0,
+        "INSUFFICIENT_DATA": 200,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_accept": null,
+      "false_reject": null,
+      "positive_edge_non_accept": {
+        "count": 200,
+        "denominator": 200,
+        "rate": 1,
+        "wilson95": [
+          0.98115467,
+          1
+        ]
+      },
+      "abstentions": 200,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 0,
+        "dsr": 0,
+        "pbo": 0,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        200
+      ],
+      "mean_trial_correlation": null,
+      "mean_bootstrap_lower_bound": 0.00029816,
+      "stationary_mean_in_interval": {
+        "count": 167,
+        "denominator": 200,
+        "rate": 0.835,
+        "wilson95": [
+          0.77734218,
+          0.88003145
+        ]
+      },
+      "mean_return_by_half": [
+        0.00138263,
+        0.00144924
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "psr_assumptions_verified is not verified": 200,
+        "Profit factor below frozen threshold": 25,
+        "Annual Sharpe below frozen threshold": 14,
+        "Net return below frozen threshold": 7,
+        "Block-bootstrap mean lower bound below frozen threshold": 76,
+        "After-cost benchmark excess return below frozen threshold": 7,
+        "Native COMMISSION stress return below frozen threshold": 13,
+        "Native SLIPPAGE stress return below frozen threshold": 16,
+        "walk_forward positive fraction below frozen threshold": 24,
+        "Marked drawdown exceeds frozen maximum": 8,
+        "parameter_neighbours positive fraction below frozen threshold": 1
+      }
+    },
+    {
+      "scenario": "regime-reversal",
+      "truth": "NONSTATIONARY",
+      "status": {
+        "ACCEPT": 0,
+        "REJECT": 0,
+        "INSUFFICIENT_DATA": 200,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_accept": null,
+      "false_reject": null,
+      "positive_edge_non_accept": null,
+      "abstentions": 200,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 0,
+        "dsr": 0,
+        "pbo": 0,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        200
+      ],
+      "mean_trial_correlation": null,
+      "mean_bootstrap_lower_bound": -0.00095927,
+      "stationary_mean_in_interval": null,
+      "mean_return_by_half": [
+        0.00197467,
+        -0.00197826
+      ],
+      "new_accepts_vs_paired_base": null,
+      "reasons": {
+        "psr_assumptions_verified is not verified": 200,
+        "Block-bootstrap mean lower bound below frozen threshold": 199,
+        "walk_forward positive fraction below frozen threshold": 200,
+        "Profit factor below frozen threshold": 187,
+        "Annual Sharpe below frozen threshold": 135,
+        "Net return below frozen threshold": 109,
+        "Marked drawdown exceeds frozen maximum": 143,
+        "After-cost benchmark excess return below frozen threshold": 109,
+        "parameter_neighbours positive fraction below frozen threshold": 111,
+        "Native COMMISSION stress return below frozen threshold": 122,
+        "Native SLIPPAGE stress return below frozen threshold": 139
+      }
+    },
+    {
+      "scenario": "edge-high-cost",
+      "truth": "COST_FRAGILE",
+      "status": {
+        "ACCEPT": 19,
+        "REJECT": 181,
+        "INSUFFICIENT_DATA": 0,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 19,
+        "denominator": 200,
+        "rate": 0.095,
+        "wilson95": [
+          0.0616631,
+          0.14360161
+        ]
+      },
+      "false_accept": null,
+      "false_reject": null,
+      "positive_edge_non_accept": null,
+      "abstentions": 0,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 200,
+        "pbo": 0,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        200
+      ],
+      "mean_trial_correlation": null,
+      "mean_bootstrap_lower_bound": 0.00085325,
+      "stationary_mean_in_interval": {
+        "count": 190,
+        "denominator": 200,
+        "rate": 0.95,
+        "wilson95": [
+          0.91042185,
+          0.97261735
+        ]
+      },
+      "mean_return_by_half": [
+        0.00153932,
+        0.00151656
+      ],
+      "new_accepts_vs_paired_base": 0,
+      "reasons": {
+        "Native COMMISSION stress return below frozen threshold": 181,
+        "PSR below frozen probability threshold": 4,
+        "Block-bootstrap mean lower bound below frozen threshold": 3,
+        "walk_forward positive fraction below frozen threshold": 1,
+        "DSR below frozen probability threshold": 2,
+        "Profit factor below frozen threshold": 1
+      }
+    },
+    {
+      "scenario": "edge-fragile-neighbours",
+      "truth": "PARAMETER_FRAGILE",
+      "status": {
+        "ACCEPT": 0,
+        "REJECT": 200,
+        "INSUFFICIENT_DATA": 0,
+        "NEEDS_MORE_TESTING": 0,
+        "INVALID_EXPERIMENT": 0
+      },
+      "acceptance": {
+        "count": 0,
+        "denominator": 200,
+        "rate": 0,
+        "wilson95": [
+          0,
+          0.01884533
+        ]
+      },
+      "false_accept": null,
+      "false_reject": null,
+      "positive_edge_non_accept": null,
+      "abstentions": 0,
+      "certificate_eligible": 0,
+      "computed": {
+        "psr": 200,
+        "dsr": 200,
+        "pbo": 0,
+        "bootstrap": 200
+      },
+      "winner_counts": [
+        200
+      ],
+      "mean_trial_correlation": null,
+      "mean_bootstrap_lower_bound": 0.00085325,
+      "stationary_mean_in_interval": {
+        "count": 190,
+        "denominator": 200,
+        "rate": 0.95,
+        "wilson95": [
+          0.91042185,
+          0.97261735
+        ]
+      },
+      "mean_return_by_half": [
+        0.00153932,
+        0.00151656
+      ],
+      "new_accepts_vs_paired_base": 0,
+      "reasons": {
+        "parameter_neighbours positive fraction below frozen threshold": 200,
+        "PSR below frozen probability threshold": 4,
+        "Block-bootstrap mean lower bound below frozen threshold": 3,
+        "walk_forward positive fraction below frozen threshold": 1,
+        "DSR below frozen probability threshold": 2,
+        "Profit factor below frozen threshold": 1
+      }
+    }
+  ]
+}
