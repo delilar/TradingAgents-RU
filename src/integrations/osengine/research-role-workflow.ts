@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { type ArcLlmContext, type ArcLlmResult, runBudgetedLlm } from "./arc-budget.js";
+import {
+  type ArcChatCompletionTransport,
+  runBudgetedStructuredChatCompletion,
+} from "../../models/arc-chat-completion.js";
+import { type ArcLlmContext, type ArcLlmRequest, type ArcLlmResult, runBudgetedLlm } from "./arc-budget.js";
 import { campaignStatus } from "./arc-core.js";
 import { arcDb, arcTransaction } from "./arc-storage.js";
 import { critiqueResearchProposal, researchMemory, researchRoles } from "./research-intelligence.js";
@@ -19,6 +23,7 @@ export const researchRoleInput = z.strictObject({
   framingTokens: z.number().int().nonnegative(),
   maxOutputTokens: z.number().int().positive(),
   maxReasoningTokens: z.number().int().nonnegative(),
+  maxCombinedCompletionTokens: z.number().int().positive().optional(),
 });
 const roleOutput = z.strictObject({
   summary: z.string().min(10).max(3000),
@@ -34,6 +39,35 @@ const roleOutput = z.strictObject({
     )
     .max(5),
 });
+
+// Structural subset supported by strict Chat Completions. The stricter local Zod schema
+// remains authoritative for length, count, reference syntax and evidence membership.
+const roleWireSchema = {
+  name: "arc_research_role_v1",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["summary", "evidenceIds", "proposals"],
+    properties: {
+      summary: { type: "string" },
+      evidenceIds: { type: "array", items: { type: "string" } },
+      proposals: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["mechanism", "refutation", "requiredData", "evidenceIds"],
+          properties: {
+            mechanism: { type: "string" },
+            refutation: { type: "string" },
+            requiredData: { type: "array", items: { type: "string" } },
+            evidenceIds: { type: "array", items: { type: "string" } },
+          },
+        },
+      },
+    },
+  },
+};
 
 export type ResearchRoleInvoker = (prompt: string, context: ArcLlmContext) => Promise<ArcLlmResult<unknown>>;
 
@@ -57,6 +91,31 @@ export async function runResearchRole(
   campaignId: string,
   raw: unknown,
   invoke: ResearchRoleInvoker,
+) {
+  return interpretRole(runs, campaignId, raw, "TRUSTED_HOST_INVOKER", (request) =>
+    runBudgetedLlm(runs, campaignId, request, (context) => invoke(request.prompt, context)),
+  );
+}
+
+/** OpenAI Chat Completions path: one explicit host-owned transport and a strict built-in
+ * contract. Neither the campaign nor model content can supply a transport or schema. */
+export async function runResearchRoleChatCompletion(
+  runs: string,
+  campaignId: string,
+  raw: unknown,
+  transport: ArcChatCompletionTransport,
+) {
+  return interpretRole(runs, campaignId, raw, "OPENAI_STRUCTURED_CHAT_COMPLETION", (request) =>
+    runBudgetedStructuredChatCompletion(runs, campaignId, request, transport, roleWireSchema),
+  );
+}
+
+async function interpretRole(
+  runs: string,
+  campaignId: string,
+  raw: unknown,
+  adapter: "TRUSTED_HOST_INVOKER" | "OPENAI_STRUCTURED_CHAT_COMPLETION",
+  complete: (request: ArcLlmRequest) => Promise<ArcLlmResult<unknown>>,
 ) {
   const input = researchRoleInput.parse(raw),
     c = await campaignStatus(runs, campaignId);
@@ -118,24 +177,38 @@ export async function runResearchRole(
     },
     observations: safeEvidence,
   });
-  const result = await runBudgetedLlm(
-    runs,
-    campaignId,
-    {
-      key: `role:${input.role}:${input.key}`,
-      provider: input.provider,
-      model: input.model,
-      modelVersion: input.modelVersion,
-      tariffVersion: input.tariffVersion,
-      prompt,
-      framingTokens: input.framingTokens,
-      maxOutputTokens: input.maxOutputTokens,
-      maxReasoningTokens: input.maxReasoningTokens,
-    },
-    (context) => invoke(prompt, context),
-  );
+  const requestKey = `role:${input.role}:${input.key}`;
+  const result = await complete({
+    key: requestKey,
+    provider: input.provider,
+    model: input.model,
+    modelVersion: input.modelVersion,
+    tariffVersion: input.tariffVersion,
+    prompt,
+    framingTokens: input.framingTokens,
+    maxOutputTokens: input.maxOutputTokens,
+    maxReasoningTokens: input.maxReasoningTokens,
+    ...(input.maxCombinedCompletionTokens !== undefined && {
+      maxCombinedCompletionTokens: input.maxCombinedCompletionTokens,
+    }),
+  });
+  const settled = await campaignStatus(runs, campaignId);
+  const call = settled.budget.llm.calls.find((entry) => entry.key === requestKey);
+  if (call?.state !== "SETTLED" || !call.receipt) throw Error("Missing settled role usage receipt");
+  const accounting = {
+    adapter,
+    request_key: requestKey,
+    tariff_version: input.tariffVersion,
+    tariff: call.tariff,
+    receipt: call.receipt,
+    actual_tokens: call.actualTokens,
+    actual_cost_micros: call.actualCostMicros,
+    cost_basis: settled.budget.llm.costBasis,
+  };
+  const dispatchable = ["RUNNING", "DRAFT", "PLANNING", "READY"].includes(settled.state);
   const parsed = roleOutput.safeParse(result.value);
   const valid =
+    dispatchable &&
     parsed.success &&
     parsed.data.evidenceIds.every((id) => known.has(id)) &&
     parsed.data.proposals.every(
@@ -154,6 +227,7 @@ export async function runResearchRole(
           model: input.model,
           modelVersion: input.modelVersion,
           tariffVersion: input.tariffVersion,
+          accounting,
           content: parsed.data,
           evidence: safeEvidence.filter(
             (e) =>
@@ -171,7 +245,10 @@ export async function runResearchRole(
           classification: "LLM_ASSUMPTION",
           status: "REJECTED_MODEL_OUTPUT",
           key: input.key,
-          reason: "INVALID_STRUCTURE_OR_EVIDENCE_REFERENCE",
+          reason: dispatchable
+            ? "INVALID_STRUCTURE_OR_EVIDENCE_REFERENCE"
+            : "CAMPAIGN_NOT_DISPATCHABLE_AFTER_SETTLEMENT",
+          accounting,
           permits_execution: false,
           permits_admission: false,
         };
