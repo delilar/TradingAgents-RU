@@ -16,6 +16,8 @@ import {
   transitionCampaign,
 } from "../../dist/integrations/osengine/arc-core.js";
 
+import { arcDb } from "../../dist/integrations/osengine/arc-storage.js";
+
 const config = () => ({
   name: "ARC fixture",
   request: "Test complete research workflow",
@@ -281,4 +283,39 @@ test("ARC-9 operational comparison is bounded, explicitly non-admitting and excl
     protectedConfig.protocol.holdout = { from: "2024-01-01", to: "2024-12-31" };
     const protectedCampaign = await createCampaign(runs, protectedConfig);
     await assert.rejects(compare([left.id, protectedCampaign.id]), /closed controls/);
+  }));
+
+test("guarded resume commits proof atomically or stays paused without partial authorization", () =>
+  fixture(async (runs) => {
+    const c = await createCampaign(runs, config()),
+      h = await addHypothesis(runs, c.id, hypothesis());
+    await planCampaign(runs, c.id, [plan(h.id)]);
+    await transitionCampaign(runs, c.id, "pause");
+    const marker = JSON.stringify({ action: "TEST_ONLY_RECOVERY_PROOF" });
+    const insert = (db) =>
+      db
+        .prepare("INSERT INTO arc_decision(campaign_id,created_at,body) VALUES(?,?,?)")
+        .run(c.id, new Date().toISOString(), marker);
+    const count = () =>
+      arcDb(runs, (db) =>
+        Number(
+          db
+            .prepare("SELECT count(*) AS n FROM arc_decision WHERE campaign_id=? AND body=?")
+            .get(c.id, marker).n,
+        ),
+      );
+    await assert.rejects(
+      transitionCampaign(runs, c.id, "resume", (db) => {
+        insert(db);
+        throw Error("unverified quota");
+      }),
+      /unverified quota/,
+    );
+    assert.equal((await campaignStatus(runs, c.id)).state, "PAUSED");
+    assert.equal(await count(), 0);
+    const resumed = await transitionCampaign(runs, c.id, "resume", insert);
+    assert.equal(resumed.state, "RUNNING");
+    assert.equal(await count(), 1);
+    await assert.rejects(transitionCampaign(runs, c.id, "resume", insert), /Invalid resume/);
+    assert.equal(await count(), 1);
   }));
