@@ -202,6 +202,33 @@ export async function listExperiments(runs: string, filters: unknown = {}) {
   );
 }
 
+/** Internal bounded inventory for research intelligence, not the public paginated UI. */
+export async function listResearchArchive(
+  runs: string,
+  maxRows = 1024,
+  cutoff?: { before?: string; through?: string },
+) {
+  if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 10_000)
+    throw new Error("Research archive scan requires a bounded row limit");
+  return withDb(runs, (db) => {
+    const rows = db
+      .prepare(`SELECT id,kind,status,created_at,instrument,strategy_id,from_date,to_date,verdict
+        FROM experiment WHERE (? IS NULL OR to_date<?) AND (? IS NULL OR to_date<=?)
+        ORDER BY created_at DESC,id LIMIT ?`)
+      .all(
+        cutoff?.before ?? null,
+        cutoff?.before ?? null,
+        cutoff?.through ?? null,
+        cutoff?.through ?? null,
+        maxRows + 1,
+      );
+    return {
+      rows: rows.slice(0, maxRows).filter((row) => isFinalArtifactReadable(db, String(row.id))),
+      scan_truncated: rows.length > maxRows,
+    };
+  });
+}
+
 export async function getExperiment(runs: string, id: string) {
   experimentId.parse(id);
   return withDb(runs, (db) => {

@@ -180,7 +180,7 @@ export async function prepareResearchLoop(runs: string, campaignId: string, inpu
     )
   )
     throw new Error("Reviewed search pool exceeds fixed campaign budget");
-  const memory = await researchMemory(runs),
+  const memory = await researchMemory(runs, { before: c.config.protocol.discovery.from }),
     knownIds = new Set(memory.evidence.map((x) => x.id)),
     seen = new Set<string>();
   for (const p of ordered.proposals) {

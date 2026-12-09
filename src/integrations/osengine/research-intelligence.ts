@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { developmentDataAllowed } from "./data-exposure.js";
-import { getExperiment, listExperiments } from "./experiment-store.js";
+import { getExperiment, listResearchArchive } from "./experiment-store.js";
+import { checkDevelopmentArchive } from "./final-registry.js";
 
 export const researchRoles = {
   director: "Allocate only the preregistered budget. Submit proposals to the deterministic campaign manager.",
@@ -15,40 +16,67 @@ export const researchRoles = {
 } as const;
 
 /** Archive facts are observations, never an automatic claim of statistical significance. */
-export async function researchMemory(runs: string) {
-  const rows = await listExperiments(runs, { limit: 100 });
+export async function researchMemory(
+  runs: string,
+  cutoff?: {
+    before?: string;
+    through?: string;
+    ids?: ReadonlySet<string>;
+    completedIds?: ReadonlySet<string>;
+    priorOnlyBefore?: string;
+  },
+) {
+  const { rows, scan_truncated } = await listResearchArchive(runs, 1024, cutoff);
   const visible = [];
   for (const row of rows) {
+    if (cutoff?.ids && !cutoff.ids.has(String(row.id))) continue;
     if (
       typeof row.instrument !== "string" ||
       typeof row.from_date !== "string" ||
       typeof row.to_date !== "string"
     )
       continue;
-    if (await developmentDataAllowed(runs, row.instrument, row.from_date, row.to_date)) visible.push(row);
+    // Filter campaign-specific time bounds before reading any metrics or artifacts.
+    if (cutoff?.before && row.to_date >= cutoff.before) continue;
+    if (cutoff?.through && row.to_date > cutoff.through) continue;
+    if (
+      cutoff?.priorOnlyBefore &&
+      row.to_date >= cutoff.priorOnlyBefore &&
+      !cutoff.completedIds?.has(String(row.id))
+    )
+      continue;
+    if (!(await developmentDataAllowed(runs, row.instrument, row.from_date, row.to_date))) continue;
+    // Do not reuse even an independently authorized final worker's scoped access for hypothesis memory.
+    try {
+      if (await checkDevelopmentArchive(runs, String(row.id))) visible.push(row);
+    } catch {
+      // Fail closed on protected or unavailable archive references.
+    }
   }
-  const evidence = await Promise.all(
-    visible.map(async (row) => {
-      const experiment = await getExperiment(runs, String(row.id));
-      return {
-        id: experiment.id,
-        instrument: experiment.instrument,
-        strategy: row.strategy_id,
-        timeframe: experiment.timeframe,
-        from: experiment.from_date,
-        to: experiment.to_date,
-        status: experiment.status,
-        verdict: row.verdict,
-        metrics: experiment.metrics,
-        parameters: experiment.parameters,
-        reproducibility:
-          experiment.strategy_version && experiment.datasets.length ? "provenance_available" : "unconfirmed",
-      };
-    }),
-  );
+  const evidence = [];
+  for (const row of visible) {
+    const experiment = await getExperiment(runs, String(row.id));
+    evidence.push({
+      id: experiment.id,
+      kind: experiment.kind,
+      instrument: experiment.instrument,
+      strategy: row.strategy_id,
+      strategy_version: experiment.strategy_version,
+      timeframe: experiment.timeframe,
+      from: experiment.from_date,
+      to: experiment.to_date,
+      status: experiment.status,
+      verdict: row.verdict,
+      metrics: experiment.metrics,
+      parameters: experiment.parameters,
+      reproducibility:
+        experiment.strategy_version && experiment.datasets.length ? "provenance_available" : "unconfirmed",
+    });
+  }
   return {
     type: "ARCHIVE_OBSERVATIONS" as const,
     count: evidence.length,
+    scan_truncated,
     evidence,
     caveats: [
       "Archive rows are not independent statistical trials.",

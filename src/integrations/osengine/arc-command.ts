@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { previewTestOnlySignedCorporateAllocation } from "./allocation.js";
 import { resumeDeferredAllocation } from "./allocation-deferred.js";
 import {
   type ArcJob,
@@ -26,7 +27,7 @@ import {
   stagedResearchInput,
 } from "./arc-staged.js";
 import { preflightStagedResearch } from "./arc-staged-preflight.js";
-import { arcDb } from "./arc-storage.js";
+import { arcDb, hasArcGenerationCycle } from "./arc-storage.js";
 import {
   hasCostSizingComparison,
   planCostSizingWorkflow,
@@ -53,6 +54,8 @@ import {
 } from "./final-workflow.js";
 import { runGenerationTopologyCheck } from "./generation-topology.js";
 import { researchMemory } from "./research-intelligence.js";
+import { prepareResearchIntent, previewResearchIntent } from "./research-intent.js";
+import { listResearchRoleReports } from "./research-role-workflow.js";
 
 export const arcCommandInput = z.strictObject({
   operation: z.enum([
@@ -64,6 +67,10 @@ export const arcCommandInput = z.strictObject({
     "resume",
     "cancel",
     "status",
+    "budget-status",
+    "intent-preview",
+    "intent-prepare",
+    "role-reports",
     "list",
     "report",
     "memory",
@@ -73,9 +80,12 @@ export const arcCommandInput = z.strictObject({
     "audit-execution-pair",
     "audit-exchange-clock",
     "test-exchange-ledger",
+    "test-corporate-allocation",
     "event-plan",
     "event-run",
     "generation-topology-check",
+    "generation-cycle-plan",
+    "generation-cycle-run",
     "preflight",
     "staged-preflight",
     "staged-plan",
@@ -154,6 +164,7 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
   if (c.operation === "audit-execution-pair") return auditExecutionPair(root, c.input);
   if (c.operation === "audit-exchange-clock") return auditExchangeClock(root, c.input);
   if (c.operation === "test-exchange-ledger") return runExchangeLedgerFixture(c.input);
+  if (c.operation === "test-corporate-allocation") return previewTestOnlySignedCorporateAllocation(c.input);
   if (c.operation === "event-plan") return prepareEventResearch(root, c.input);
   if (c.operation === "event-run") return runEventResearch(root, c.input);
   if (c.operation === "generation-topology-check") return runGenerationTopologyCheck(c.input);
@@ -190,12 +201,54 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
       readiness: await finalPreparation(root, cohort.id),
     };
   }
+  if (c.operation === "generation-cycle-plan") {
+    const campaignId = c.campaign;
+    if (
+      (await hasFinalWorkflow(root, c.campaign)) ||
+      (await hasCostSizingComparison(root, c.campaign)) ||
+      (await hasStagedResearch(root, c.campaign)) ||
+      (await arcDb(
+        root,
+        (db) =>
+          !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='arc_loop'").get() &&
+          !!db.prepare("SELECT 1 FROM arc_loop WHERE campaign_id=?").get(campaignId),
+      ))
+    )
+      throw Error("Campaign already belongs to another frozen research workflow");
+    const input = z.strictObject({ hypothesis_id: z.string().min(1), cycle: z.unknown() }).parse(c.input);
+    const { planArcGenerationCycle } = await import("./arc-generation-cycle.js");
+    return planArcGenerationCycle(root, c.campaign, input.hypothesis_id, input.cycle);
+  }
+  if (c.operation === "generation-cycle-run") {
+    const { runPinnedNativeArcGenerationCycle } = await import("./arc-generation-cycle.js");
+    return runPinnedNativeArcGenerationCycle(env, root, c.campaign);
+  }
   if (
     [
       "hypothesis",
       "plan",
       "start",
       "resume",
+      "intent-prepare",
+      "loop-plan",
+      "loop-run",
+      "staged-plan",
+      "staged-run",
+      "comparison-plan",
+      "comparison-run",
+    ].includes(c.operation) &&
+    (await hasArcGenerationCycle(root, c.campaign))
+  )
+    throw Error(
+      "Campaign belongs to the verified compound generation adapter; generic dispatch is unavailable",
+    );
+  if (
+    [
+      "hypothesis",
+      "plan",
+      "start",
+      "resume",
+      "intent-prepare",
       "loop-plan",
       "loop-run",
       "staged-plan",
@@ -207,9 +260,17 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
   )
     throw Error("Campaign belongs to final validation; use the operator final workflow");
   if (
-    ["hypothesis", "plan", "start", "resume", "loop-plan", "loop-run", "staged-plan", "staged-run"].includes(
-      c.operation,
-    ) &&
+    [
+      "hypothesis",
+      "plan",
+      "start",
+      "resume",
+      "intent-prepare",
+      "loop-plan",
+      "loop-run",
+      "staged-plan",
+      "staged-run",
+    ].includes(c.operation) &&
     (await hasCostSizingComparison(root, c.campaign))
   )
     throw new Error("Campaign belongs to the immutable cost/sizing comparison; continue with comparison-run");
@@ -217,7 +278,9 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
   if (c.operation === "comparison-run")
     return runCostSizingWorkflow(env, root, c.campaign, c.input, (job) => executeCampaignJob(env, root, job));
   if (
-    ["hypothesis", "plan", "start", "resume", "loop-plan", "loop-run"].includes(c.operation) &&
+    ["hypothesis", "plan", "start", "resume", "intent-prepare", "loop-plan", "loop-run"].includes(
+      c.operation,
+    ) &&
     (await hasStagedResearch(root, c.campaign))
   )
     throw new Error(
@@ -235,6 +298,9 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
       ? prepareStagedResearch(root, c.campaign, c.input)
       : runStagedResearch(root, c.campaign, c.input, (job) => executeCampaignJob(env, root, job));
   }
+  if (c.operation === "intent-preview") return previewResearchIntent(root, c.campaign, c.input);
+  if (c.operation === "intent-prepare") return prepareResearchIntent(root, c.campaign, c.input);
+  if (c.operation === "role-reports") return listResearchRoleReports(root, c.campaign);
   if (c.operation === "loop-plan") {
     const campaign = await campaignStatus(root, c.campaign);
     await checkedPreflight(env, root, { campaign: campaign.config, loop: c.input, campaign_id: c.campaign });
@@ -254,8 +320,19 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
     return runResearchLoop(root, c.campaign, c.input, (job) => executeCampaignJob(env, root, job));
   }
   if (c.operation === "hypothesis") return addHypothesis(root, c.campaign, c.input);
-  if (c.operation === "plan") return planCampaign(root, c.campaign, z.array(z.unknown()).parse(c.input));
+  if (c.operation === "plan") {
+    const inputs = z.array(z.record(z.string(), z.unknown())).parse(c.input);
+    if (inputs.some((p) => p.kind === "generation_cycle"))
+      throw Error(
+        "Generated compound ARC requires the dedicated verified adapter; production execution unavailable",
+      );
+    return planCampaign(root, c.campaign, inputs);
+  }
   if (c.operation === "status") return campaignStatus(root, c.campaign);
+  if (c.operation === "budget-status") {
+    const status = await campaignStatus(root, c.campaign);
+    return { campaign: status.id, state: status.state, limits: status.config.budget, ...status.budget };
+  }
   if (c.operation === "report") return campaignReport(root, c.campaign, c.format);
   if (c.operation === "start")
     return runCampaign(root, c.campaign, (job) => executeCampaignJob(env, root, job));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -30,6 +30,23 @@ type Row = Record<string, unknown>;
 type Request = { ticker: string; from: string; to: string; timeframe?: ResearchTimeframe };
 const CONNECTOR = "MoexDataServer";
 
+export type PinnedOsDataDataset = { path: string; version: string };
+
+function assertSetScope(spec: Request, timeframe: ResearchTimeframe) {
+  if (
+    !/^[A-Z0-9]{1,16}$/.test(spec.ticker) ||
+    !isoDate(spec.from) ||
+    !isoDate(spec.to) ||
+    spec.from >= spec.to ||
+    !researchTimeframes.includes(timeframe)
+  )
+    throw new Error("OsData requires a ticker and increasing ISO date bounds.");
+}
+
+function osDataSlug(spec: Request, timeframe: ResearchTimeframe) {
+  return `TA_${spec.ticker}_${spec.from.replaceAll("-", "")}_${spec.to.replaceAll("-", "")}${timeframe === "Day" ? "" : `_${timeframe}`}`;
+}
+
 export async function prepareOsDataSet(
   env: NodeJS.ProcessEnv,
   spec: Request,
@@ -40,14 +57,7 @@ export async function prepareOsDataSet(
   const minimumCandles = options.minimumCandles ?? 60;
   if (!Number.isSafeInteger(minimumCandles) || minimumCandles < 1 || minimumCandles > 60)
     throw Error("Invalid OsData coverage threshold");
-  if (
-    !/^[A-Z0-9]{1,16}$/.test(spec.ticker) ||
-    !isoDate(spec.from) ||
-    !isoDate(spec.to) ||
-    spec.from >= spec.to ||
-    !researchTimeframes.includes(timeframe)
-  )
-    throw new Error("OsData requires a ticker and increasing ISO date bounds.");
+  assertSetScope(spec, timeframe);
   const key = env.OSENGINE_MCP_API_KEY?.trim();
   const port = Number(env.OSENGINE_MCP_PORT ?? "6500");
   const dataDir = env.OSENGINE_LOCAL_DATA_DIR;
@@ -66,7 +76,7 @@ export async function prepareOsDataSet(
     );
   const root = await realpath(dataDir);
   const endpoint = new URL(`http://localhost:${port}/api/v2/mcp`);
-  const setSlug = `TA_${spec.ticker}_${spec.from.replaceAll("-", "")}_${spec.to.replaceAll("-", "")}${timeframe === "Day" ? "" : `_${timeframe}`}`;
+  const setSlug = osDataSlug(spec, timeframe);
   const setName = `Set_${setSlug}`;
   const cancellable = signal ? { signal } : {};
 
@@ -329,9 +339,99 @@ async function snapshot(
   signal: AbortSignal | undefined,
   minimumCandles: number,
 ) {
+  const local = await localSnapshot(root, set, spec, timeframe, minimumCandles);
+  const quality = await checkOsDataQuality({ ...spec, timeframe }, local.days, signal);
+  return {
+    ...local.manifest,
+    quality_sha256: createHash("sha256").update(JSON.stringify(quality)).digest("hex"),
+    calendar_verified: timeframe === "Day" && quality.calendar.status === "matched",
+    quality,
+  };
+}
+
+/** A pinned run opens only the exact local candle series. The external quality
+ * evidence used by the download workflow cannot be reacquired offline. */
+export async function readPinnedOsDataSet(
+  env: NodeJS.ProcessEnv,
+  spec: Request,
+  pin: PinnedOsDataDataset,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
+  const timeframe = spec.timeframe ?? "Day";
+  assertSetScope(spec, timeframe);
+  if (
+    env.OSENGINE_TESTER_ISOLATED !== "1" ||
+    !env.OSENGINE_LOCAL_DATA_DIR ||
+    !isAbsolute(env.OSENGINE_LOCAL_DATA_DIR) ||
+    !env.OSENGINE_BINARY_FILE ||
+    !isAbsolute(env.OSENGINE_BINARY_FILE) ||
+    !pin ||
+    typeof pin.path !== "string" ||
+    !isAbsolute(pin.path) ||
+    !/^sha256:[0-9a-f]{64}$/.test(pin.version)
+  )
+    throw Error("Pinned OsData requires an exact absolute isolated engine, candle path and SHA-256 version.");
+  const root = await realpath(env.OSENGINE_LOCAL_DATA_DIR),
+    binary = await realpath(env.OSENGINE_BINARY_FILE);
+  if (
+    basename(binary).toLowerCase() !== "osengine.dll" ||
+    relative(join(dirname(binary), "Data"), root) !== ""
+  )
+    throw Error("Pinned OsData directory does not belong to this isolated engine.");
+  const setName = `Set_${osDataSlug(spec, timeframe)}`;
+  const expected = join(root, setName, spec.ticker, timeframe, `${spec.ticker}.txt`);
+  if (relative(expected, resolve(pin.path)) !== "")
+    throw Error("Pinned OsData path does not match the requested set.");
+  const local = await localSnapshot(root, setName, spec, timeframe, 60, true);
+  if (`sha256:${local.manifest.sha256}` !== pin.version) throw Error("Pinned OsData candle SHA-256 changed.");
+  signal?.throwIfAborted();
+  return {
+    setName,
+    ticker: spec.ticker,
+    board: "TQBR" as const,
+    timeframe,
+    source: CONNECTOR,
+    requested_from: spec.from,
+    requested_to: spec.to,
+    ...local.manifest,
+    calendar_verified: false,
+    quality: { status: "UNAVAILABLE_OFFLINE", reason: "PINNED_LOCAL_DATASET" },
+    pin: { path: expected, version: pin.version },
+  };
+}
+
+export async function verifyPinnedOsDataBeforeStart(
+  env: NodeJS.ProcessEnv,
+  spec: Request,
+  pin: PinnedOsDataDataset,
+  originalSettings: string,
+  selected: unknown,
+  signal?: AbortSignal,
+) {
+  const manifest = await readPinnedOsDataSet(env, spec, pin, signal);
+  if (
+    !isRecord(selected) ||
+    selected.source_type !== "Set" ||
+    typeof selected.set_name !== "string" ||
+    selected.set_name.replace(/^Set_/, "") !== manifest.setName.slice(4) ||
+    selected.type_tester_data !== "Candle" ||
+    manifest.settings_sha256 !== originalSettings
+  )
+    throw Error("Pinned OsData selected configuration or settings changed before start.");
+}
+async function localSnapshot(
+  root: string,
+  set: string,
+  spec: Request,
+  timeframe: ResearchTimeframe,
+  minimumCandles: number,
+  exact = false,
+) {
   const settingsPath = await realpath(join(root, set, "Settings.txt"));
   const settingsContained = relative(root, settingsPath);
   if (
+    (exact && relative(join(root, set, "Settings.txt"), settingsPath) !== "") ||
     settingsContained.startsWith("..") ||
     isAbsolute(settingsContained) ||
     (await stat(settingsPath)).size > 64 * 1024
@@ -341,29 +441,31 @@ async function snapshot(
   assertMoexSettingsIdentity(settings.toString("utf8"), spec.ticker, set);
   const path = await realpath(join(root, set, spec.ticker, timeframe, `${spec.ticker}.txt`));
   const contained = relative(root, path);
-  if (contained.startsWith("..") || isAbsolute(contained) || (await stat(path)).size > 8 * 1024 * 1024)
+  if (
+    (exact && relative(join(root, set, spec.ticker, timeframe, `${spec.ticker}.txt`), path) !== "") ||
+    contained.startsWith("..") ||
+    isAbsolute(contained) ||
+    (await stat(path)).size > 8 * 1024 * 1024
+  )
     throw new Error("OsData candle file is outside the expected location or too large.");
   const raw = await readFile(path);
   const days = parseOsDataCandles(raw.toString("utf8"), spec, timeframe);
   const candles = describeCandles(days, minimumCandles);
-  const quality = await checkOsDataQuality({ ...spec, timeframe }, days, signal);
   const timestamp = ({ date, time }: OsDataDay) =>
     `${date}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}`;
   const first = days[0];
   const last = days.at(-1);
   return {
-    ...candles,
-    sha256: createHash("sha256").update(raw).digest("hex"),
-    settings_sha256: createHash("sha256").update(settings).digest("hex"),
-    // Keep the raw-candle identity for existing protocols; bind the separate
-    // versioned quality evidence in the newly archived dataset manifest.
-    quality_sha256: createHash("sha256").update(JSON.stringify(quality)).digest("hex"),
-    calendar_verified: timeframe === "Day" && quality.calendar.status === "matched",
-    corporate_adjustments: "not_applied",
-    quality,
-    ...(timeframe !== "Day" && first && last
-      ? { first_timestamp: timestamp(first), last_timestamp: timestamp(last) }
-      : {}),
+    days,
+    manifest: {
+      ...candles,
+      sha256: createHash("sha256").update(raw).digest("hex"),
+      settings_sha256: createHash("sha256").update(settings).digest("hex"),
+      corporate_adjustments: "not_applied",
+      ...(timeframe !== "Day" && first && last
+        ? { first_timestamp: timestamp(first), last_timestamp: timestamp(last) }
+        : {}),
+    },
   };
 }
 

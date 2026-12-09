@@ -1,7 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir } from "node:fs/promises";
+import { access, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+
+/** Read-only controller detection without importing the native generation workflow. */
+export async function hasArcGenerationCycle(runs: string, campaignId: string) {
+  const file = join(dirname(runs), "experiments.sqlite");
+  try {
+    await access(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw e;
+  }
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return (
+      !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='arc_job'").get() &&
+      !!db
+        .prepare(
+          "SELECT 1 FROM arc_job WHERE campaign_id=? AND json_extract(body,'$.kind')='generation_cycle'",
+        )
+        .get(campaignId)
+    );
+  } finally {
+    db.close();
+  }
+}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS arc_campaign(id TEXT PRIMARY KEY, state TEXT NOT NULL, outcome TEXT, created_at TEXT NOT NULL, started_at TEXT, config TEXT NOT NULL, protocol_hash TEXT NOT NULL) STRICT;
@@ -14,6 +39,22 @@ CREATE TABLE IF NOT EXISTS arc_report(id INTEGER PRIMARY KEY, campaign_id TEXT N
 CREATE TABLE IF NOT EXISTS arc_retry_authorization(id TEXT PRIMARY KEY, canonical_fingerprint TEXT NOT NULL UNIQUE,
   source_job TEXT NOT NULL UNIQUE REFERENCES arc_job(id), proof_hash TEXT NOT NULL, reason TEXT NOT NULL,
   created_at TEXT NOT NULL, consumed_job TEXT UNIQUE REFERENCES arc_job(id)) STRICT;
+CREATE TABLE IF NOT EXISTS arc_llm_ledger (
+ campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), request_key TEXT NOT NULL,
+ request_hash TEXT NOT NULL, tariff TEXT NOT NULL, reservation TEXT NOT NULL,
+ reserved_tokens INTEGER NOT NULL, reserved_micros INTEGER NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('RUNNING','UNCERTAIN','SETTLED','NOT_DISPATCHED')),
+ actual_tokens INTEGER, actual_micros INTEGER, receipt TEXT, error TEXT,
+ created_at TEXT NOT NULL, PRIMARY KEY(campaign_id,request_key)
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS arc_llm_receipt_identity ON arc_llm_ledger
+ (json_extract(receipt,'$.provider'),json_extract(receipt,'$.providerRequestId')) WHERE receipt IS NOT NULL;
+CREATE TABLE IF NOT EXISTS arc_runtime_observation (
+ campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), operation_id TEXT NOT NULL,
+ kind TEXT NOT NULL, elapsed_ms INTEGER NOT NULL, rss_bytes INTEGER NOT NULL,
+ cpu_percent REAL NOT NULL, observed_at TEXT NOT NULL, reason TEXT,
+ PRIMARY KEY(campaign_id,operation_id,kind)
+) STRICT;
 `;
 
 /** Shares the existing archive file; ARC never changes its schema version or experiment rows. */

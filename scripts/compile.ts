@@ -19,7 +19,7 @@ const target = process.argv[3] as Bun.Build.CompileTarget | undefined;
 const executablePath = process.argv[4];
 
 const result = await Bun.build({
-  entrypoints: ["dist/cli/main.js"],
+  entrypoints: ["dist/cli/bootstrap.js"],
   minify: true,
   // React's production build: its development build checks and warns as it renders.
   define: { "process.env.NODE_ENV": '"production"' },

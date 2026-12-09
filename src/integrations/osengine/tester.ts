@@ -30,7 +30,13 @@ import {
 } from "./generation-native-tabs.js";
 import { auditNativeEquity } from "./native-equity.js";
 import { auditNativeFillCoverage } from "./native-slippage-evidence.js";
-import { parseOsDataCandles, prepareOsDataSet } from "./osdata.js";
+import {
+  type PinnedOsDataDataset,
+  parseOsDataCandles,
+  prepareOsDataSet,
+  readPinnedOsDataSet,
+  verifyPinnedOsDataBeforeStart,
+} from "./osdata.js";
 import {
   type ResearchTimeframe,
   researchPeriodsValid,
@@ -108,8 +114,12 @@ export async function runTesterExperiment(
   input: unknown,
   root: string,
   signal?: AbortSignal,
+  options: { expectedDataset?: PinnedOsDataDataset } = {},
 ) {
   const spec = testerInput.parse(input);
+  if (options.expectedDataset && spec.source === "iss")
+    throw Error("Pinned OsData cannot use an ISS source.");
+  if (options.expectedDataset) spec.source = "osdata";
   if (spec.conditional_execution_model && !spec.native_slippage_policy)
     throw new Error("The conditional execution model requires a declared native slippage policy");
   await assertFinalDataAccess(root, spec.ticker, spec.from, spec.to);
@@ -200,8 +210,11 @@ export async function runTesterExperiment(
     await mkdir(out);
     await save(out, "submitted-request.json", { spec, strategy });
     phase.last = "OsData preparation";
-    const dataSet =
-      spec.source === "osdata" ? await prepareOsDataSet(env, { ...spec, timeframe }, signal) : undefined;
+    const dataSet = options.expectedDataset
+      ? await readPinnedOsDataSet(env, { ...spec, timeframe }, options.expectedDataset, signal)
+      : spec.source === "osdata"
+        ? await prepareOsDataSet(env, { ...spec, timeframe }, signal)
+        : undefined;
     phase.last = "initialize";
     await client.connect(transport, { timeout: 8000, ...cancel });
     if (!transport.sessionId) throw new Error("MCP V2 session ID missing.");
@@ -402,6 +415,15 @@ export async function runTesterExperiment(
     });
     await pause(6000, undefined, cancel);
     await verifyHistoricalRobot(invoke, target, strategy);
+    if (options.expectedDataset && dataSet)
+      await verifyPinnedOsDataBeforeStart(
+        env,
+        { ...spec, timeframe },
+        options.expectedDataset,
+        dataSet.settings_sha256,
+        await read("tester_data_get_config"),
+        signal,
+      );
     await write("tester_start", { fast_forward: true });
     let status: Row | undefined;
     for (let i = 0; i < 120; i++) {

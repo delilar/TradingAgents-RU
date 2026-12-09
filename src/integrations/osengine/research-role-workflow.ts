@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+import { z } from "zod";
+import { type ArcLlmContext, type ArcLlmResult, runBudgetedLlm } from "./arc-budget.js";
+import { campaignStatus } from "./arc-core.js";
+import { arcDb, arcTransaction } from "./arc-storage.js";
+import { critiqueResearchProposal, researchMemory, researchRoles } from "./research-intelligence.js";
+import { researchStrategies } from "./research-strategies.js";
+
+const reference = z.string().regex(/^(?:ta|opt|val|alloc)_[0-9a-f]{32}$/);
+const role = z.enum(["director", "market", "generator", "critic", "failure"]);
+export const researchRoleInput = z.strictObject({
+  role,
+  key: z.string().min(1).max(240),
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  modelVersion: z.string().min(1),
+  tariffVersion: z.string().min(1),
+  evidenceIds: z.array(reference).min(1).max(25),
+  framingTokens: z.number().int().nonnegative(),
+  maxOutputTokens: z.number().int().positive(),
+  maxReasoningTokens: z.number().int().nonnegative(),
+});
+const roleOutput = z.strictObject({
+  summary: z.string().min(10).max(3000),
+  evidenceIds: z.array(reference).min(1).max(25),
+  proposals: z
+    .array(
+      z.strictObject({
+        mechanism: z.string().min(20).max(2000),
+        refutation: z.string().min(10).max(2000),
+        requiredData: z.array(z.string().min(1).max(80)).min(1).max(12),
+        evidenceIds: z.array(reference).min(1).max(25),
+      }),
+    )
+    .max(5),
+});
+
+export type ResearchRoleInvoker = (prompt: string, context: ArcLlmContext) => Promise<ArcLlmResult<unknown>>;
+
+/** Persisted interpretation history; the ordinary campaign status never needs to expose raw prompts. */
+export async function listResearchRoleReports(runs: string, campaignId: string) {
+  await campaignStatus(runs, campaignId);
+  return arcDb(runs, (db) =>
+    db
+      .prepare(`SELECT created_at,body FROM arc_decision WHERE campaign_id=?
+    AND json_extract(body,'$.type')='RESEARCH_ROLE_INTERPRETATION' ORDER BY id`)
+      .all(campaignId)
+      .map((row) => ({ created_at: row.created_at, report: JSON.parse(String(row.body)) as unknown })),
+  );
+}
+
+/** Provider-neutral bounded LLM interpretation. The adapter is trusted application code, not an
+ * LLM-controlled tool; it is required to supply actual usage. No raw user request, artifact body,
+ * local path, secret or sealed window is passed to the model. Outputs cannot create jobs. */
+export async function runResearchRole(
+  runs: string,
+  campaignId: string,
+  raw: unknown,
+  invoke: ResearchRoleInvoker,
+) {
+  const input = researchRoleInput.parse(raw),
+    c = await campaignStatus(runs, campaignId);
+  // Initial planning must precede discovery; failure interpretation after observed jobs may use
+  // development evidence but never the declared holdout, even before a global seal exists.
+  const requested = new Set(input.evidenceIds);
+  if (requested.size !== input.evidenceIds.length) throw Error("Duplicate research evidence reference");
+  const completedIds = new Set(
+    c.jobs.flatMap((j) =>
+      j.state === "COMPLETED" && typeof j.experiment_id === "string" ? [j.experiment_id] : [],
+    ),
+  );
+  // Only an actually settled own campaign experiment can add post-discovery failure evidence.
+  // A queued job or unrelated archive run is not evidence that this stage was reached.
+  const cutoff =
+    input.role === "failure"
+      ? {
+          through: c.config.protocol.development.to,
+          priorOnlyBefore: c.config.protocol.discovery.from,
+          completedIds,
+          ids: requested,
+        }
+      : { before: c.config.protocol.discovery.from, ids: requested };
+  const memory = await researchMemory(runs, cutoff);
+  const observations = memory.evidence.filter((e) => requested.has(e.id));
+  if (observations.length !== requested.size) throw Error("Research role evidence is unknown or protected");
+  const known = new Set(observations.map((e) => e.id));
+  // Only reviewed strategy IDs, numeric metrics from the archive, and canonical subjects are sent.
+  // Keep arbitrary archived text and unreviewed keys out of the model context.
+  const safeEvidence = observations.map((e) => ({
+    id: e.id,
+    instrument:
+      typeof e.instrument === "string" && /^[A-Z0-9:_.-]{1,32}$/.test(e.instrument) ? e.instrument : null,
+    strategy: researchStrategies.find((s) => s === e.strategy) ?? null,
+    timeframe: ["Day", "Hour1", "Min30"].find((s) => s === e.timeframe) ?? null,
+    status: ["completed", "failed"].find((s) => s === e.status) ?? null,
+    verdict: ["REJECT", "NEEDS_MORE_TESTING"].find((s) => s === e.verdict) ?? null,
+    from: typeof e.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.from) ? e.from : null,
+    to: typeof e.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.to) ? e.to : null,
+    net_profit: e.metrics.net_profit ?? null,
+    trades: e.metrics.closed_trades ?? e.metrics.trades ?? null,
+    profit_factor: e.metrics.profit_factor ?? null,
+    max_drawdown_percent: e.metrics.max_drawdown_percent ?? null,
+  }));
+  const prompt = JSON.stringify({
+    contract: "ARC_ROLE_REVIEW_V1",
+    role: input.role,
+    instruction: researchRoles[input.role],
+    mandate:
+      "Return JSON with summary, evidenceIds, proposals (mechanism/refutation/requiredData/evidenceIds). All model claims are unconfirmed interpretations. Cite only listed evidence. No orders, execution, final admission, or overriding the frozen protocol.",
+    campaign: {
+      mode: c.config.mode,
+      market: c.config.market,
+      instruments: c.config.instruments,
+      timeframes: c.config.timeframes,
+      discovery: c.config.protocol.discovery,
+      development: c.config.protocol.development,
+      min_closed_trades: c.config.protocol.min_closed_trades,
+    },
+    observations: safeEvidence,
+  });
+  const result = await runBudgetedLlm(
+    runs,
+    campaignId,
+    {
+      key: `role:${input.role}:${input.key}`,
+      provider: input.provider,
+      model: input.model,
+      modelVersion: input.modelVersion,
+      tariffVersion: input.tariffVersion,
+      prompt,
+      framingTokens: input.framingTokens,
+      maxOutputTokens: input.maxOutputTokens,
+      maxReasoningTokens: input.maxReasoningTokens,
+    },
+    (context) => invoke(prompt, context),
+  );
+  const parsed = roleOutput.safeParse(result.value);
+  const valid =
+    parsed.success &&
+    parsed.data.evidenceIds.every((id) => known.has(id)) &&
+    parsed.data.proposals.every(
+      (p) =>
+        critiqueResearchProposal({ ...p, usesSealedResults: false }, known).decision ===
+        "ELIGIBLE_FOR_PLANNING",
+    );
+  const report =
+    valid && parsed.success
+      ? {
+          type: "RESEARCH_ROLE_INTERPRETATION",
+          role: input.role,
+          classification: "LLM_ASSUMPTION",
+          status: "REVIEW_REQUIRED",
+          key: input.key,
+          model: input.model,
+          modelVersion: input.modelVersion,
+          tariffVersion: input.tariffVersion,
+          content: parsed.data,
+          permits_execution: false,
+          permits_admission: false,
+        }
+      : {
+          type: "RESEARCH_ROLE_INTERPRETATION",
+          role: input.role,
+          classification: "LLM_ASSUMPTION",
+          status: "REJECTED_MODEL_OUTPUT",
+          key: input.key,
+          reason: "INVALID_STRUCTURE_OR_EVIDENCE_REFERENCE",
+          permits_execution: false,
+          permits_admission: false,
+        };
+  await arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      db.prepare("INSERT INTO arc_decision(campaign_id,created_at,body) VALUES(?,?,?)").run(
+        campaignId,
+        new Date().toISOString(),
+        JSON.stringify(report),
+      );
+    }),
+  );
+  return report;
+}

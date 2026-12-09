@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { z } from "zod";
 import { developmentDataAllowed } from "./data-exposure.js";
 import { conditionalExecutionModel, NATIVE_MARKET_STRESS_MODEL } from "./execution-model.js";
+import { assertPinnedNativeEngine } from "./experiment-provenance.js";
 import { archiveExperiment, getExperimentArtifact } from "./experiment-store.js";
 import { checkDevelopmentArchive } from "./final-registry.js";
 import { generatedProfile } from "./generated-profile.js";
 import { normalizeOptimizerReport, optimizerInput, phaseSchema } from "./optimizer-report.js";
+import type { PinnedOsDataDataset } from "./osdata.js";
 import { runTesterExperiment } from "./tester.js";
 import { validationBenchmarks } from "./validation-benchmarks.js";
 
@@ -78,12 +80,26 @@ export async function runOsEngineValidation(env: NodeJS.ProcessEnv, path: string
   return runValidation(env, JSON.parse(await readFile(path, "utf8")), root);
 }
 
+/** A pinned workflow must not silently fetch a second, unpinned market series. */
+export async function validationBenchmarkEvidence(
+  ticker: string,
+  from: string,
+  to: string,
+  signal: AbortSignal | undefined,
+  pinned: boolean,
+  fetcher = validationBenchmarks,
+) {
+  if (pinned) return null;
+  return fetcher(ticker, from, to, signal);
+}
+
 export async function runValidation(
   env: NodeJS.ProcessEnv,
   input: unknown,
   root: string,
   signal?: AbortSignal,
   archivedCalibration = false,
+  options: { expectedDataset?: PinnedOsDataDataset; expectedEngineVersion?: string } = {},
 ) {
   const plan = validationInput.parse(input);
   const run = `val_${randomUUID().replaceAll("-", "")}`;
@@ -180,7 +196,8 @@ export async function runValidation(
       ["higher_slippage", { ...base, slippage_steps: spec.slippage_steps + plan.extra_slippage_steps }],
     ] as const) {
       try {
-        const result = await runTesterExperiment(env, settings, root, signal);
+        if (options.expectedEngineVersion) await assertPinnedNativeEngine(env, options.expectedEngineVersion);
+        const result = await runTesterExperiment(env, settings, root, signal, options);
         const net = z.number().parse(result.metrics.net_profit);
         const equity = realizedEquity(await load(result.folder, "ostester-report.json"), spec.capital, net);
         scenarios.push({
@@ -210,7 +227,13 @@ export async function runValidation(
     await copyFile(join(root, base.run, "provenance.json"), join(folder, "provenance.json")).catch(() => {});
   const benchmarks =
     base?.status === "completed"
-      ? await validationBenchmarks(spec.ticker, base.data.first, base.data.last, signal)
+      ? await validationBenchmarkEvidence(
+          spec.ticker,
+          base.data.first,
+          base.data.last,
+          signal,
+          Boolean(options.expectedDataset),
+        )
       : null;
   const comparison =
     benchmarks?.status === "complete" &&
@@ -253,6 +276,7 @@ export async function runValidation(
     folds,
     scenarios,
     benchmarks,
+    ...(options.expectedDataset ? { benchmark_status: "UNAVAILABLE_OFFLINE_PINNED" } : {}),
     comparison,
   };
   await save("summary.json", result);

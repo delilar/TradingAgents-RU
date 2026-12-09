@@ -21,7 +21,12 @@ import {
   phaseSchema,
   verifyOptimizerPhaseSchedule,
 } from "./optimizer-report.js";
-import { prepareOsDataSet } from "./osdata.js";
+import {
+  type PinnedOsDataDataset,
+  prepareOsDataSet,
+  readPinnedOsDataSet,
+  verifyPinnedOsDataBeforeStart,
+} from "./osdata.js";
 import { researchAxes } from "./research-strategies.js";
 
 type Row = Record<string, unknown>;
@@ -37,6 +42,7 @@ export async function runOptimizerExperiment(
   input: unknown,
   root: string,
   signal?: AbortSignal,
+  options: { expectedDataset?: PinnedOsDataDataset } = {},
 ) {
   const spec = optimizerInput.parse(input);
   await assertFinalDataAccess(root, spec.ticker, spec.from, spec.to);
@@ -89,7 +95,9 @@ export async function runOptimizerExperiment(
   try {
     await mkdir(folder);
     await save("request.json", spec);
-    const data = await prepareOsDataSet(env, spec, signal);
+    const data = options.expectedDataset
+      ? await readPinnedOsDataSet(env, spec, options.expectedDataset, signal)
+      : await prepareOsDataSet(env, spec, signal);
     if (
       data.candles <
       Math.max(
@@ -294,6 +302,15 @@ export async function runOptimizerExperiment(
 
     stage = "run OsOptimizer";
     await verifyHistoricalRobot(call, { mode: "IsOsOptimizer" }, strategy);
+    if (options.expectedDataset)
+      await verifyPinnedOsDataBeforeStart(
+        env,
+        spec,
+        options.expectedDataset,
+        data.settings_sha256,
+        await call("optimizer_data_get_config"),
+        signal,
+      );
     const start = row(await call("optimizer_start"));
     if (start.started !== true)
       throw new Error(`OsOptimizer refused to start: ${JSON.stringify(start.errors ?? [])}`);

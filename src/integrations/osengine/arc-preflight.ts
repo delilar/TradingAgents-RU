@@ -8,6 +8,7 @@ import { z } from "zod";
 import { arcConfig, arcFingerprint, checkResearchPlanDuplicate, pinnedDatasetVersion } from "./arc-core.js";
 import { verifyArcExecutionIdentity } from "./arc-execution.js";
 import { researchLoopInput } from "./arc-loop.js";
+import { isFinalArtifactReadable } from "./final-registry.js";
 import { parseOsDataCandles } from "./osdata.js";
 import { researchPeriodsValid, researchRobot, researchStrategies } from "./research-strategies.js";
 import { testerInput } from "./tester.js";
@@ -212,12 +213,23 @@ export async function preflightResearchLoop(
         throw new Error("Development plan intersects sealed data");
       let observed = false;
       for (const evidenceId of proposal.evidenceIds) {
+        if (
+          !isFinalArtifactReadable(db, evidenceId) ||
+          ["arc_final_evidence", "arc_final_candidate"].some(
+            (table) =>
+              db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table) &&
+              db.prepare(`SELECT 1 FROM ${table} WHERE experiment_id=?`).get(evidenceId),
+          )
+        )
+          throw Error("Evidence comes from protected final data");
         const evidence = db
           .prepare(
             "SELECT strategy_id,parameters_json,instrument,from_date,to_date FROM experiment WHERE id=?",
           )
           .get(evidenceId);
         if (!evidence) throw new Error("Unknown archive evidence reference");
+        if (typeof evidence.to_date !== "string" || evidence.to_date >= c.protocol.discovery.from)
+          throw new Error("Screening evidence must precede the discovery interval");
         if (
           exposure &&
           db

@@ -5,6 +5,7 @@ import { type ArcPlan, arcConfig, arcFingerprint, pinnedDatasetVersion } from ".
 import { checkedOptimizerPlan, verifyArcExecutionIdentity } from "./arc-execution.js";
 import { openReadOnlyPreflightSession, type PreflightReadSession } from "./arc-preflight.js";
 import { stagedResearchInput } from "./arc-staged.js";
+import { generatedWarmup, registeredProfile } from "./generated-profile.js";
 import { optimizerGrid } from "./optimizer-report.js";
 import { parseOsDataCandles } from "./osdata.js";
 import { researchRobot, researchStrategies } from "./research-strategies.js";
@@ -20,8 +21,12 @@ export async function validateStagedBudgetAndIdentity(env: NodeJS.ProcessEnv, ro
   const spec = checkedOptimizerPlan(job),
     grid = optimizerGrid(spec),
     criteria = w.validation.criteria;
-  if (spec.generated_id) throw Error("Staged pilot preflight requires reviewed existing native robot");
-  const strategy = z.enum(researchStrategies).parse(optimization.strategy);
+  const generated = spec.generated_id ? await registeredProfile(root, spec.generated_id, env) : undefined;
+  if (generated?.positionSizingEnabled)
+    throw Error("Staged optimizer does not support the dynamic-sizing generated template");
+  if (generated && generated.strategy !== optimization.strategy)
+    throw Error("Generated strategy class differs from the frozen staged identity");
+  const strategy = generated ? undefined : z.enum(researchStrategies).parse(optimization.strategy);
   if (spec.phases.iterations !== 2 || spec.phases.last_in_sample)
     throw Error("Staged protocol requires two complete Walk-Forward iterations");
   if (
@@ -87,17 +92,24 @@ export async function validateStagedBudgetAndIdentity(env: NodeJS.ProcessEnv, ro
       plan.slippageSteps !== c.protocol.slippage_steps
     )
       throw Error("Staged plan differs from frozen execution and dataset pins");
-    const identity = await verifyArcExecutionIdentity(env, root, {
-      id: "preflight",
-      campaignId: "not-created",
-      plan: plan as ArcPlan,
-    });
+    const identity = await verifyArcExecutionIdentity(
+      env,
+      root,
+      {
+        id: "preflight",
+        campaignId: "not-created",
+        plan: plan as ArcPlan,
+      },
+      plan.kind === "validation" ? spec.generated_id : undefined,
+    );
     const candles = parseOsDataCandles(
       await readFile(identity.datasetPath, "utf8"),
       { from: plan.from, to: plan.to },
       plan.timeframe,
     );
-    const warmup = researchRobot(strategy, spec.fast.stop, spec.slow.stop).warmup;
+    const warmup = generated
+      ? Math.max(spec.fast.stop, generatedWarmup(generated.model, spec.slow.stop))
+      : researchRobot(z.enum(researchStrategies).parse(strategy), spec.fast.stop, spec.slow.stop).warmup;
     if (candles.length < warmup + 20) throw Error("Insufficient candles after maximum grid warmup");
     verified.push({
       ticker: plan.ticker,
@@ -194,8 +206,19 @@ export async function preflightStagedResearch(
       if (matches.length !== 1) throw Error("No unique native public TQBR mapping");
     }
     const parsed = z.strictObject({ campaign: arcConfig, workflow: stagedResearchInput }).parse(input);
-    const strategy = parsed.workflow.optimization.strategy,
-      robot = object.parse(await session.call("wiki_robot_info", { class_name: strategy }));
+    const strategy = parsed.workflow.optimization.strategy;
+    const generatedId =
+      typeof parsed.workflow.optimization.payload.generated_id === "string"
+        ? parsed.workflow.optimization.payload.generated_id
+        : undefined;
+    // Custom script wiki discovery is deliberately not allowed: the exact compiled/registered
+    // local source was verified above, and the existing tester/optimizer verify actual loading.
+    const robot = generatedId
+      ? {
+          class_name: (await registeredProfile(root, generatedId, env)).strategy,
+          scope: "REGISTERED_SOURCE_ONLY",
+        }
+      : object.parse(await session.call("wiki_robot_info", { class_name: strategy }));
     if (robot.class_name !== strategy) throw Error("Reviewed native robot is unavailable");
     return {
       ...files,

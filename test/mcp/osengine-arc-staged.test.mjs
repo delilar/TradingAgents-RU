@@ -270,6 +270,37 @@ test("staged workflow preregisters full budget, freezes native winner and dispat
     });
     assert.equal(replay.campaign.jobs.length, 2);
   }));
+test("generated staged controller budgets the reviewed optimizer and all validation scenarios without granting ACCEPT", () =>
+  fixture(async (runs) => {
+    const c = await createCampaign(runs, config());
+    const w = workflow(),
+      generatedId = `gen_${"a".repeat(16)}`,
+      name = `TA_Gen_${"a".repeat(16)}`;
+    w.optimization.strategy = name;
+    w.optimization.payload.generated_id = generatedId;
+    w.validation.strategy = name;
+    const seen = [];
+    const done = await runStagedResearch(
+      runs,
+      c.id,
+      w,
+      async (job) => {
+        seen.push(job);
+        return job.plan.kind === "optimization"
+          ? { experimentId: optRun, actualPasses: 4, actualInvocations: 1, verdict: "NEEDS_MORE_TESTING" }
+          : { experimentId: valRun, actualPasses: 3, actualInvocations: 3, verdict: "REJECT" };
+      },
+      async () => ({ fast: 11, slow: 30 }),
+    );
+    assert.equal(seen[0].plan.payload.generated_id, generatedId);
+    assert.equal(seen[1].plan.payload.calibration_run, optRun);
+    assert.equal(seen[1].plan.strategy, name);
+    assert.equal(done.campaign.budget.actualInvocations, 4);
+    assert.equal(done.campaign.budget.actualPasses, 7);
+    assert.equal(done.campaign.state, "COMPLETED");
+    assert.equal(done.staged.outcome, "NO_ACCEPTED_CANDIDATES");
+  }));
+
 test("staged immutable blueprint refuses underbudget and weaker final policy before first job", () =>
   fixture(async (runs) => {
     const low = config();

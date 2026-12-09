@@ -248,7 +248,8 @@ test("v4 authenticates raw total return, reconstructs archive and produces only 
       },
       budget: {
         maxHypotheses: 2,
-        maxExperimentRuns: 1,
+        // One validation queue job executes three independently charged native stress scenarios.
+        maxExperimentRuns: 3,
         maxBacktestPasses: 3,
         maxIterations: 2,
         maxWallTimeHours: 1,

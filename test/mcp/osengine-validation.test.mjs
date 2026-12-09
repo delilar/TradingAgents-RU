@@ -13,7 +13,26 @@ import {
   realizedEquity,
   runValidation,
   screeningValidationVerdict,
+  validationBenchmarkEvidence,
 } from "../../dist/integrations/osengine/validation.js";
+
+test("pinned validation never fetches an unpinned benchmark; legacy validation retains its provider", async () => {
+  let calls = 0;
+  const fetcher = async () => {
+    calls++;
+    return { status: "fixture" };
+  };
+  assert.equal(
+    await validationBenchmarkEvidence("SBER", "2021-01-01", "2021-12-31", undefined, true, fetcher),
+    null,
+  );
+  assert.equal(calls, 0);
+  assert.deepEqual(
+    await validationBenchmarkEvidence("SBER", "2021-01-01", "2021-12-31", undefined, false, fetcher),
+    { status: "fixture" },
+  );
+  assert.equal(calls, 1);
+});
 
 test("validation agent is enabled only with its isolated tool and cannot invoke the optimizer", () => {
   assert.equal(

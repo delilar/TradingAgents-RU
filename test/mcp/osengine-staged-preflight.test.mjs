@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import {
   preflightStagedResearch,
   validateStagedBudgetAndIdentity,
 } from "../../dist/integrations/osengine/arc-staged-preflight.js";
+import { generatedTemplateIdentity } from "../../dist/integrations/osengine/generation.js";
+import { generatedRobotSource } from "../../dist/integrations/osengine/generation-template.js";
 
 const sha = (s) => `sha256:${createHash("sha256").update(s).digest("hex")}`;
 async function fixture(fn) {
@@ -193,6 +195,55 @@ test("staged preflight rejects changed dataset before any native connection", ()
   fixture(async (f) => {
     await writeFile(f.trainPath, "changed");
     await assert.rejects(validateStagedBudgetAndIdentity(f.env, f.root, f.input), /dataset hash/);
+  }));
+
+test("staged generated optimizer and validation pin the same exact registered historical template", () =>
+  fixture(async (f) => {
+    const suffix = generatedTemplateIdentity("ema_cross"),
+      id = `gen_${suffix}`,
+      name = `TA_Gen_${suffix}`;
+    const source = generatedRobotSource(name, "ema_cross"),
+      root = dirname(f.root);
+    const folder = join(root, "generated-strategies", id),
+      robots = join(root, "Custom", "Robots");
+    await mkdir(folder, { recursive: true });
+    await mkdir(robots, { recursive: true });
+    const source_file = join(folder, `${name}.cs`),
+      registered_file = join(robots, `${name}.cs`);
+    await writeFile(source_file, source);
+    await writeFile(registered_file, source);
+    const manifest = {
+      id,
+      class_name: name,
+      source_sha256: sha(source).slice(7),
+      model: "ema_cross",
+      axes: ["fast period", "slow period"],
+      source_file,
+      registered_file,
+      status: "registered",
+      execution: "HISTORICAL_ONLY",
+    };
+    await writeFile(join(folder, "manifest.json"), JSON.stringify(manifest));
+    f.env.OSENGINE_GENERATED_DIR = robots;
+    for (const p of [f.input.workflow.optimization, f.input.workflow.validation]) {
+      p.strategy = name;
+      p.strategyVersion = sha(source);
+    }
+    f.input.workflow.optimization.payload.generated_id = id;
+    const ready = await validateStagedBudgetAndIdentity(f.env, f.root, f.input);
+    assert.equal(ready.verified.length, 2);
+    assert.equal(ready.budget.total_passes, 11);
+    assert.equal(ready.verified[1].strategyVersion, sha(source));
+    // A valid copy registered in a different engine is not accepted by either stage.
+    const outside = join(root, "Other", "Custom", "Robots");
+    await mkdir(outside, { recursive: true });
+    const otherFile = join(outside, `${name}.cs`);
+    await writeFile(otherFile, source);
+    await writeFile(
+      join(folder, "manifest.json"),
+      JSON.stringify({ ...manifest, registered_file: otherFile }),
+    );
+    await assert.rejects(validateStagedBudgetAndIdentity(f.env, f.root, f.input), /selected native engine/);
   }));
 
 test("staged readiness uses existing readonly session and closes on busy engine", () =>

@@ -2,7 +2,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import {
+  arcBudgetSchema,
+  assertNativeRuntimeCapacity,
+  budgetRuntimeStatus,
+  GuardInterrupted,
+  hasPendingLlm,
+  markBudgetExhausted,
+  markOutstandingLlmUnknown,
+  withRuntimeGuard,
+} from "./arc-budget.js";
 import { arcFingerprint } from "./arc-fingerprint.js";
+
+export type { ArcLlmContext, ArcLlmReceipt, ArcLlmRequest, ArcLlmResult } from "./arc-budget.js";
+export { reconcileLlmReservation, runBudgetedLlm } from "./arc-budget.js";
+
 import { arcDb, arcTransaction } from "./arc-storage.js";
 import { recordDataExposure, seedArchiveExposure } from "./data-exposure.js";
 import { conditionalExecutionModel, NATIVE_MARKET_STRESS_MODEL } from "./execution-model.js";
@@ -67,17 +81,7 @@ export const arcConfig = z
       require_cost_stress: z.literal(true),
       multiple_testing_control: z.literal(true),
     }),
-    budget: z.strictObject({
-      maxHypotheses: z.number().int().positive(),
-      maxExperimentRuns: z.number().int().positive(),
-      maxBacktestPasses: z.number().int().positive(),
-      maxIterations: z.number().int().positive(),
-      maxWallTimeHours: z.number().positive(),
-      maxHypothesisDepth: z.number().int().nonnegative(),
-      maxLlmRequests: z.number().int().nonnegative().default(0),
-      maxTokens: z.number().int().nonnegative().default(0),
-      maxApiCost: z.number().nonnegative().default(0),
-    }),
+    budget: arcBudgetSchema,
     execution: z.strictObject({
       liveTradingEnabled: z.literal(false),
       maxConcurrentOsEngineJobs: z.literal(1),
@@ -133,7 +137,7 @@ export const arcHypothesis = z.strictObject({
 export type ArcHypothesis = z.infer<typeof arcHypothesis>;
 export const arcPlan = z.strictObject({
   hypothesisId: z.string(),
-  kind: z.enum(["screening", "backtest", "optimization", "validation", "allocation"]),
+  kind: z.enum(["screening", "backtest", "optimization", "validation", "allocation", "generation_cycle"]),
   strategy: z.string().min(1),
   strategyVersion: z.string().min(1),
   ticker: z.string(),
@@ -146,7 +150,7 @@ export const arcPlan = z.strictObject({
   execution: z.record(z.string(), z.unknown()),
   commissionPercent: z.number().nonnegative(),
   slippageSteps: z.number().int().nonnegative(),
-  estimatedPasses: z.number().int().positive(),
+  estimatedPasses: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   payload: z.record(z.string(), z.unknown()),
 });
 export type ArcPlan = z.infer<typeof arcPlan>;
@@ -184,7 +188,10 @@ type Outcome =
   | "VALIDATION_UNAVAILABLE";
 export interface ArcExecutionResult {
   experimentId: string;
+  workflowId?: string;
   actualPasses: number;
+  /** Measured native invocations; omitted legacy results conservatively retain the plan bound. */
+  actualInvocations?: number;
   verdict: string;
   findings?: unknown[];
 }
@@ -192,6 +199,7 @@ export interface ArcJob {
   id: string;
   campaignId: string;
   plan: ArcPlan;
+  signal?: AbortSignal;
 }
 export type ArcExecutor = (job: ArcJob) => Promise<ArcExecutionResult>;
 function semanticFingerprint(plan: ArcPlan) {
@@ -346,12 +354,30 @@ function decision(db: DatabaseSync, campaignId: string, body: unknown) {
     JSON.stringify(body),
   );
 }
+function nativeInvocationBound(plan: ArcPlan) {
+  return plan.kind === "generation_cycle" ? 5 : plan.kind === "validation" ? 3 : 1;
+}
 function budget(db: DatabaseSync, campaignId: string) {
   const rows = db
-    .prepare("SELECT reserved_passes,actual_passes FROM arc_ledger WHERE campaign_id=?")
+    .prepare(`SELECT l.reserved_passes,l.actual_passes,j.state,j.body,j.result
+      FROM arc_ledger l JOIN arc_job j ON l.job_id=j.id WHERE l.campaign_id=?`)
     .all(campaignId);
+  const totals = rows.reduce<{ runs: number; reservedInvocations: number; actualInvocations: number }>(
+    (n, row) => {
+      if (row.state === "NOT_DISPATCHED") return n;
+      const bound = nativeInvocationBound(arcPlan.parse(JSON.parse(String(row.body))));
+      if (row.actual_passes === null) n.reservedInvocations += bound;
+      else {
+        const actual = row.result ? JSON.parse(String(row.result)).actualInvocations : undefined;
+        n.actualInvocations += typeof actual === "number" ? actual : bound;
+      }
+      n.runs++;
+      return n;
+    },
+    { runs: 0, reservedInvocations: 0, actualInvocations: 0 },
+  );
   return {
-    runs: rows.length,
+    ...totals,
     reservedPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? Number(r.reserved_passes) : 0), 0),
     actualPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? 0 : Number(r.actual_passes)), 0),
   };
@@ -431,6 +457,11 @@ export async function addHypothesis(runs: string, campaignId: string, input: unk
 }
 export async function planCampaign(runs: string, campaignId: string, inputs: unknown[]) {
   const plans = inputs.map((x) => arcPlan.parse(x));
+  // The generation workflow itself imports ARC-dependent tester/validation code. Load this
+  // optional controller on demand before entering the synchronous SQLite transaction.
+  const generation = plans.some((p) => p.kind === "generation_cycle")
+    ? await import("./arc-generation-cycle.js")
+    : null;
   const hasArchive = await arcDb(
     runs,
     (db) => !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='experiment'").get(),
@@ -447,6 +478,20 @@ export async function planCampaign(runs: string, campaignId: string, inputs: unk
         : null;
       const jobs: { id: string; reused: boolean }[] = [];
       for (const plan of plans) {
+        if (plan.kind === "generation_cycle") {
+          if (!generation) throw Error("Generation cycle controller is unavailable");
+          generation.assertGenerationCyclePlan(c.config, plan);
+          if (plans.length !== 1 || db.prepare("SELECT 1 FROM arc_job WHERE campaign_id=?").get(campaignId))
+            throw Error("Generation cycle must own the complete compound queue");
+        } else if (
+          db
+            .prepare(
+              "SELECT 1 FROM arc_job WHERE campaign_id=? AND json_extract(body,'$.kind')='generation_cycle'",
+            )
+            .get(campaignId)
+        ) {
+          throw Error("Generation cycle owns the campaign queue");
+        }
         if (
           !db
             .prepare("SELECT id FROM arc_hypothesis WHERE id=? AND campaign_id=?")
@@ -550,38 +595,40 @@ export async function planCampaign(runs: string, campaignId: string, inputs: unk
   );
 }
 export async function campaignStatus(runs: string, campaignId: string) {
-  return arcDb(runs, (db) => ({
-    ...campaign(db, campaignId),
-    budget: budget(db, campaignId),
-    hypotheses: db
-      .prepare("SELECT id,parent_id,generation,body FROM arc_hypothesis WHERE campaign_id=? ORDER BY rowid")
-      .all(campaignId)
-      .map((r) => ({
-        id: String(r.id),
-        parentId: r.parent_id,
-        generation: r.generation,
-        body: JSON.parse(String(r.body)) as unknown,
-      })),
-    jobs: db
-      .prepare(
-        "SELECT id,state,estimated_passes,actual_passes,experiment_id,error,result,body FROM arc_job WHERE campaign_id=? ORDER BY rowid",
-      )
-      .all(campaignId)
-      .map(({ body, ...row }) => {
-        const plan = arcPlan.parse(JSON.parse(String(body)));
-        const finalWithoutArchive =
-          typeof plan.execution.final_cohort === "string" && typeof row.experiment_id !== "string";
-        return finalWithoutArchive ||
-          (typeof row.experiment_id === "string" && !isFinalArtifactReadable(db, row.experiment_id))
-          ? {
-              ...row,
-              result: null,
-              error:
-                row.error === null ? null : "Restricted final operation; operator reconciliation required",
-            }
-          : row;
-      }),
-  }));
+  return arcDb(runs, (db) =>
+    arcTransaction(db, () => ({
+      ...campaign(db, campaignId),
+      budget: { ...budget(db, campaignId), ...budgetRuntimeStatus(db, campaignId) },
+      hypotheses: db
+        .prepare("SELECT id,parent_id,generation,body FROM arc_hypothesis WHERE campaign_id=? ORDER BY rowid")
+        .all(campaignId)
+        .map((r) => ({
+          id: String(r.id),
+          parentId: r.parent_id,
+          generation: r.generation,
+          body: JSON.parse(String(r.body)) as unknown,
+        })),
+      jobs: db
+        .prepare(
+          "SELECT id,state,estimated_passes,actual_passes,experiment_id,error,result,body FROM arc_job WHERE campaign_id=? ORDER BY rowid",
+        )
+        .all(campaignId)
+        .map(({ body, ...row }) => {
+          const plan = arcPlan.parse(JSON.parse(String(body)));
+          const finalWithoutArchive =
+            typeof plan.execution.final_cohort === "string" && typeof row.experiment_id !== "string";
+          return finalWithoutArchive ||
+            (typeof row.experiment_id === "string" && !isFinalArtifactReadable(db, row.experiment_id))
+            ? {
+                ...row,
+                result: null,
+                error:
+                  row.error === null ? null : "Restricted final operation; operator reconciliation required",
+              }
+            : row;
+        }),
+    })),
+  );
 }
 export async function listCampaigns(runs: string) {
   return arcDb(runs, (db) =>
@@ -614,10 +661,11 @@ export async function transitionCampaign(
                 };
       if (!next[c.state]) throw new Error(`Invalid ${action} from ${c.state}`);
       if (
-        action === "resume" &&
-        db
-          .prepare("SELECT id FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN')")
-          .get(campaignId)
+        (action === "resume" || action === "start") &&
+        (hasPendingLlm(db, campaignId) ||
+          db
+            .prepare("SELECT id FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN')")
+            .get(campaignId))
       )
         throw new Error("Reconcile external operations before resuming");
       db.prepare("UPDATE arc_campaign SET state=?, started_at=COALESCE(started_at,?) WHERE id=?").run(
@@ -656,7 +704,7 @@ export async function runCampaign(
           const pending = db
             .prepare("SELECT id FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN')")
             .get(campaignId);
-          if (pending) throw new Error("Reconciliation required");
+          if (pending || hasPendingLlm(db, campaignId)) throw new Error("Reconciliation required");
           const accepted = db
             .prepare(
               "SELECT id FROM arc_job WHERE campaign_id=? AND json_extract(result,'$.verdict')='ACCEPT'",
@@ -678,17 +726,22 @@ export async function runCampaign(
           return null;
         }
         const used = budget(db, campaignId),
+          plan = arcPlan.parse(JSON.parse(String(row.body))),
           reserved = Number(row.estimated_passes);
         if (
-          used.runs >= Math.min(c.config.budget.maxExperimentRuns, c.config.budget.maxIterations) ||
-          used.actualPasses + used.reservedPasses + reserved > c.config.budget.maxBacktestPasses ||
+          used.runs >= c.config.budget.maxIterations ||
+          BigInt(used.actualInvocations) +
+            BigInt(used.reservedInvocations) +
+            BigInt(nativeInvocationBound(plan)) >
+            BigInt(c.config.budget.maxExperimentRuns) ||
+          BigInt(used.actualPasses) + BigInt(used.reservedPasses) + BigInt(reserved) >
+            BigInt(c.config.budget.maxBacktestPasses) ||
           (Date.now() - Date.parse(c.startedAt!)) / 3600000 >= c.config.budget.maxWallTimeHours
         ) {
-          db.prepare(
-            "UPDATE arc_campaign SET state='BUDGET_EXHAUSTED',outcome='INCONCLUSIVE' WHERE id=?",
-          ).run(campaignId);
+          markBudgetExhausted(db, campaignId, "NATIVE_PASS_RUN_ITERATION_OR_WALL_LIMIT");
           return null;
         }
+        assertNativeRuntimeCapacity(db, campaignId);
         if (db.prepare("SELECT job_id FROM arc_resource WHERE name='osengine'").get())
           throw new Error("OsEngine is reserved by another ARC job");
         db.prepare("INSERT INTO arc_resource VALUES('osengine',?)").run(String(row.id));
@@ -696,24 +749,26 @@ export async function runCampaign(
           "INSERT INTO arc_ledger(campaign_id,job_id,reserved_passes,created_at) VALUES(?,?,?,?)",
         ).run(campaignId, String(row.id), reserved, new Date().toISOString());
         db.prepare("UPDATE arc_job SET state='RUNNING' WHERE id=?").run(String(row.id));
-        return { id: String(row.id), campaignId, plan: arcPlan.parse(JSON.parse(String(row.body))) };
+        return { id: String(row.id), campaignId, plan };
       }),
     );
     if (!job) break;
     try {
-      await policy?.(job);
       const cohort = job.plan.execution.final_cohort,
         candidate = job.plan.execution.final_candidate;
-      if (typeof cohort === "string" && typeof candidate === "string") {
-        const claim = await prepareFinalCandidate(runs, cohort, candidate, job.id);
-        if (claim.execute === false)
-          throw new Error(
-            "Completed final operation requires settlement reconciliation, never native replay",
-          );
-        const result = await withFinalEvidenceAccess(cohort, () => execute(job));
-        await completeFinalCandidate(runs, cohort, candidate, job.id, result.experimentId);
-        await settleJob(runs, job.id, result);
-      } else {
+      const result = await withRuntimeGuard(runs, campaignId, job.id, "native", async ({ signal }) => {
+        const guardedJob = { ...job, signal };
+        await policy?.(guardedJob);
+        signal.throwIfAborted();
+        if (typeof cohort === "string" && typeof candidate === "string") {
+          const claim = await prepareFinalCandidate(runs, cohort, candidate, job.id);
+          signal.throwIfAborted();
+          if (claim.execute === false)
+            throw new Error(
+              "Completed final operation requires settlement reconciliation, never native replay",
+            );
+          return withFinalEvidenceAccess(cohort, () => execute(guardedJob));
+        }
         await recordDataExposure(runs, {
           campaign: campaignId,
           actor: "arc-executor",
@@ -723,10 +778,17 @@ export async function runCampaign(
           purpose: job.plan.kind === "validation" ? "DEVELOPMENT" : "DISCOVERY",
           evidence: job.id,
         });
-        await settleJob(runs, job.id, await execute(job));
+        signal.throwIfAborted();
+        return execute(guardedJob);
+      });
+      if (typeof cohort === "string" && typeof candidate === "string") {
+        await completeFinalCandidate(runs, cohort, candidate, job.id, result.experimentId);
       }
+      await settleJob(runs, job.id, result);
     } catch (error) {
+      const notDispatched = error instanceof GuardInterrupted && !error.dispatched;
       if (
+        !notDispatched &&
         typeof job.plan.execution.final_cohort === "string" &&
         typeof job.plan.execution.final_candidate === "string"
       )
@@ -739,12 +801,27 @@ export async function runCampaign(
         ).catch(() => {});
       await arcDb(runs, (db) =>
         arcTransaction(db, () => {
-          db.prepare("UPDATE arc_job SET state='UNCERTAIN',error=? WHERE id=?").run(
-            error instanceof Error ? error.message : String(error),
-            job.id,
-          );
+          if (notDispatched) {
+            const updated = db
+              .prepare(
+                "UPDATE arc_job SET state='NOT_DISPATCHED',actual_passes=0,error=? WHERE id=? AND state IN ('RUNNING','UNCERTAIN')",
+              )
+              .run(error.message, job.id);
+            if (updated.changes) {
+              db.prepare("UPDATE arc_ledger SET actual_passes=0 WHERE job_id=?").run(job.id);
+              db.prepare("DELETE FROM arc_resource WHERE job_id=?").run(job.id);
+              decision(db, campaignId, {
+                action: "NATIVE_NOT_DISPATCHED",
+                jobId: job.id,
+                reason: error.message,
+              });
+            }
+          } else
+            db.prepare(
+              "UPDATE arc_job SET state='UNCERTAIN',error=? WHERE id=? AND state IN ('RUNNING','UNCERTAIN')",
+            ).run(error instanceof Error ? error.message : String(error), job.id);
           db.prepare(
-            "UPDATE arc_campaign SET state='PAUSED',outcome='VALIDATION_UNAVAILABLE' WHERE id=? AND state!='CANCELLED'",
+            "UPDATE arc_campaign SET state='PAUSED',outcome='VALIDATION_UNAVAILABLE' WHERE id=? AND state IN ('RUNNING','PAUSING')",
           ).run(campaignId);
         }),
       );
@@ -755,9 +832,24 @@ export async function runCampaign(
   return current;
 }
 async function settleJob(runs: string, jobId: string, result: ArcExecutionResult) {
+  const compound = await arcDb(runs, (db) => {
+    const row = db.prepare("SELECT body FROM arc_job WHERE id=?").get(jobId);
+    return row ? arcPlan.parse(JSON.parse(String(row.body))) : null;
+  });
+  if (compound?.kind === "generation_cycle") {
+    if (!result.workflowId) throw Error("Generation cycle settlement requires archived workflow ID");
+    const { reconcileArcGenerationCycle } = await import("./arc-generation-cycle.js");
+    const measured = await reconcileArcGenerationCycle(runs, compound, result.workflowId, jobId);
+    if (arcFingerprint(measured) !== arcFingerprint(result))
+      throw Error("Generation cycle settlement differs from archived usage");
+  }
   if (
     !Number.isSafeInteger(result.actualPasses) ||
     result.actualPasses < 0 ||
+    (result.actualInvocations !== undefined &&
+      (!Number.isSafeInteger(result.actualInvocations) ||
+        result.actualInvocations < 0 ||
+        (result.actualPasses > 0 && result.actualInvocations === 0))) ||
     !/^(ta|opt|val|alloc)_[0-9a-f]{32}$/.test(result.experimentId)
   )
     throw new Error("Executor must return archive ID and actual pass count");
@@ -768,20 +860,29 @@ async function settleJob(runs: string, jobId: string, result: ArcExecutionResult
   await arcDb(runs, (db) =>
     arcTransaction(db, () => {
       const row = db
-        .prepare(
-          "SELECT campaign_id,estimated_passes FROM arc_job WHERE id=? AND state IN ('RUNNING','UNCERTAIN')",
-        )
+        .prepare("SELECT campaign_id,estimated_passes,state,result,body FROM arc_job WHERE id=?")
         .get(jobId);
       if (!row) throw new Error("Job is not pending settlement");
+      if (row.state === "COMPLETED") {
+        if (arcFingerprint(JSON.parse(String(row.result))) !== arcFingerprint(result))
+          throw new Error("Conflicting native settlement");
+        return;
+      }
+      if (row.state !== "RUNNING" && row.state !== "UNCERTAIN")
+        throw new Error("Job is not pending settlement");
       db.prepare(
         "UPDATE arc_job SET state='COMPLETED',actual_passes=?,experiment_id=?,result=?,error=NULL WHERE id=?",
       ).run(result.actualPasses, result.experimentId, JSON.stringify(result), jobId);
       db.prepare("UPDATE arc_ledger SET actual_passes=? WHERE job_id=?").run(result.actualPasses, jobId);
       db.prepare("DELETE FROM arc_resource WHERE job_id=?").run(jobId);
-      if (result.actualPasses > Number(row.estimated_passes)) {
-        db.prepare("UPDATE arc_campaign SET state='FAILED',outcome='INCONCLUSIVE' WHERE id=?").run(
-          String(row.campaign_id),
-        );
+      if (
+        result.actualPasses > Number(row.estimated_passes) ||
+        (result.actualInvocations !== undefined &&
+          result.actualInvocations > nativeInvocationBound(arcPlan.parse(JSON.parse(String(row.body)))))
+      ) {
+        db.prepare(
+          "UPDATE arc_campaign SET state='FAILED',outcome='INCONCLUSIVE' WHERE id=? AND state!='CANCELLED'",
+        ).run(String(row.campaign_id));
         decision(db, String(row.campaign_id), { action: "BUDGET_ESTIMATE_VIOLATION", jobId, result });
       }
     }),
@@ -792,14 +893,17 @@ export async function recoverCampaign(
   campaignId: string,
   reconcile: (job: ArcJob) => Promise<ArcExecutionResult | null>,
 ) {
-  const pending = await arcDb(runs, (db) => {
-    campaign(db, campaignId);
-    return db
-      .prepare(
-        "SELECT id,body FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN') ORDER BY rowid",
-      )
-      .all(campaignId);
-  });
+  const pending = await arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      campaign(db, campaignId);
+      markOutstandingLlmUnknown(db, campaignId);
+      return db
+        .prepare(
+          "SELECT id,body FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN') ORDER BY rowid",
+        )
+        .all(campaignId);
+    }),
+  );
   for (const row of pending) {
     const result = await reconcile({
       id: String(row.id),
@@ -809,7 +913,7 @@ export async function recoverCampaign(
     if (result) await settleJob(runs, String(row.id), result);
     else
       await arcDb(runs, (db) =>
-        db.prepare("UPDATE arc_job SET state='UNCERTAIN' WHERE id=?").run(String(row.id)),
+        db.prepare("UPDATE arc_job SET state='UNCERTAIN' WHERE id=? AND state='RUNNING'").run(String(row.id)),
       );
   }
   await arcDb(runs, (db) =>
@@ -829,7 +933,7 @@ export async function campaignReport(
     ...state,
     limitations: [
       "No ACCEPT without independent statistical/holdout gates.",
-      "LLM costs are zero: core does not invoke models.",
+      "LLM accounting covers only calls through the budgeted runtime; no real provider is enabled.",
       "Sealed holdout execution requires separate authorized validation integration.",
     ],
     researchOutcome: state.outcome as Outcome | null,
@@ -849,5 +953,5 @@ export async function campaignReport(
           .join(","),
       ),
     ].join("\n");
-  return `# ${state.config.name}\n\n${state.config.request}\n\nState: ${state.state}\nOutcome: ${state.outcome ?? "pending"}\nProtocol: ${state.protocolHash}\nRuns: ${state.budget.runs}\nActual passes: ${state.budget.actualPasses}\nReserved passes: ${state.budget.reservedPasses}\n\n${report.limitations.join("\n")}\n`;
+  return `# ${state.config.name}\n\n${state.config.request}\n\nState: ${state.state}\nOutcome: ${state.outcome ?? "pending"}\nProtocol: ${state.protocolHash}\nRuns: ${state.budget.runs}\nActual passes: ${state.budget.actualPasses}\nReserved passes: ${state.budget.reservedPasses}\nLLM requests: ${state.budget.llm.requests}\nLLM actual/reserved tokens: ${state.budget.llm.actualTokens}/${state.budget.llm.reservedTokens}\nLLM actual/reserved USD microcost: ${state.budget.llm.actualCostMicros}/${state.budget.llm.reservedCostMicros}\nLLM uncertain: ${state.budget.llm.uncertain}\n\n${report.limitations.join("\n")}\n`;
 }

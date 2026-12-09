@@ -15,6 +15,14 @@ async function fingerprint(path: string | undefined) {
   }
 }
 
+/** A local byte identity, not an attestation of a DLL already loaded in another process. */
+export async function assertPinnedNativeEngine(env: NodeJS.ProcessEnv, version: string) {
+  if (env.OSENGINE_TESTER_ISOLATED !== "1" || !/^[^+]+\+sha256:[0-9a-f]{64}$/.test(version))
+    throw Error("Pinned isolated native engine version is required");
+  const hash = await fingerprint(env.OSENGINE_BINARY_FILE);
+  if (!hash || !version.endsWith(`+sha256:${hash}`)) throw Error("Pinned native engine hash mismatch");
+}
+
 export async function saveExperimentProvenance(
   folder: string,
   env: NodeJS.ProcessEnv,

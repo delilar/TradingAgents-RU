@@ -10,6 +10,7 @@ import {
   nativeExecutionPolicySchema,
 } from "./execution-model.js";
 import { getExperimentArtifact } from "./experiment-store.js";
+import { checkDevelopmentArchive } from "./final-registry.js";
 import { registeredProfile } from "./generated-profile.js";
 import { runOptimizerExperiment } from "./optimizer.js";
 import { normalizeOptimizerReport, optimizerGrid, optimizerInput, phaseSchema } from "./optimizer-report.js";
@@ -39,7 +40,12 @@ const equal = (a: unknown, b: unknown, name: string) => {
 };
 
 /** Checks immutable identities before OsEngine can be contacted. Native datasets must already exist. */
-export async function verifyArcExecutionIdentity(env: NodeJS.ProcessEnv, root: string, job: ArcJob) {
+export async function verifyArcExecutionIdentity(
+  env: NodeJS.ProcessEnv,
+  root: string,
+  job: ArcJob,
+  validationGeneratedId?: string,
+) {
   const p = job.plan,
     e = execution.parse(p.execution);
   equal(
@@ -58,8 +64,21 @@ export async function verifyArcExecutionIdentity(env: NodeJS.ProcessEnv, root: s
   equal(hash(await readFile(datasetPath)), p.datasetVersion, "dataset hash");
   const engineHash = hash(await readFile(env.OSENGINE_BINARY_FILE));
   if (!p.engineVersion.endsWith(`+${engineHash}`)) throw new Error("Preregistered engine hash mismatch");
-  const generatedId = typeof p.payload.generated_id === "string" ? p.payload.generated_id : undefined;
-  const generated = generatedId ? await registeredProfile(root, generatedId) : undefined;
+  if (validationGeneratedId && p.kind !== "validation")
+    throw Error("Generated calibration identity override is validation-only");
+  let generatedId =
+    typeof p.payload.generated_id === "string" ? p.payload.generated_id : validationGeneratedId;
+  if (p.kind === "validation" && typeof p.payload.calibration_run === "string") {
+    if (!(await checkDevelopmentArchive(root, p.payload.calibration_run)))
+      throw Error("Archived development calibration required");
+    const calibration = optimizerInput.parse(
+      await getExperimentArtifact(root, p.payload.calibration_run, "request.json"),
+    );
+    if (generatedId && generatedId !== calibration.generated_id)
+      throw Error("Generated validation identity conflicts with archived calibration");
+    generatedId = calibration.generated_id;
+  }
+  const generated = generatedId ? await registeredProfile(root, generatedId, env) : undefined;
   const strategyPath =
     generated?.source ??
     (env.OSENGINE_STRATEGY_DIR
@@ -136,13 +155,15 @@ async function verifyArchivedIdentity(root: string, experimentId: string, job: A
   }
 }
 
-async function validationSpec(root: string, job: ArcJob) {
+async function validationSpec(env: NodeJS.ProcessEnv, root: string, job: ArcJob) {
   const p = job.plan,
     input = validationInput.parse(p.payload),
     e = execution.parse(p.execution);
   equal({ from: input.from, to: input.to }, { from: p.from, to: p.to }, "validation window");
   if (p.timeframe !== "Day" || p.estimatedPasses !== 3)
     throw new Error("Validation requires daily timeframe and three reserved stress passes");
+  if (!(await checkDevelopmentArchive(root, input.calibration_run)))
+    throw Error("Archived development calibration required");
   const spec = optimizerInput.parse(await getExperimentArtifact(root, input.calibration_run, "request.json"));
   equal(
     {
@@ -191,7 +212,7 @@ async function validationSpec(root: string, job: ArcJob) {
   );
   // Source resolution must use the generated id from calibration too.
   if (spec.generated_id) {
-    const profile = await registeredProfile(root, spec.generated_id);
+    const profile = await registeredProfile(root, spec.generated_id, env);
     equal(profile.strategy, p.strategy, "generated calibration identity");
     equal(hash(await readFile(profile.source)), p.strategyVersion, "generated calibration source");
   }
@@ -204,14 +225,21 @@ export async function executeArcJob(
   root: string,
   job: ArcJob,
 ): Promise<ArcExecutionResult> {
+  job.signal?.throwIfAborted();
+  if (job.plan.kind === "generation_cycle")
+    throw Error(
+      "Generated compound ARC requires the dedicated verified adapter; production execution unavailable",
+    );
   if (job.plan.kind === "allocation")
     throw new Error(
       "Allocation requires separately validated ACCEPT candidates and portfolio preregistration",
     );
-  await verifyArcExecutionIdentity(env, root, job);
+  const identity = await verifyArcExecutionIdentity(env, root, job);
+  const pinned = { expectedDataset: { path: identity.datasetPath, version: job.plan.datasetVersion } };
+  job.signal?.throwIfAborted();
   if (job.plan.kind === "optimization") {
     const input = checkedOptimizerPlan(job),
-      result = await runOptimizerExperiment(env, input, root);
+      result = await runOptimizerExperiment(env, input, root, job.signal, pinned);
     await verifyArchivedIdentity(root, result.run, job);
     const actualPasses = reconcileOptimizerPasses(
       await getExperimentArtifact(root, result.run, "osoptimizer-report.json"),
@@ -221,6 +249,7 @@ export async function executeArcJob(
     return {
       experimentId: result.run,
       actualPasses,
+      actualInvocations: 1,
       verdict: "NEEDS_MORE_TESTING",
       findings: [
         {
@@ -232,8 +261,12 @@ export async function executeArcJob(
     };
   }
   if (job.plan.kind === "validation") {
-    const input = await validationSpec(root, job),
-      result = await runValidation(env, input, root, undefined, true);
+    const input = await validationSpec(env, root, job);
+    job.signal?.throwIfAborted();
+    const result = await runValidation(env, input, root, job.signal, true, {
+      ...pinned,
+      expectedEngineVersion: job.plan.engineVersion,
+    });
     if (result.scenarios.length !== 3 || result.scenarios.some((s) => s.status !== "completed"))
       throw new Error(
         `Validation ${result.run} has incomplete stress runs; reconcile attempted passes before resume`,
@@ -243,6 +276,7 @@ export async function executeArcJob(
     return {
       experimentId: result.run,
       actualPasses: 3,
+      actualInvocations: 3,
       verdict: result.verdict === "ACCEPT" ? "NEEDS_MORE_TESTING" : result.verdict,
       findings: [
         {
@@ -285,12 +319,14 @@ export async function executeArcJob(
   if (!input.generated_id) equal(input.strategy ?? "IntersectionOfTwoEma", p.strategy, "tester strategy");
   equal({ fast: input.fast, slow: input.slow }, p.parameters, "tester parameters");
   if (p.estimatedPasses !== 1) throw new Error("Tester must reserve exactly one pass");
-  const result = await runTesterExperiment(env, input, root);
+  job.signal?.throwIfAborted();
+  const result = await runTesterExperiment(env, input, root, job.signal, pinned);
   await verifyArchivedIdentity(root, result.run, job);
   const eqa = result.independent_equity;
   return {
     experimentId: result.run,
     actualPasses: 1,
+    actualInvocations: 1,
     verdict: "NEEDS_MORE_TESTING",
     findings: [
       {
