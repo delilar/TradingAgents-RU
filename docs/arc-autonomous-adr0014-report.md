@@ -22,6 +22,19 @@ Windows: 752 tests, 746 pass / 6 skip / 0 fail; production build and typecheck s
 
 Cross-review corrections: V3 replay rejects pre-fill cumulative volume inconsistent with totals; runtime no longer charges negative development or silently exceeds combined token caps; stage scheduling includes aggregate limits; Windows deadline watchdog covers process creation; a separate independent invocation/iteration reserve protects local headroom but cannot transfer to final campaigns; compound enforces cross-campaign depth, frozen manifest, post-insert hypothesis identity and absolute deadline. Archive evidence is read-only. See focused reports.
 
+## Финальная трёхплатформенная приёмка
+
+Source revision 170b35b, separate [CI branch](https://github.com/delilar/TradingAgents-RU/tree/codex/arc-autonomous-ci-2026-12-09). [GitHub CI 48332056664](https://github.com/delilar/TradingAgents-RU/actions/runs/48332056664) all three success. [Machine-readable evidence](evidence/arc-autonomous-adr0014-regression.json).
+
+| Platform            | Passed | Skipped | Failed |
+| ------------------- | -----: | ------: | -----: |
+| Local Windows final |    746 |       6 |      0 |
+| GitHub Windows      |    744 |       8 |      0 |
+| GitHub Linux        |    732 |      20 |      0 |
+| GitHub macOS        |    732 |      20 |      0 |
+
+Hosted Windows first exposed a canonical path false negative in the existing pinned OsData test. Fix 170b35b preserves exact derived path, realpath, engine pin and SHA verification, adds a junction regression; repeated Windows 746/6 and final all-platform CI green. Build, typecheck, lint (0 errors), compile and smoke all passed. Platform-specific and local resource skips differ by environment. Paper protocol hash still unchanged; observed values in evidence are a read-only interim snapshot, not endurance admission.
+
 ## Остатки исходных этапов
 
 ARC-6 FINAL-REAL-01 and EXEC-SBER-50S require trusted sufficient real evidence (no rerun or development against closed Holdout). ARC-7 real native multi-family adaptive and non-reproducible topology remain partial. ARC-8 PA-REAL-01 waits independently validated ACCEPT; the shared ledger path remains technically tested. ARC-9 underlying UI/CLI support expanded; operational comparison is not a quantitative ranking. ARC-10 full new market campaign depends on dedicated native tester ownership and verified pins; mock pilot is distinct. ARC-11 current local and CI results recorded separately, endurance pending. Absence of ACCEPT is not a technical blocker.

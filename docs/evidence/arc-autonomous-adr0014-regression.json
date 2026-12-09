@@ -1,0 +1,125 @@
+{
+  "date": "2026-12-09",
+  "baseline": {
+    "commit": "189da5156910904704c41a9e564da5441733463f",
+    "windows": {
+      "pass": 726,
+      "skip": 6
+    },
+    "linux": {
+      "pass": 713,
+      "skip": 19
+    },
+    "lint_errors": 0,
+    "checkpoint_sha256": "b845ff908b7317b45fb1c695db2fe605f027b00502213390037e465a9bc9ac05",
+    "experiment": 140,
+    "arc_statistical_trial": 140,
+    "artifact": 947
+  },
+  "source_commit": "170b35ba1be89aef40bf6042dfe5e776e9eb01b7",
+  "ci_commit": "170b35ba1be89aef40bf6042dfe5e776e9eb01b7",
+  "ci_branch": "codex/arc-autonomous-ci-2026-12-09",
+  "ci_run": 48332056664,
+  "local_regression": {
+    "windows": {
+      "tests": 752,
+      "pass": 746,
+      "skip": 6,
+      "fail": 0,
+      "typecheck": true,
+      "build": true,
+      "compile": true,
+      "smoke": true
+    },
+    "linux": {
+      "tests": 752,
+      "pass": 732,
+      "skip": 20,
+      "fail": 0,
+      "typecheck": true,
+      "build": true,
+      "compile": true,
+      "smoke": true,
+      "revision": "401b7d2 (before canonical path fix); final Linux CI independently green"
+    },
+    "lint": {
+      "errors": 0,
+      "warnings": 318,
+      "infos": 186
+    }
+  },
+  "archive": {
+    "experiment": 140,
+    "arc_statistical_trial": 140,
+    "artifact": 947,
+    "original_rows_verified": true,
+    "integrity": "ok",
+    "foreign_key_errors": 0,
+    "new_real_experiments": 0
+  },
+  "paper": {
+    "protocol_sha256": "f4fa2e45bb205f64921281d6a8fbe3fabdea6e6a96fd9be9983a31e693037758",
+    "protocol_unchanged": true,
+    "status": "PENDING_OPERATIONAL_REVIEW",
+    "wall_hours": 3.4025169444444443,
+    "distinct_quotes": 157,
+    "feed_failures": 25,
+    "reconciled": true
+  },
+  "pilot": {
+    "classification": "TEST_ONLY",
+    "iterations": 3,
+    "simulated_passes": 36,
+    "simulated_invocations": 15,
+    "real_market_runs": 0
+  },
+  "windows_executable_sha256": "debfc6b67363744c7bfb30ff94a1865ee5abf73d493879dc58bcf23a732ace46",
+  "paid_api_calls": 0,
+  "real_orders": 0,
+  "closed_holdout_opened": false,
+  "ci_status": "SUCCESS_ALL_THREE",
+  "ci_previous_path_failure": {
+    "run": 48330425749,
+    "job": 148397109498,
+    "test": "osengine-pinned-osdata",
+    "fix_commit": "170b35b"
+  },
+  "ci_results": {
+    "windows": {
+      "job": 148402940957,
+      "tests": 752,
+      "pass": 744,
+      "skip": 8,
+      "fail": 0,
+      "build": true,
+      "typecheck": true,
+      "lint": true,
+      "compile": true,
+      "smoke": true
+    },
+    "linux": {
+      "job": 148402941069,
+      "tests": 752,
+      "pass": 732,
+      "skip": 20,
+      "fail": 0,
+      "build": true,
+      "typecheck": true,
+      "lint": true,
+      "compile": true,
+      "smoke": true
+    },
+    "macos": {
+      "job": 148402940118,
+      "tests": 752,
+      "pass": 732,
+      "skip": 20,
+      "fail": 0,
+      "build": true,
+      "typecheck": true,
+      "lint": true,
+      "compile": true,
+      "smoke": true
+    }
+  }
+}

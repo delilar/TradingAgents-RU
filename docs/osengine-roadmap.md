@@ -10,7 +10,7 @@
 - GENERATION-TOPOLOGY-01: causal trace; MTF/Pair gate закрыт до независимого воспроизводимого доказательства.
 - ARC-6/8: не открывать финальный Holdout до проверки предпосылок, PA-REAL-01 ожидает ACCEPT, EXEC-SBER-50S ожидает новый адекватный источник.
 - ARC-9: существующий CLI/chat budget/status/report плюс безопасный compare-campaigns; расширение production adaptive operator workflow зависит от ARC-5/7.
-- ARC-11: полная регрессия, PAPER-ENDURANCE-01 отдельно по неизменному протоколу; эксплуатационное подтверждение только по завершении.
+- ARC-11: [CI 48332056664](https://github.com/delilar/TradingAgents-RU/actions/runs/48332056664) Windows/Linux/macOS successful, PAPER-ENDURANCE-01 отдельно по неизменному протоколу; эксплуатационное подтверждение только по завершении.
 
 ## Приёмка OSENGINE-1.0, этапы 0–11 (ADR-0011)
 
