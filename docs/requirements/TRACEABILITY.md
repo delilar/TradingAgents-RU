@@ -9,7 +9,7 @@
 | B ARC-7/10 | Separate PriceChannel template with pinned inputs | Isolated preflight, report B | PREPARED; external dispatch approval |
 | C ARC-1 §§4,13,15 | Existing owner, recovery, compiler and resource provisioner | [Recovery](../arc-recovery-adr0016.md) and associated controlled tests | Controlled only, actual native crash/restart not demonstrated |
 | D ARC-6 | Frozen statistical calibration | [2,000 TEST_ONLY decisions](../arc-statistical-calibration-report-adr0016.md) | TECHNICAL CALIBRATION, external evidence and stress limits remain |
-| E ARC benchmark | Four-arm controlled runner | [12 paired tasks](../arc-controlled-search-report-adr0016.md) | TEST_ONLY; native and real LLM comparison deferred |
+| E ARC benchmark | Four-arm controlled runner | [12 paired tasks, v2](../arc-controlled-search-report-v2-adr0016.md) | TEST_ONLY; native and real LLM comparison deferred |
 | F ARC-4/1 | Controlled structured transport and receipt accounting | [Report](../arc-controlled-search-report-adr0016.md) | PREPARED; no paid calls |
 | G ARC-11 / OSENGINE §22 | Archive integrity and cross-platform regression | [Archive](../evidence/arc-native-replay-archive-adr0016.json), report | 176/176/1265, prior macOS job cancelled; paper pending |
 
