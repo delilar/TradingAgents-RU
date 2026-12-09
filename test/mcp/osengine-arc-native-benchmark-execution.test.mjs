@@ -1,19 +1,30 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import {
+  addHypothesis,
   arcFingerprint,
   assertNativeBenchmarkPlanRegistration,
+  createBudgetGroup,
+  createLinkedCampaign,
+  planCampaign,
+  runCampaign,
+  sharedBudgetStatus,
 } from "../../dist/integrations/osengine/arc-core.js";
 import {
+  assertNativeBenchmarkScriptCatalog,
   buildNativeBenchmarkPassPlan,
   reconcileNativeBenchmarkObservation,
+  reconcileNativeBenchmarkPrestartFailure,
 } from "../../dist/integrations/osengine/arc-native-benchmark-execution.js";
 import {
   benchmarkCandidates,
   benchmarkTasks,
 } from "../../dist/integrations/osengine/arc-native-benchmark-protocol.js";
+import { archiveExperiment } from "../../dist/integrations/osengine/experiment-store.js";
 import { verifySingleRobotReport } from "../../dist/integrations/osengine/tester.js";
 
 const experimentId = "ta_" + "a".repeat(32);
@@ -274,4 +285,219 @@ test("fixed candidate screening and three exact stressed development plans each 
     () => buildNativeBenchmarkPassPlan({ ...input, phase: "DISCOVERY", capital: 1 }, "group"),
     /frozen/,
   );
+});
+
+test("catalog gate requires native Script registrations and exact runtime copies", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "arc-native-catalog-"));
+  try {
+    const bin = join(dir, "bin"),
+      source = join(dir, "reviewed"),
+      runtime = join(bin, "Custom", "Robots");
+    await mkdir(source, { recursive: true });
+    await mkdir(runtime, { recursive: true });
+    const strategies = [
+      "IntersectionOfTwoEma",
+      "CountertrendBollinger",
+      "BreakMomentum",
+      "BreakPriceChannel",
+    ];
+    await writeFile(
+      join(bin, "BotsDescription.txt"),
+      strategies.map((name) => name + "&description&Script&&Simple 1*&").join("\n"),
+    );
+    for (const name of strategies) await writeFile(join(source, name + ".cs"), name);
+    await assert.rejects(assertNativeBenchmarkScriptCatalog(bin, source), /ENOENT/);
+    for (const name of strategies) await writeFile(join(runtime, name + ".cs"), name);
+    await assertNativeBenchmarkScriptCatalog(bin, source);
+    await writeFile(join(runtime, strategies[0] + ".cs"), "wrong");
+    await assert.rejects(assertNativeBenchmarkScriptCatalog(bin, source), /differs/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("uncertain missing-script archive and closed owned receipt settle zero then authorize one same-budget retry", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "arc-native-prestart-")),
+    runs = join(dir, "runs"),
+    groupId = "benchmark-group";
+  try {
+    const engineHash = "a".repeat(64);
+    const config = {
+      name: "TEST_ONLY recovery",
+      request: "Verify exact missing script failure archive",
+      mode: "STRATEGY_DISCOVERY",
+      market: "MOEX",
+      instruments: ["SBER"],
+      timeframes: ["Day"],
+      protocol: {
+        id: "TEST_ONLY",
+        version: 1,
+        discovery: { from: "2024-01-01", to: "2025-12-30" },
+        development: { from: "2026-01-12", to: "2026-04-30" },
+        holdout: null,
+        data_source: "TEST_ONLY",
+        dataset_version: "fixture",
+        engine_version: "v1+sha256:" + engineHash,
+        commission_percent: 0.05,
+        slippage_steps: 1,
+        benchmark: "cash",
+        min_closed_trades: 50,
+        max_drawdown_percent: 10,
+        min_profit_factor: 1.2,
+        require_sealed_holdout: false,
+        require_cost_stress: true,
+        multiple_testing_control: true,
+      },
+      budget: {
+        maxHypotheses: 3,
+        maxExperimentRuns: 3,
+        maxBacktestPasses: 3,
+        maxIterations: 3,
+        maxWallTimeHours: 1,
+        maxHypothesisDepth: 0,
+      },
+      execution: { liveTradingEnabled: false, maxConcurrentOsEngineJobs: 1 },
+    };
+    await createBudgetGroup(runs, groupId, config.budget);
+    const comparisonId = "b".repeat(64),
+      campaign = await createLinkedCampaign(runs, groupId, "native-benchmark/" + comparisonId, config);
+    const hypothesis = {
+      title: "Reviewed candidate",
+      family: "trend",
+      mechanism: "Reviewed frozen native strategy",
+      features: ["EMA"],
+      entryRule: "cross above",
+      exitRule: "cross below",
+      falsification: "No benefit after costs",
+      requiredData: ["Pinned data"],
+      author: "TEST_ONLY",
+      modelVersion: null,
+      promptVersion: null,
+      sources: [],
+      evidence: "USER_HYPOTHESIS",
+    };
+    const h = await addHypothesis(runs, campaign.id, hypothesis);
+    const f = fixture(),
+      plan = {
+        ...f.plan,
+        hypothesisId: h.id,
+        strategyVersion: "fixture",
+        ticker: "SBER",
+        timeframe: "Day",
+        from: "2024-01-01",
+        to: "2025-12-30",
+        datasetVersion: "fixture",
+        engineVersion: config.protocol.engine_version,
+        parameters: { fast: 5, slow: 15 },
+        execution: { comparison_id: comparisonId },
+        commissionPercent: 0.05,
+        slippageSteps: 1,
+      };
+    const db = new DatabaseSync(join(dir, "experiments.sqlite"));
+    db.exec(
+      "CREATE TABLE arc_native_benchmark_pass(campaign_id TEXT PRIMARY KEY,group_id TEXT,plan_hash TEXT,comparison_id TEXT)",
+    );
+    db.prepare("INSERT INTO arc_native_benchmark_pass VALUES(?,?,?,?)").run(
+      campaign.id,
+      groupId,
+      arcFingerprint(plan),
+      comparisonId,
+    );
+    db.close();
+    const [job] = await planCampaign(runs, campaign.id, [plan]);
+    const failed = join(runs, experimentId),
+      reason = "wiki_robot_info: Robot 'IntersectionOfTwoEma' not found";
+    await mkdir(failed, { recursive: true });
+    await writeFile(
+      join(failed, "failure.json"),
+      JSON.stringify({ status: "failed", step: "wiki_robot_info", reason }),
+    );
+    await writeFile(
+      join(failed, "submitted-request.json"),
+      JSON.stringify({ strategy: plan.strategy, spec: plan.payload }),
+    );
+    await archiveExperiment(runs, experimentId);
+    await runCampaign(runs, campaign.id, async () => {
+      throw Error(`OsTester (wiki_robot_info): ${reason}. Check ${failed}`);
+    });
+    assert.equal((await sharedBudgetStatus(runs, groupId)).native.reservedPasses, 1);
+    const receipt = join(dir, "closed.json");
+    const closure = {
+      version: 2,
+      controllerId: groupId,
+      attempt: "70f661cf-aa06-42d2-acd5-e7139f2b9a7f",
+      mode: "IsTester",
+      jobEmpty: true,
+      dllSha256: engineHash,
+      closedAt: new Date(Date.now() + 1000).toISOString(),
+    };
+    await writeFile(receipt, JSON.stringify({ ...closure, jobEmpty: false }));
+    const permitReason = "Explicitly review missing script and authorize one same identity retry";
+    await assert.rejects(
+      reconcileNativeBenchmarkPrestartFailure(
+        runs,
+        groupId,
+        campaign.id,
+        job.id,
+        experimentId,
+        permitReason,
+        receipt,
+      ),
+    );
+    assert.equal((await sharedBudgetStatus(runs, groupId)).native.reservedPasses, 1);
+    await writeFile(receipt, JSON.stringify(closure));
+    const auth = await reconcileNativeBenchmarkPrestartFailure(
+      runs,
+      groupId,
+      campaign.id,
+      job.id,
+      experimentId,
+      permitReason,
+      receipt,
+    );
+    assert.equal(auth.sourceJob, job.id);
+    const usage = (await sharedBudgetStatus(runs, groupId)).native;
+    assert.equal(usage.actualPasses, 0);
+    assert.equal(usage.reservedPasses, 0);
+    assert.equal(usage.actualInvocations, 0);
+    const retry = await createLinkedCampaign(
+      runs,
+      groupId,
+      "native-benchmark/" + comparisonId + "/retry",
+      config,
+    );
+    const retryH = await addHypothesis(runs, retry.id, hypothesis),
+      retryPlan = { ...plan, hypothesisId: retryH.id };
+    const retryDb = new DatabaseSync(join(dir, "experiments.sqlite"));
+    retryDb.exec(
+      "CREATE TABLE arc_native_benchmark_retry(source_campaign_id TEXT,campaign_id TEXT,plan_hash TEXT,authorization_id TEXT)",
+    );
+    retryDb
+      .prepare("INSERT INTO arc_native_benchmark_retry VALUES(?,?,?,?)")
+      .run(campaign.id, retry.id, arcFingerprint(retryPlan), auth.authorizationId);
+    retryDb.close();
+    const [newJob] = await planCampaign(runs, retry.id, [retryPlan]);
+    assert.equal(newJob.reused, false);
+    await runCampaign(runs, retry.id, async () => ({
+      actualPasses: 1,
+      actualInvocations: 1,
+      experimentId: "ta_" + "b".repeat(32),
+      verdict: "NEEDS_MORE_TESTING",
+    }));
+    assert.equal((await sharedBudgetStatus(runs, groupId)).native.actualPasses, 1);
+    await assert.rejects(
+      reconcileNativeBenchmarkPrestartFailure(
+        runs,
+        groupId,
+        campaign.id,
+        job.id,
+        experimentId,
+        permitReason,
+        receipt,
+      ),
+      /uncertain/,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

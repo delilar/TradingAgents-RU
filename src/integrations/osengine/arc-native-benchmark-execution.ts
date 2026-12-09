@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { isAbsolute } from "node:path";
+import { createHash } from "node:crypto";
+import { lstat, readFile } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
 import {
   type ArcConfig,
@@ -8,9 +12,11 @@ import {
   addHypothesis,
   arcConfig,
   arcFingerprint,
+  authorizePrestartRetry,
   campaignStatus,
   createLinkedCampaign,
   planCampaign,
+  recoverCampaign,
   runCampaign,
   sharedBudgetStatus,
 } from "./arc-core.js";
@@ -40,6 +46,7 @@ import {
 } from "./execution-model.js";
 import { getExperiment, getExperimentArtifact } from "./experiment-store.js";
 import { financialMetrics } from "./quant-foundation.js";
+import { researchAxes, researchStrategies } from "./research-strategies.js";
 import { testerInput, verifySingleRobotReport } from "./tester.js";
 import { realizedEquity } from "./validation.js";
 
@@ -104,7 +111,16 @@ CREATE TABLE IF NOT EXISTS arc_native_benchmark_pass(
   observation TEXT, UNIQUE(group_id,task_id,arm,candidate_id,phase)
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS arc_native_benchmark_one_stress
-ON arc_native_benchmark_pass(group_id,task_id,arm,phase) WHERE phase!='DISCOVERY';`;
+ON arc_native_benchmark_pass(group_id,task_id,arm,phase) WHERE phase!='DISCOVERY';
+CREATE TABLE IF NOT EXISTS arc_native_benchmark_retry(
+  source_campaign_id TEXT PRIMARY KEY REFERENCES arc_native_benchmark_pass(campaign_id),
+  campaign_id TEXT NOT NULL UNIQUE REFERENCES arc_campaign(id),
+  plan_hash TEXT NOT NULL, authorization_id TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TABLE IF NOT EXISTS arc_native_benchmark_catalog_check(
+  group_id TEXT NOT NULL REFERENCES arc_budget_group(id), created_at TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(group_id,evidence_hash)
+) STRICT;`;
 
 /**
  * One physical pass per exact spec. Paired repeated identities have distinct comparison IDs
@@ -395,8 +411,9 @@ export async function nativeBenchmarkEvidenceCampaigns(
   return arcDb(runs, (db) => {
     db.exec(schema);
     return db
-      .prepare(`SELECT p.campaign_id,p.observation FROM arc_native_benchmark_pass p
-      JOIN arc_job j ON j.campaign_id=p.campaign_id
+      .prepare(`SELECT COALESCE(r.campaign_id,p.campaign_id) AS campaign_id,p.observation FROM arc_native_benchmark_pass p
+      LEFT JOIN arc_native_benchmark_retry r ON r.source_campaign_id=p.campaign_id
+      JOIN arc_job j ON j.campaign_id=COALESCE(r.campaign_id,p.campaign_id)
       JOIN arc_ledger l ON l.job_id=j.id
       WHERE p.group_id=? AND p.task_id=? AND p.arm=? AND p.observation IS NOT NULL
       AND j.state='COMPLETED' AND j.actual_passes=1 AND l.actual_passes=1
@@ -407,6 +424,123 @@ export async function nativeBenchmarkEvidenceCampaigns(
         observation: JSON.parse(String(row.observation)) as BenchmarkObservation,
       }));
   });
+}
+
+/** Explicit operator reconciliation for the narrowly proven missing-script pre-start failure.
+ * No native operation, artifact edit, synthetic observation, or automatic retry is performed.
+ */
+export async function reconcileNativeBenchmarkPrestartFailure(
+  runs: string,
+  groupId: string,
+  campaignId: string,
+  jobId: string,
+  experimentId: string,
+  reason: string,
+  ownedClosedReceiptPath: string,
+) {
+  runId.parse(experimentId);
+  z.string().trim().min(20).max(2000).parse(reason);
+  if (!isAbsolute(ownedClosedReceiptPath)) throw Error("Absolute archived owned closure receipt required");
+  const c = await campaignStatus(runs, campaignId);
+  const job = c.jobs.find((entry) => entry.id === jobId);
+  if (
+    !job ||
+    c.jobs.length !== 1 ||
+    c.state !== "PAUSED" ||
+    job.state !== "UNCERTAIN" ||
+    c.sharedBudget?.groupId !== groupId ||
+    !c.sharedBudget.logicalKey.startsWith("native-benchmark/")
+  )
+    throw Error("Expected one original uncertain native benchmark job");
+  const receiptRaw = JSON.parse(await readFile(ownedClosedReceiptPath, "utf8"));
+  const receipt = z
+    .object({
+      version: z.literal(2),
+      controllerId: z.literal(groupId),
+      attempt: z.uuid(),
+      mode: z.literal("IsTester"),
+      jobEmpty: z.literal(true),
+      dllSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      closedAt: z.iso.datetime(),
+    })
+    .parse(receiptRaw);
+  if (!c.config.protocol.engine_version.endsWith("+sha256:" + receipt.dllSha256))
+    throw Error("Closed owned engine differs from original pinned binary");
+  const meta = await getExperiment(runs, experimentId);
+  const createdAt = z.object({ created_at: z.iso.datetime() }).parse(meta).created_at;
+  if (
+    meta.kind !== "backtest" ||
+    meta.status !== "failed" ||
+    Date.parse(receipt.closedAt) < Date.parse(createdAt)
+  )
+    throw Error("Missing failed native archive or matching owned closure");
+  compare(
+    meta.files.map((file) => String(file.name)).sort(),
+    ["failure.json", "submitted-request.json"],
+    "prestart archive files",
+  );
+  const failure = z
+    .object({ status: z.literal("failed"), step: z.literal("wiki_robot_info"), reason: z.string() })
+    .parse(await getExperimentArtifact(runs, experimentId, "failure.json"));
+  const submitted = z
+    .object({ strategy: z.string(), spec: z.record(z.string(), z.unknown()) })
+    .parse(await getExperimentArtifact(runs, experimentId, "submitted-request.json"));
+  if (
+    failure.reason !== `wiki_robot_info: Robot '${submitted.strategy}' not found` ||
+    job.error !== `OsTester (wiki_robot_info): ${failure.reason}. Check ${resolve(runs, experimentId)}`
+  )
+    throw Error("Missing-script failure and original uncertain job provenance differ");
+  await arcDb(runs, (db) => {
+    const registration = db
+      .prepare("SELECT group_id FROM arc_native_benchmark_pass WHERE campaign_id=?")
+      .get(campaignId);
+    const charge = db
+      .prepare("SELECT actual_passes,reserved_passes FROM arc_ledger WHERE job_id=? AND campaign_id=?")
+      .get(jobId, campaignId);
+    const lock = db.prepare("SELECT job_id FROM arc_resource WHERE name='osengine'").get();
+    if (
+      registration?.group_id !== groupId ||
+      charge?.actual_passes !== null ||
+      charge.reserved_passes !== 1 ||
+      lock?.job_id !== jobId ||
+      db.prepare("SELECT 1 FROM arc_job WHERE experiment_id=?").get(experimentId)
+    )
+      throw Error("Original uncertain benchmark reservation or archive linkage differs");
+  });
+  const settled = await recoverCampaign(
+    runs,
+    campaignId,
+    async (pending) => {
+      if (
+        pending.id !== jobId ||
+        pending.plan.strategy !== submitted.strategy ||
+        !["screening", "development_backtest"].includes(pending.plan.kind) ||
+        pending.plan.estimatedPasses !== 1
+      )
+        throw Error("Original benchmark job identity differs");
+      compare(submitted.spec, pending.plan.payload, "prestart submitted request");
+      return {
+        experimentId,
+        actualPasses: 0,
+        actualInvocations: 0,
+        verdict: "INVALID_EXPERIMENT",
+        findings: [
+          {
+            type: "NATIVE_PRESTART_FAILURE_RECONCILIATION",
+            failure,
+            reason,
+            archiveHash: arcFingerprint({ submitted, failure }),
+            closedReceiptHash: arcFingerprint(receiptRaw),
+            note: "wiki_robot_info precedes any native tester write/start; not a measured outcome",
+          },
+        ],
+      };
+    },
+    { completeIfSettled: true },
+  );
+  if (settled.state !== "COMPLETED" || settled.jobs[0]?.actual_passes !== 0)
+    throw Error("Prestart settlement failed");
+  return authorizePrestartRetry(runs, jobId, reason);
 }
 
 async function verifiedLlmHypothesis(runs: string, groupId: string, input: NativeBenchmarkPassInput) {
@@ -542,7 +676,33 @@ async function evaluate(
     group.failure
   )
     throw Error("Native benchmark shared authorization mismatch");
-  const campaign = await createLinkedCampaign(runs, groupId, "native-benchmark/" + comparisonId, child);
+  const original = await createLinkedCampaign(runs, groupId, "native-benchmark/" + comparisonId, child);
+  let campaign = original;
+  let retryAuthorization: string | null = null;
+  const originalJob = original.jobs[0];
+  if (original.state === "COMPLETED" && originalJob?.actual_passes === 0) {
+    const auth = await arcDb(runs, (db) =>
+      db
+        .prepare("SELECT id,consumed_job FROM arc_retry_authorization WHERE source_job=?")
+        .get(String(originalJob.id)),
+    );
+    if (
+      !auth ||
+      typeof auth.id !== "string" ||
+      typeof originalJob.result !== "string" ||
+      JSON.parse(originalJob.result).verdict !== "INVALID_EXPERIMENT"
+    )
+      throw Error("Original benchmark prestart job was not explicitly authorized for retry");
+    retryAuthorization = auth.id;
+    campaign = await createLinkedCampaign(
+      runs,
+      groupId,
+      "native-benchmark/" + comparisonId + "/retry",
+      child,
+    );
+    if (auth.consumed_job !== null && !campaign.jobs.some((entry) => entry.id === auth.consumed_job))
+      throw Error("One-shot benchmark retry already consumed elsewhere");
+  }
   const hypothesisBody = {
     title: "Frozen reviewed candidate " + candidate.id,
     family: candidate.strategy,
@@ -564,6 +724,7 @@ async function evaluate(
     parentId: null,
     evolutionReason: null,
   };
+  if (retryAuthorization) compare(original.hypotheses[0]?.body, hypothesisBody, "original retry hypothesis");
   let hypothesis = campaign.hypotheses[0]?.id;
   if (!hypothesis) {
     hypothesis = (await addHypothesis(runs, campaign.id, hypothesisBody)).id;
@@ -572,16 +733,42 @@ async function evaluate(
   await arcDb(runs, (db) =>
     arcTransaction(db, () => {
       db.exec(schema);
-      const old = db.prepare("SELECT * FROM arc_native_benchmark_pass WHERE campaign_id=?").get(campaign.id);
+      const old = db.prepare("SELECT * FROM arc_native_benchmark_pass WHERE campaign_id=?").get(original.id);
       if (old) {
         if (
-          old.plan_hash !== arcFingerprint(plan) ||
+          old.plan_hash !==
+            arcFingerprint({
+              ...barePlan,
+              hypothesisId: retryAuthorization ? original.hypotheses[0]?.id : hypothesis,
+            }) ||
           old.settings_hash !== settingsHash ||
           old.comparison_id !== comparisonId
         )
           throw Error("Native benchmark pass registration changed");
+        if (retryAuthorization) {
+          const retry = db
+            .prepare("SELECT * FROM arc_native_benchmark_retry WHERE source_campaign_id=?")
+            .get(original.id);
+          if (retry) {
+            if (
+              retry.campaign_id !== campaign.id ||
+              retry.authorization_id !== retryAuthorization ||
+              retry.plan_hash !== arcFingerprint(plan)
+            )
+              throw Error("One-shot benchmark retry registration changed");
+          } else {
+            if (old.observation !== null) throw Error("Settled observation cannot begin a retry");
+            db.prepare("INSERT INTO arc_native_benchmark_retry VALUES(?,?,?,?)").run(
+              original.id,
+              campaign.id,
+              arcFingerprint(plan),
+              retryAuthorization,
+            );
+          }
+        }
         return;
       }
+      if (retryAuthorization) throw Error("Original benchmark record is required for retry");
       const rows = db
         .prepare("SELECT * FROM arc_native_benchmark_pass WHERE group_id=? AND task_id=?")
         .all(groupId, task.id);
@@ -660,14 +847,14 @@ async function evaluate(
     arcTransaction(db, () => {
       const old = db
         .prepare("SELECT observation FROM arc_native_benchmark_pass WHERE campaign_id=?")
-        .get(campaign.id);
+        .get(original.id);
       if (!old) throw Error("Missing benchmark pass registration");
       if (old.observation !== null)
         compare(JSON.parse(String(old.observation)), observation, "settled observation");
       else
         db.prepare("UPDATE arc_native_benchmark_pass SET observation=? WHERE campaign_id=?").run(
           JSON.stringify(observation),
-          campaign.id,
+          original.id,
         );
     }),
   );
@@ -675,18 +862,174 @@ async function evaluate(
 }
 
 /** One owned isolated tester session serializes the entire paired study. */
+export async function assertNativeBenchmarkScriptCatalog(bin: string, strategySourceDir: string) {
+  const catalog = (await readFile(join(bin, "BotsDescription.txt"), "utf8"))
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/);
+  for (const strategy of researchStrategies) {
+    const rows = catalog.map((line) => line.split("&")).filter((fields) => fields[0] === strategy);
+    if (rows.length !== 1 || rows[0]?.[2] !== "Script" || !rows[0]?.[4]?.includes("Simple 1*"))
+      throw Error(`Missing reviewed native script catalog entry: ${strategy}`);
+    const name = strategy + ".cs",
+      source = join(strategySourceDir, name),
+      runtime = join(bin, "Custom", "Robots", name);
+    // The catalog alone cannot prove factory registration: these are native scripts, not compiled includes.
+    for (const path of [source, runtime]) {
+      const i = await lstat(path);
+      if (!i.isFile() || i.isSymbolicLink()) throw Error("Reviewed strategy requires a private regular file");
+    }
+    const a = createHash("sha256")
+        .update(await readFile(source))
+        .digest("hex"),
+      b = createHash("sha256")
+        .update(await readFile(runtime))
+        .digest("hex");
+    if (a !== b) throw Error(`Runtime native strategy script differs from reviewed source: ${strategy}`);
+  }
+}
+
+/** Only the four hash-verified private scripts may be instantiated for their wiki metadata.
+ * No native tester write/start or role dispatch is exposed through this session.
+ */
+async function verifyOwnedNativeScriptCatalog(session: OwnedOsEngineSession) {
+  const key = session.env.OSENGINE_MCP_API_KEY,
+    port = Number(session.env.OSENGINE_MCP_PORT);
+  if (!key || port !== session.port) throw Error("Owned native metadata session lacks attestation");
+  const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/api/v2/mcp`), {
+    requestInit: { headers: { "X-Api-Key": key } },
+    fetch: (url, init) =>
+      fetch(url, {
+        ...init,
+        redirect: "error",
+        ...(init?.method === "DELETE" ? { signal: AbortSignal.timeout(3000) } : {}),
+      }),
+  });
+  const client = new Client(
+    { name: "ARC frozen native script metadata preflight", version: "1" },
+    { capabilities: {} },
+  );
+  await session.attest("IsTester");
+  try {
+    await client.connect(transport, { timeout: 8000, signal: session.signal });
+    const read = async (
+      name: "terminal_get_status" | "tester_get_status" | "bot_get_list" | "wiki_robot_info",
+      args: Record<string, unknown> = {},
+    ) => {
+      session.signal.throwIfAborted();
+      await session.attest("IsTester");
+      const answer = await client.callTool({ name, arguments: args }, undefined, {
+        timeout: 25000,
+        signal: session.signal,
+      });
+      if (answer.isError) throw Error(`Owned native script metadata unavailable: ${name}`);
+      const item = Array.isArray(answer.content) ? answer.content[0] : undefined;
+      const text = z.object({ text: z.string() }).safeParse(item);
+      return answer.structuredContent ?? (text.success ? JSON.parse(text.data.text) : null);
+    };
+    const identity = async () => session.verifyTerminal(await read("terminal_get_status"), "IsTester");
+    const requireIdle = async () => {
+      await identity();
+      const bots = await read("bot_get_list");
+      const list = z.union([z.array(z.unknown()), z.object({ bots: z.array(z.unknown()) })]).parse(bots);
+      if ((Array.isArray(list) ? list : list.bots).length !== 0)
+        throw Error("Owned metadata requires empty historical terminal");
+      const status = z
+        .object({
+          regime: z.string(),
+          progress_percent: z.number().optional(),
+          is_already_started: z.boolean().optional(),
+        })
+        .parse(await read("tester_get_status"));
+      if (
+        status.regime !== "NotActive" &&
+        !(status.regime === "Pause" && status.progress_percent === 100 && status.is_already_started === false)
+      )
+        throw Error("Owned metadata requires idle tester");
+    };
+    await requireIdle();
+    const strategies = [];
+    for (const strategy of researchStrategies) {
+      await identity();
+      const info = z
+        .object({
+          class_name: z.literal(strategy),
+          location: z.literal("Script"),
+          sources: z.array(z.object({ type: z.literal("Simple"), count: z.literal(1) })).length(1),
+          parameters: z.array(z.object({ name: z.string() })),
+        })
+        .parse(await read("wiki_robot_info", { class_name: strategy, is_script: true }));
+      const names = info.parameters.map((parameter) => parameter.name);
+      for (const name of [
+        "Regime",
+        "Volume type",
+        "Volume",
+        "Order type",
+        "Slippage %",
+        ...researchAxes[strategy],
+      ])
+        if (!names.includes(name))
+          throw Error(`Reviewed strategy parameter unavailable: ${strategy}/${name}`);
+      strategies.push({
+        class_name: strategy,
+        location: info.location,
+        sources: info.sources,
+        parameters: names,
+      });
+      await requireIdle();
+    }
+    return {
+      classification: "OWNED_READONLY_WIKI_METADATA_ONLY",
+      actualBacktestPasses: 0,
+      pid: session.pid,
+      startedAt: session.startedAt,
+      mode: session.mode,
+      strategies,
+    };
+  } finally {
+    await transport.terminateSession().catch(() => {});
+    await client.close().catch(() => {});
+  }
+}
+
 export async function withNativeBenchmarkEvaluator<T>(
   spec: NativeBenchmarkEvaluatorSpec,
   use: (evaluate: NativeBenchmarkEvaluator) => Promise<T>,
 ): Promise<T> {
   if (spec.owned.mode !== "IsTester" || !isAbsolute(spec.strategySourceDir))
     throw Error("Native benchmark requires isolated tester and absolute reviewed strategy source directory");
+  const prior = await lstat(join(spec.owned.profileRoot, "owned-attempt.json")).then(
+    () => true,
+    (error) => {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return false;
+    },
+  );
+  await assertNativeBenchmarkScriptCatalog(
+    prior && spec.owned.reprovision
+      ? spec.owned.reprovision.templateBin
+      : join(spec.owned.profileRoot, "bin"),
+    spec.strategySourceDir,
+  );
   return withOwnedOsEngine(
     spec.owned,
     spec.limits,
     spec.deadline,
     spec.signal ?? new AbortController().signal,
-    async (session) =>
-      use((input) => evaluate(spec.runs, spec.groupId, session, spec.strategySourceDir, input)),
+    async (session) => {
+      await assertNativeBenchmarkScriptCatalog(join(spec.owned.profileRoot, "bin"), spec.strategySourceDir);
+      const catalog = await verifyOwnedNativeScriptCatalog(session);
+      await arcDb(spec.runs, (db) =>
+        arcTransaction(db, () => {
+          db.exec(schema);
+          db.prepare("INSERT INTO arc_native_benchmark_catalog_check VALUES(?,?,?,?)").run(
+            spec.groupId,
+            new Date().toISOString(),
+            arcFingerprint(catalog),
+            JSON.stringify(catalog),
+          );
+        }),
+      );
+      return use((input) => evaluate(spec.runs, spec.groupId, session, spec.strategySourceDir, input));
+    },
   );
 }

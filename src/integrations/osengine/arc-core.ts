@@ -411,14 +411,22 @@ export function assertNativeBenchmarkPlanRegistration(db: DatabaseSync, campaign
   const registered = db.prepare("SELECT name FROM sqlite_master WHERE name='arc_native_benchmark_pass'").get()
     ? db.prepare("SELECT * FROM arc_native_benchmark_pass WHERE campaign_id=?").get(campaignId)
     : undefined;
+  const retry =
+    !registered && db.prepare("SELECT name FROM sqlite_master WHERE name='arc_native_benchmark_retry'").get()
+      ? db
+          .prepare(`SELECT p.group_id,p.comparison_id,r.plan_hash FROM arc_native_benchmark_retry r
+      JOIN arc_native_benchmark_pass p ON p.campaign_id=r.source_campaign_id WHERE r.campaign_id=?`)
+          .get(campaignId)
+      : undefined;
+  const registration = registered ?? retry;
   if (
     !benchmark ||
     !membership ||
     membership.role !== "research" ||
-    !registered ||
-    registered.group_id !== membership.groupId ||
-    registered.plan_hash !== arcFingerprint(plan) ||
-    registered.comparison_id !== plan.execution.comparison_id ||
+    !registration ||
+    registration.group_id !== membership.groupId ||
+    registration.plan_hash !== arcFingerprint(plan) ||
+    registration.comparison_id !== plan.execution.comparison_id ||
     (plan.kind !== "screening" && plan.kind !== "development_backtest") ||
     plan.estimatedPasses !== 1 ||
     plan.execution.final_cohort !== undefined ||
