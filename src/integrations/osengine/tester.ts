@@ -23,6 +23,11 @@ import { archiveExperiment } from "./experiment-store.js";
 import { assertFinalDataAccess, claimHistoricalDataAccess } from "./final-registry.js";
 import { generatedWarmup, registeredProfile } from "./generated-profile.js";
 import { generatedId } from "./generation.js";
+import {
+  configureHistoricalSimpleTabs,
+  type HistoricalTabTool,
+  verifyHistoricalRobot,
+} from "./generation-native-tabs.js";
 import { auditNativeEquity } from "./native-equity.js";
 import { auditNativeFillCoverage } from "./native-slippage-evidence.js";
 import { parseOsDataCandles, prepareOsDataSet } from "./osdata.js";
@@ -213,7 +218,7 @@ export async function runTesterExperiment(
     } while (cursor);
     for (const name of [...READS, ...WRITES])
       if (!inventory.has(name)) throw new Error(`OsEngine does not offer ${name}.`);
-    const invoke = async (name: Op, args: Row = {}) => {
+    const invoke = async (name: Op | HistoricalTabTool, args: Row = {}) => {
       phase.last = name;
       const schema = inventory.get(name)?.inputSchema;
       if (
@@ -370,22 +375,11 @@ export async function runTesterExperiment(
     });
     if (spec.generated_id) await registeredProfile(root, spec.generated_id, env);
     await write("bot_create", { strategy_name: strategy, name: id });
-    const source = await read("bot_get_sources", { bot_id: id });
-    const tabs = source.sources;
-    if (!Array.isArray(tabs) || tabs.length !== 1 || !isRecord(tabs[0]) || typeof tabs[0].name !== "string")
-      throw new Error("The research strategy must expose a single tab.");
-    const tab = tabs[0].name;
-    await write("bot_set_config_tab_simple", {
-      bot_id: id,
-      tab_name: tab,
-      server_type: "Tester",
-      server_full_name: "Tester",
-      portfolio_name: "GodMode",
-      emulator_is_on: true,
-      security_name: data.name,
-      time_frame: timeframe,
-      commission_type: "Percent",
-      commission_value: spec.commission_percent,
+    const target = { mode: "IsTester", bot: id, commission: spec.commission_percent } as const;
+    const [tabConfig] = await configureHistoricalSimpleTabs(invoke, target, {
+      kind: "single",
+      strategy,
+      binding: { security: data.name, timeframe },
     });
     const parameters = profile.parameters;
     await write("bot_set_params", { bot_id: id, parameters });
@@ -403,10 +397,11 @@ export async function runTesterExperiment(
       execution: executionConfig,
       portfolio: await read("tester_portfolio_get_config"),
       charges: await read("tester_charges_get_config"),
-      tab: await read("bot_get_config_tab_simple", { bot_id: id, tab_name: tab }),
+      tab: tabConfig,
       parameters: await invoke("bot_get_params", { bot_id: id }),
     });
     await pause(6000, undefined, cancel);
+    await verifyHistoricalRobot(invoke, target, strategy);
     await write("tester_start", { fast_forward: true });
     let status: Row | undefined;
     for (let i = 0; i < 120; i++) {
@@ -533,7 +528,9 @@ export function verifySingleRobotReport(
     result.robot !== id
   )
     throw new Error("OsTester report does not belong to the requested single robot.");
-  const [source] = Array.isArray(robot.sources) ? robot.sources : [];
+  if (!Array.isArray(robot.sources) || robot.sources.length !== 1)
+    throw new Error("OsTester report must contain exactly one source for the requested robot.");
+  const [source] = robot.sources;
   if (
     !isRecord(source) ||
     source.security !== expected.security ||

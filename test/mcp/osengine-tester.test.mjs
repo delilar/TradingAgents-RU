@@ -112,6 +112,9 @@ test("OsTester results are tied to one robot, instrument and costs and reconcile
     () => verifySingleRobotReport(report, journal, robot, { ...expected, security: "SBERP.txt" }),
     /differs/,
   );
+  const extraSource = structuredClone(report);
+  extraSource.robots[0].sources.push({ ...extraSource.robots[0].sources[0], security: "EXTRA.txt" });
+  assert.throws(() => verifySingleRobotReport(extraSource, journal, robot, expected), /exactly one source/);
   assert.throws(() => verifySingleRobotReport(report, journal, "another", expected), /single robot/);
 });
 

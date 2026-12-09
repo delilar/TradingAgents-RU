@@ -13,6 +13,7 @@ import { saveExperimentProvenance } from "./experiment-provenance.js";
 import { archiveExperiment } from "./experiment-store.js";
 import { assertFinalDataAccess, claimHistoricalDataAccess } from "./final-registry.js";
 import { generatedWarmup, registeredProfile } from "./generated-profile.js";
+import { configureHistoricalSimpleTabs, verifyHistoricalRobot } from "./generation-native-tabs.js";
 import {
   normalizeOptimizerReport,
   optimizerGrid,
@@ -171,23 +172,11 @@ export async function runOptimizerExperiment(
     const bot = row(await call("optimizer_bot_set", { strategy_name: strategy }));
     if (bot.strategy_name !== strategy || bot.is_loaded !== true)
       throw new Error("OsOptimizer did not load the research robot.");
-    const tabs = row(await call("optimizer_bot_tab_get_config")).tabs;
-    const tab = Array.isArray(tabs) && tabs.length === 1 ? row(tabs[0]) : undefined;
-    if (typeof tab?.tab_name !== "string") throw new Error("Expected one configurable robot tab.");
-    const security = `${spec.ticker}.txt`;
-    const tabConfig = row(
-      await call("optimizer_bot_tab_set_config", {
-        tab_name: tab.tab_name,
-        security_name: security,
-        time_frame: "Day",
-      }),
+    const [tabConfig] = await configureHistoricalSimpleTabs(
+      call,
+      { mode: "IsOsOptimizer" },
+      { kind: "single", strategy, binding: { security: `${spec.ticker}.txt`, timeframe: "Day" } },
     );
-    if (
-      tabConfig.tab_type !== "Simple" ||
-      tabConfig.security_name !== security ||
-      tabConfig.time_frame !== "Day"
-    )
-      throw new Error("OsOptimizer tab did not select the requested daily instrument.");
 
     stage = "configure costs and optimization grid";
     const execution = {
@@ -304,6 +293,7 @@ export async function runOptimizerExperiment(
     });
 
     stage = "run OsOptimizer";
+    await verifyHistoricalRobot(call, { mode: "IsOsOptimizer" }, strategy);
     const start = row(await call("optimizer_start"));
     if (start.started !== true)
       throw new Error(`OsOptimizer refused to start: ${JSON.stringify(start.errors ?? [])}`);

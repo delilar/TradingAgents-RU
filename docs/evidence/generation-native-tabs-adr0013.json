@@ -1,0 +1,304 @@
+{
+  "scope": "TEST_ONLY",
+  "archive": "work/arc/arc-runtime-adr0013/topology",
+  "native_version": "2.0.2.0",
+  "native_dll_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+  "fixture_sha256": "279cbd2a2a9d4ff53f668f5dc4bce849329f3b9f0709a056769ea4c7cddb748c",
+  "tester": {
+    "tester-attempt2": {
+      "data_set": "TESTONLY",
+      "capital": 10000,
+      "sources": [
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        },
+        {
+          "security": "FIXB.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        }
+      ],
+      "positions_by_instrument_state": {
+        "FIXA.txt": {
+          "Done": 15,
+          "Open": 1
+        },
+        "FIXB.txt": {
+          "Done": 15,
+          "Open": 1
+        }
+      },
+      "order_count": 62,
+      "fill_count": 62,
+      "cash_after_native_fills_and_position_commissions": "10206.158300",
+      "open_position_count": 2
+    },
+    "adapter-tester": {
+      "data_set": "TESTONLY",
+      "capital": 10000,
+      "sources": [
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        },
+        {
+          "security": "FIXB.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        }
+      ],
+      "positions_by_instrument_state": {
+        "FIXA.txt": {
+          "Done": 15,
+          "Open": 1
+        },
+        "FIXB.txt": {
+          "Done": 15,
+          "Open": 1
+        }
+      },
+      "order_count": 62,
+      "fill_count": 62,
+      "cash_after_native_fills_and_position_commissions": "10206.158300",
+      "open_position_count": 2
+    },
+    "mtf-attempt1": {
+      "data_set": "TESTONLY",
+      "capital": 10000,
+      "sources": [
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        },
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Hour1",
+          "portfolio": "GodMode"
+        }
+      ],
+      "positions_by_instrument_state": {
+        "FIXA.txt": {
+          "Done": 15,
+          "Open": 1
+        }
+      },
+      "order_count": 31,
+      "fill_count": 31,
+      "cash_after_native_fills_and_position_commissions": "10041.196695",
+      "open_position_count": 1
+    },
+    "adapter-mtf": {
+      "data_set": "TESTONLY",
+      "capital": 10000,
+      "sources": [
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        },
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Hour1",
+          "portfolio": "GodMode"
+        }
+      ],
+      "positions_by_instrument_state": {
+        "FIXA.txt": {
+          "Done": 15,
+          "Open": 1
+        }
+      },
+      "order_count": 31,
+      "fill_count": 31,
+      "cash_after_native_fills_and_position_commissions": "10024.565015",
+      "open_position_count": 1
+    },
+    "risk-attempt1": {
+      "data_set": "TESTONLY",
+      "capital": 4000,
+      "sources": [
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        },
+        {
+          "security": "FIXB.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        }
+      ],
+      "positions_by_instrument_state": {},
+      "order_count": 0,
+      "fill_count": 0,
+      "cash_after_native_fills_and_position_commissions": "4000",
+      "open_position_count": 0
+    },
+    "control-secondary": {
+      "data_set": "TESTONLYCONTROL",
+      "capital": 10000,
+      "sources": [
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        },
+        {
+          "security": "FIXB.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        }
+      ],
+      "positions_by_instrument_state": {},
+      "order_count": 0,
+      "fill_count": 0,
+      "cash_after_native_fills_and_position_commissions": "10000",
+      "open_position_count": 0
+    },
+    "control-higher-frame": {
+      "data_set": "TESTONLYCONTROL",
+      "capital": 10000,
+      "sources": [
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Min30",
+          "portfolio": "GodMode"
+        },
+        {
+          "security": "FIXA.txt",
+          "timeframe": "Hour1",
+          "portfolio": "GodMode"
+        }
+      ],
+      "positions_by_instrument_state": {},
+      "order_count": 0,
+      "fill_count": 0,
+      "cash_after_native_fills_and_position_commissions": "10000",
+      "open_position_count": 0
+    }
+  },
+  "optimizer": {
+    "optimizer-attempt2": {
+      "multi_tab": {
+        "InSample": {
+          "2": 120,
+          "3": 120
+        },
+        "OutOfSample": {
+          "2": 36,
+          "3": 36
+        }
+      },
+      "multi_timeframe": {
+        "InSample": {
+          "2": 59,
+          "3": 59
+        },
+        "OutOfSample": {
+          "2": 17,
+          "3": 17
+        }
+      }
+    },
+    "adapter-optimizer": {
+      "multi_tab": {
+        "InSample": {
+          "2": 120,
+          "3": 120
+        },
+        "OutOfSample": {
+          "2": 36,
+          "3": 36
+        }
+      },
+      "multi_timeframe": {
+        "InSample": {
+          "2": 59,
+          "3": 59
+        },
+        "OutOfSample": {
+          "2": 17,
+          "3": 17
+        }
+      }
+    }
+  },
+  "permitted_admission": false,
+  "permitted_production_execution": false,
+  "repeat_comparison": {
+    "multi_tab": {
+      "matching_sorted_fill_rows": 62,
+      "total_each": 62,
+      "identical": true
+    },
+    "multi_timeframe": {
+      "matching_sorted_fill_rows": 16,
+      "total_each": 31,
+      "identical": false
+    }
+  },
+  "expected_failures": {
+    "tester-attempt1": "Error: Streamable HTTP error: Error POSTing to endpoint: <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\"\"http://www.w3.org/TR/html4/strict.dtd\">\r\n<HTML><HEAD><TITLE>Bad Request</TITLE>\r\n<META HTTP-EQUIV=\"Content-Type\" Content=\"text/html; charset=us-ascii\"></HEAD>\r\n<BODY><h2>Bad Request - Invalid Hostname</h2>\r\n<hr><p>HTTP Error 400. The request hostname is invalid.</p>\r\n</BODY></HTML>\r\n",
+    "optimizer-attempt1": {
+      "started": false,
+      "errors": [
+        "Optimization phases are not created. Rebuild phases (optimizer_phases_set)"
+      ]
+    },
+    "pair-optimizer-confirmed": "Error: \"Tab 'OptimizerBotEnginePairTESTONLYGRIDtab0' not found in robot 'EnginePair'\""
+  },
+  "pair_tester_legs": {
+    "sec1_security_name": "FIXA.txt",
+    "sec1_time_frame": "Min30",
+    "sec2_security_name": "FIXB.txt",
+    "sec2_time_frame": "Min30",
+    "sec1_trade_regime": "Off",
+    "sec2_trade_regime": "Off"
+  },
+  "dedicated_process_stopped": true,
+  "focused_tests": {
+    "pass": 24,
+    "fail": 0,
+    "skip": 0
+  },
+  "raw_sha256": {
+    "adapter-mtf.jsonl": "f3f14fa272d41c77a73b266c761c7bae37ae41590d962a922740405be3cc7b0c",
+    "adapter-optimizer-switch.jsonl": "3da97d314f2c719ae621e22823c075b401569eb6914a12fa3545db8d475dcdfd",
+    "adapter-optimizer.jsonl": "c4a8ca53604a9c126caedbf789d5b336ff9761368a1d2d3d84b72892b1b315eb",
+    "adapter-tester.jsonl": "2cd637a3c10f323aadb540a20c118938cea20305db11c166904cf608492c42de",
+    "audit.py": "3b3e64315b42fd3770567641ee72f001c473702f9347ab7ca1c34e1513a7347d",
+    "bin/Data/Set_TESTONLY/FIXA/Hour1/FIXA.txt": "445fbecb61e1812eb8baac993d1dddaee76adc3383285014a8f2191b61e9e5dd",
+    "bin/Data/Set_TESTONLY/FIXA/Min30/FIXA.txt": "d36f76669085e7b4e0b6aee68e799eb83547b66d3b936a29b1c22737e66a76d9",
+    "bin/Data/Set_TESTONLY/FIXB/Min30/FIXB.txt": "88f1c60647bb8baa9d53a00f74e173c3ff165bde1565ee80a25dd1299539d069",
+    "bin/Data/Set_TESTONLYCONTROL/FIXA/Hour1/FIXA.txt": "8cd601c286e89904c6a53a3b5a62d44b8f05fb03ac28cbef4ad9e2639be3ed74",
+    "bin/Data/Set_TESTONLYCONTROL/FIXA/Min30/FIXA.txt": "d36f76669085e7b4e0b6aee68e799eb83547b66d3b936a29b1c22737e66a76d9",
+    "bin/Data/Set_TESTONLYCONTROL/FIXB/Min30/FIXB.txt": "5bf8e13d69cec611c9c37fcb4a4f4f8cb1bea667929a0e20c6af1a07b419e6bf",
+    "bin/Data/Set_TESTONLYGRID/FIXA/Hour1/FIXA.txt": "8fb662c40f983fa931ef84fdbbf5761b48d9c6a29f4d0ec6b95d091a834f44d3",
+    "bin/Data/Set_TESTONLYGRID/FIXA/Min30/FIXA.txt": "60f261fcef123cd088729ef3665de14d81ad11905a58090438ccb1ec985690b0",
+    "bin/Data/Set_TESTONLYGRID/FIXB/Min30/FIXB.txt": "a70b51d631ad50477348e0113abef1e10e144196ff9ae36d291f1fc21d3b8458",
+    "binding-9addf58e-b053-44ea-a75d-f5469d21b63e.json": "cb9aabf20439b7eb1455c64e461c6cca178403e9e5e62842d20deb0beed0f785",
+    "cleanup-state.jsonl": "7185893fdc986d937de3c441bf29141d68a21cd71c88625b949b2a6369f58d42",
+    "control-higher-frame.jsonl": "fbc495787c6031d83a52cb9ac15bcd531ad3eae9feb6c58d6e621438d9f9da80",
+    "control-secondary.jsonl": "a50f1a04005c558444591a4069878b9a0d5249714368d2e4d2c6f08a907dd15c",
+    "data-controls.py": "867e265ef278b677f209ab23eae74756aa870633941caa6eff8b2764763d8f9b",
+    "data-grid.py": "3a611959b920ededb1c38fd665b48cb3b3f1ae798f3d374f7a261e3fcbe6e0ed",
+    "data.py": "1878064caf0b02e9cd101e18f42c811267beccf35b7180dc8b08b636ac8d6949",
+    "focused-tests.txt": "475a5718ada2fbd9975b62c786d3d87ed60a075325c5d21725f50226fa699b5f",
+    "mtf-attempt1.jsonl": "1ab7fbf3190fb2338859e332ea13e7d93c5d15f4d6296229c537d499bb8bbf66",
+    "optimizer-attempt1.jsonl": "6966f949f53c1b149ea98185eb427ab47fa4a012f58641c90e3cca99222b38ff",
+    "optimizer-attempt2.jsonl": "8c022f27335ad776a78376be8190aae9a955e0d8c31a8d638a0b181ed504f147",
+    "optimizer-switch1.jsonl": "16fa2a5250f9a61463aff7faf4262105c617b8bfc9a502b1e32d533d4ebb3d14",
+    "pair-optimizer-confirmed.jsonl": "caf885ffdaa3d7176da1f0d3bd50a8c7d07f2b64017c69e7716f643b9b7a72b2",
+    "pair-optimizer1.jsonl": "7ccde46450153d0395c6b7730426c3578ed584a8a12a95c32edd8045191e93af",
+    "pair-tester1.jsonl": "e0de77239e3d4fd11559334d8690783dc3cb2bcedde8ff4c189904140eb2a7b9",
+    "probe.mjs": "aad57af74d7f36d1b000609a006d9893c2e8a3272527ad07ca4585b2a648f32f",
+    "risk-attempt1.jsonl": "1a9165491a64a7361af40aa59dbe2c6f85e543325ab551bba00e81389aefc085",
+    "stopped.json": "82becd08edb919d034f049939eb86d974a7e9b5ae79749d0d96af6b3b39a2f3b",
+    "tester-attempt1.jsonl": "e9792a2306cd8c5303f2f346a1a27e01ac49218374a4c7cf8e909987097ff979",
+    "tester-attempt2.jsonl": "0489935c6fdfb415c03c1719907ff6a719339de48a750435f43b41a31dc57281"
+  }
+}
