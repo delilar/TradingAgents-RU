@@ -266,3 +266,41 @@ test("loop uses exact partition pin while collection label cannot substitute for
     for (const p of bad.proposals) p.plan.datasetVersion = "frozen-collection-v1";
     await assert.rejects(prepareResearchLoop(runs, c2.id, bad), /frozen research protocol/);
   }));
+
+for (const sparse of [false, true])
+  test("measured pilot changes actual next plan after " + (sparse ? "sparse trades" : "net loss"), () =>
+    fixture(async (runs) => {
+      const cfg = config();
+      cfg.instruments.push("LKOH");
+      const c = await createCampaign(runs, cfg);
+      const input = catalog();
+      input.transform = "MEASURED_CONSTRAINT_V2";
+      const fork = structuredClone(input.proposals[0]);
+      fork.plan.ticker = "LKOH";
+      fork.plan.payload.ticker = "LKOH";
+      input.proposals.push(fork);
+      const order = [];
+      const invoke = async (job) => {
+        order.push([job.plan.strategy, job.plan.ticker]);
+        return {
+          ...rejected(order.length),
+          verdict: "NEEDS_MORE_TESTING",
+          findings: [
+            {
+              metrics: {
+                net_profit: order.length === 1 && !sparse ? -2 : 5,
+                trades: order.length === 1 && sparse ? 1 : 100,
+              },
+            },
+          ],
+        };
+      };
+      const done = await runResearchLoop(runs, c.id, input, invoke);
+      assert.equal(done.loop.status, "STOPPED_NO_MEASURED_FAILURE");
+      assert.deepEqual(order, [
+        ["IntersectionOfTwoEma", "SBER"],
+        sparse ? ["IntersectionOfTwoEma", "LKOH"] : ["CountertrendBollinger", "SBER"],
+      ]);
+      assert.equal(done.campaign.hypotheses[1].body.sources.includes(rejected(1).experimentId), true);
+    }),
+  );

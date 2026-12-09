@@ -59,7 +59,7 @@ function pin(config: ArcConfig, ticker: string, interval: { from: string; to: st
     (p) => p.ticker === ticker && p.timeframe === "Day" && p.from === interval.from && p.to === interval.to,
   )?.dataset_version;
 }
-function canonicalPlan(config: ArcConfig, hypothesisId: string, input: Inputs): ArcPlan {
+export function generationCyclePlan(config: ArcConfig, hypothesisId: string, input: Inputs): ArcPlan {
   const w = input.workflow;
   const g = w.generation,
     c = w.calibration,
@@ -140,7 +140,7 @@ function canonicalPlan(config: ArcConfig, hypothesisId: string, input: Inputs): 
 }
 export function assertGenerationCyclePlan(config: ArcConfig, plan: ArcPlan) {
   const input = arcGenerationCycleInput.parse(plan.payload);
-  same(plan, canonicalPlan(config, plan.hypothesisId, input), "immutable identity");
+  same(plan, generationCyclePlan(config, plan.hypothesisId, input), "immutable identity");
 }
 async function checkPartitions(runs: string, input: Inputs) {
   const w = input.workflow;
@@ -166,7 +166,7 @@ export async function planArcGenerationCycle(
   )
     throw Error("Generation cycle requires an empty DRAFT queue with one frozen hypothesis");
   await checkPartitions(runs, input);
-  return planCampaign(runs, campaignId, [canonicalPlan(campaign.config, hypothesisId, input)]);
+  return planCampaign(runs, campaignId, [generationCyclePlan(campaign.config, hypothesisId, input)]);
 }
 const workflowId = z.string().regex(/^workflow_[0-9a-f]{32}$/);
 const initialId = z.string().regex(/^ta_[0-9a-f]{32}$/);

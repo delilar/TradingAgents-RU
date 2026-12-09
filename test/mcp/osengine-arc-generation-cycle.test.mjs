@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { runArcCommand } from "../../dist/integrations/osengine/arc-command.js";
+import { runCompoundResearchPilot } from "../../dist/integrations/osengine/arc-compound-pilot.js";
 import {
   addHypothesis,
   campaignStatus,
@@ -22,7 +23,8 @@ import {
   developmentDataAllowed,
   recordDataExposure,
 } from "../../dist/integrations/osengine/data-exposure.js";
-import { saveWorkflowReport } from "../../dist/integrations/osengine/experiment-store.js";
+import { listExperiments, saveWorkflowReport } from "../../dist/integrations/osengine/experiment-store.js";
+import { generatedProfile } from "../../dist/integrations/osengine/generated-profile.js";
 
 const disc = { from: "2021-01-01", to: "2022-12-31" },
   dev = { from: "2023-01-01", to: "2023-12-31" };
@@ -124,7 +126,7 @@ async function fixture(t, budget = {}, engineVersion = "fixture") {
       },
     },
   };
-  return { runs, id: c.id, hypId: hyp.id, input };
+  return { runs, id: c.id, hypId: hyp.id, input, cfg };
 }
 test("operator compound route checks native pins before reservation; generic start cannot bypass controller", async (t) => {
   const f = await fixture(t);
@@ -219,161 +221,304 @@ for (const none of [false, true])
   test(`test-only compound archive reconciliation: ${none ? "no eligible candidate" : "all stresses, never ACCEPT"}`, async (t) => {
     const f = await fixture(t);
     await planArcGenerationCycle(f.runs, f.id, f.hypId, f.input);
-    const done = await runArcGenerationCycle(f.runs, f.id, async (w, j) => {
-      const p = j.plan,
-        wid = native("workflow", 1),
-        initial = native("ta", 1),
-        opt = native("opt", 2),
-        val = native("val", 3);
-      const ids = [native("ta", 4), native("ta", 5), native("ta", 6)];
-      const generated = {
-        id: p.parameters.generated_id,
-        class_name: p.strategy,
-        source_sha256: p.strategyVersion.slice(7),
-        execution: "HISTORICAL_ONLY",
-        status: "registered",
-      };
-      await saveWorkflowReport(f.runs, wid, {
-        plan: w,
-        arc_owner: { campaignId: f.id, jobId: j.id },
-        result: { status: "completed", generated, initial, calibration: opt, validation: val },
-      });
-      const wrong = native("workflow", 2);
-      await saveWorkflowReport(f.runs, wrong, {
-        plan: w,
-        arc_owner: { campaignId: f.id, jobId: "job_other" },
-        result: { status: "completed", generated, initial, calibration: opt, validation: val },
-      });
-      await assert.rejects(reconcileArcGenerationCycle(f.runs, p, wrong, j.id), /workflow reservation owner/);
-      const db = new DatabaseSync(join(dirname(f.runs), "experiments.sqlite"));
-      try {
-        function archive(id, kind, window, files, parent = null) {
-          db.prepare("INSERT INTO experiment VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
-            id,
-            kind,
-            "completed",
-            new Date().toISOString(),
-            "SBER",
-            "MOEX",
-            null,
-            p.strategyVersion,
-            p.engineVersion,
-            "V2",
-            window.from,
-            window.to,
-            "Day",
-            "{}",
-            "{}",
-            null,
-            parent,
-          );
-          for (const [name, value] of Object.entries(files)) {
-            const body = JSON.stringify(value);
-            db.prepare("INSERT INTO artifact VALUES(?,?,?,?)").run(
-              id,
-              name,
-              createHash("sha256").update(body).digest("hex"),
-              body,
-            );
-          }
-        }
-        const data = (ver) => ({ ticker: "SBER", timeframe: "Day", sha256: ver.slice(7) });
-        const spec = (win, fast, commission, slippage) => ({
-          ticker: "SBER",
-          ...win,
-          capital: 10000,
-          fast,
-          slow: 30,
-          commission_percent: commission,
-          slippage_steps: slippage,
-          source: "osdata",
-          generated_id: generated.id,
-        });
-        archive(initial, "backtest", disc, {
-          "dataset.json": data(did),
-          "request.json": { strategy: p.strategy, spec: spec(disc, 10, 0.1, 1) },
-        });
-        const phases = [
-          { type: "InSample", time_start: "2021-01-01T00:00:00", time_end: "2021-06-30T00:00:00", days: 180 },
-          {
-            type: "OutOfSample",
-            time_start: "2021-07-01T00:00:00",
-            time_end: "2021-12-31T00:00:00",
-            days: 180,
-          },
-          { type: "InSample", time_start: "2022-01-01T00:00:00", time_end: "2022-06-30T00:00:00", days: 180 },
-          {
-            type: "OutOfSample",
-            time_start: "2022-07-01T00:00:00",
-            time_end: "2022-12-31T00:00:00",
-            days: 180,
-          },
-        ];
-        const row = (fast) => ({
-          parameters: [
-            { name: "fast SMA period", value: fast },
-            { name: "slow SMA period", value: 30 },
-            { name: "Regime", value: "OnlyLong" },
-            { name: "Volume", value: 1 },
-          ],
-          positions_count: none ? 0 : 3,
-          total_profit: 10,
-          total_profit_percent: 0.1,
-          max_draw_down: -1,
-          profit_factor: 2,
-          sharp_ratio: 0.1,
-        });
-        archive(opt, "optimization", disc, {
-          "dataset.json": data(did),
-          "request.json": {
-            ...w.calibration,
-            generated_id: generated.id,
-            hypothesis: w.generation.hypothesis,
-          },
-          "optimizer-config.json": { phases },
-          "osoptimizer-report.json": {
-            is_partial: false,
-            fazes_count: 4,
-            reports_count: none ? 4 : 8,
-            fazes: phases.map((p) => ({
-              ...p,
-              reports: none && p.type === "OutOfSample" ? [] : [row(10), row(11)],
-            })),
-          },
-        });
-        const names = ["base", "higher_commission", "higher_slippage"];
-        archive(
-          val,
-          "validation",
-          dev,
-          {
-            "plan.json": { ...w.control, calibration_run: opt },
-            "summary.json": {
-              status: "completed",
-              calibration_run: opt,
-              verdict: none ? "NEEDS_MORE_TESTING" : "ACCEPT",
-              scenarios: none ? [] : ids.map((run, i) => ({ run, name: names[i], status: "completed" })),
-            },
-          },
-          opt,
-        );
-        if (!none)
-          ids.forEach((id, i) => {
-            archive(id, "backtest", dev, {
-              "dataset.json": data(vid),
-              "request.json": {
-                strategy: p.strategy,
-                spec: spec(dev, 10, i === 1 ? 0.2 : 0.1, i === 2 ? 2 : 1),
-              },
-            });
-          });
-      } finally {
-        db.close();
-      }
-      return wid;
-    });
+    const done = await runArcGenerationCycle(f.runs, f.id, (w, j) => measuredWorkflow(f.runs, w, j, none));
     assert.equal(done.state, "COMPLETED", JSON.stringify(done.jobs));
     assert.equal(done.budget.actualPasses, none ? 5 : 12);
     assert.equal(done.budget.actualInvocations, none ? 2 : 5);
     assert.equal(JSON.parse(done.jobs[0].result).verdict, "NEEDS_MORE_TESTING");
   });
+
+async function measuredWorkflow(runs, w, j, none = false, offset = 0, observed) {
+  const numbered = (prefix, n) => native(prefix, offset + n);
+  const p = j.plan,
+    wid = numbered("workflow", 1),
+    initial = numbered("ta", 1),
+    opt = numbered("opt", 2),
+    val = numbered("val", 3);
+  const ids = [numbered("ta", 4), numbered("ta", 5), numbered("ta", 6)];
+  const generated = {
+    id: p.parameters.generated_id,
+    class_name: p.strategy,
+    source_sha256: p.strategyVersion.slice(7),
+    execution: "HISTORICAL_ONLY",
+    status: "registered",
+  };
+  await saveWorkflowReport(runs, wid, {
+    plan: w,
+    arc_owner: { campaignId: j.campaignId, jobId: j.id },
+    result: { status: "completed", generated, initial, calibration: opt, validation: val },
+  });
+  const wrong = numbered("workflow", 2);
+  await saveWorkflowReport(runs, wrong, {
+    plan: w,
+    arc_owner: { campaignId: j.campaignId, jobId: "job_other" },
+    result: { status: "completed", generated, initial, calibration: opt, validation: val },
+  });
+  await assert.rejects(reconcileArcGenerationCycle(runs, p, wrong, j.id), /workflow reservation owner/);
+  const db = new DatabaseSync(join(dirname(runs), "experiments.sqlite"));
+  try {
+    function archive(id, kind, window, files, parent = null) {
+      db.prepare("INSERT INTO experiment VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
+        id,
+        kind,
+        "completed",
+        new Date().toISOString(),
+        w.calibration.ticker,
+        "MOEX",
+        null,
+        p.strategyVersion,
+        p.engineVersion,
+        "V2",
+        window.from,
+        window.to,
+        "Day",
+        "{}",
+        "{}",
+        null,
+        parent,
+      );
+      for (const [name, value] of Object.entries(files)) {
+        const body = JSON.stringify(value);
+        db.prepare("INSERT INTO artifact VALUES(?,?,?,?)").run(
+          id,
+          name,
+          createHash("sha256").update(body).digest("hex"),
+          body,
+        );
+      }
+    }
+    const data = (ver) => ({ ticker: w.calibration.ticker, timeframe: "Day", sha256: ver.slice(7) });
+    const spec = (win, fast, commission, slippage) => ({
+      ticker: w.calibration.ticker,
+      ...win,
+      capital: 10000,
+      fast,
+      slow: 30,
+      commission_percent: commission,
+      slippage_steps: slippage,
+      source: "osdata",
+      generated_id: generated.id,
+    });
+    archive(initial, "backtest", disc, {
+      "dataset.json": data(did),
+      "request.json": { strategy: p.strategy, spec: spec(disc, 10, 0.1, 1) },
+    });
+    const phases = [
+      { type: "InSample", time_start: "2021-01-01T00:00:00", time_end: "2021-06-30T00:00:00", days: 180 },
+      {
+        type: "OutOfSample",
+        time_start: "2021-07-01T00:00:00",
+        time_end: "2021-12-31T00:00:00",
+        days: 180,
+      },
+      { type: "InSample", time_start: "2022-01-01T00:00:00", time_end: "2022-06-30T00:00:00", days: 180 },
+      {
+        type: "OutOfSample",
+        time_start: "2022-07-01T00:00:00",
+        time_end: "2022-12-31T00:00:00",
+        days: 180,
+      },
+    ];
+    const row = (fast) => ({
+      parameters: [
+        { name: generatedProfile(generated.id).axes[0], value: fast },
+        { name: generatedProfile(generated.id).axes[1], value: 30 },
+        { name: "Regime", value: "OnlyLong" },
+        { name: "Volume", value: 1 },
+      ],
+      positions_count: none ? 0 : 3,
+      total_profit: 10,
+      total_profit_percent: 0.1,
+      max_draw_down: -1,
+      profit_factor: 2,
+      sharp_ratio: 0.1,
+    });
+    archive(opt, "optimization", disc, {
+      "dataset.json": data(did),
+      "request.json": {
+        ...w.calibration,
+        generated_id: generated.id,
+        hypothesis: w.generation.hypothesis,
+      },
+      "optimizer-config.json": { phases },
+      "osoptimizer-report.json": {
+        is_partial: false,
+        fazes_count: 4,
+        reports_count: none ? 4 : 8,
+        fazes: phases.map((p) => ({
+          ...p,
+          reports: none && p.type === "OutOfSample" ? [] : [row(10), row(11)],
+        })),
+      },
+    });
+    const names = ["base", "higher_commission", "higher_slippage"];
+    archive(
+      val,
+      "validation",
+      dev,
+      {
+        "plan.json": { ...w.control, calibration_run: opt },
+        "summary.json": {
+          status: "completed",
+          calibration_run: opt,
+          verdict: none ? "NEEDS_MORE_TESTING" : observed ? "REJECT" : "ACCEPT",
+          scenarios: none
+            ? []
+            : ids.map((run, i) => ({ run, name: names[i], status: "completed", ...observed })),
+        },
+      },
+      opt,
+    );
+    if (!none)
+      ids.forEach((id, i) => {
+        archive(id, "backtest", dev, {
+          "dataset.json": data(vid),
+          "request.json": {
+            strategy: p.strategy,
+            spec: spec(dev, 10, i === 1 ? 0.2 : 0.1, i === 2 ? 2 : 1),
+          },
+        });
+      });
+  } finally {
+    db.close();
+  }
+  return wid;
+}
+
+for (const depth of [0, 2])
+  test(
+    "TEST_ONLY compound cycles respect depth " + depth + " and evolve from base measurements",
+    async (t) => {
+      const f = await fixture(t);
+      await listExperiments(f.runs);
+      const prior = native("ta", 999);
+      const db = new DatabaseSync(join(dirname(f.runs), "experiments.sqlite"));
+      db.prepare("INSERT INTO experiment VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
+        prior,
+        "backtest",
+        "completed",
+        "2020-12-31",
+        "SBER",
+        "MOEX",
+        null,
+        null,
+        null,
+        null,
+        "2020-01-01",
+        "2020-12-31",
+        "Day",
+        "{}",
+        '{"net_profit":-1}',
+        null,
+        null,
+      );
+      db.close();
+      const cfg = structuredClone(f.cfg);
+      Object.assign(cfg.budget, {
+        maxHypotheses: 3,
+        maxIterations: 3,
+        maxExperimentRuns: 15,
+        maxBacktestPasses: 36,
+        maxHypothesisDepth: depth,
+        deadlineUtc: new Date(Date.now() + 3600000).toISOString(),
+      });
+      cfg.instruments.push("LKOH");
+      cfg.protocol.dataset_pins.push(...cfg.protocol.dataset_pins.map((pin) => ({ ...pin, ticker: "LKOH" })));
+      const pilot = {
+        version: "TEST_ONLY_COMPOUND_EVOLUTION_V1",
+        limits: { iterations: 3, initial: 3, optimization: 24, validation: 9, invocations: 15 },
+        candidates: [],
+      };
+      for (const [model, ticker] of [
+        ["sma_cross", "SBER"],
+        ["price_channel", "SBER"],
+        ["sma_cross", "LKOH"],
+        ["price_channel", "LKOH"],
+      ]) {
+        const member = await createCampaign(f.runs, cfg);
+        const cycle = structuredClone(f.input);
+        cycle.workflow.generation.model = model;
+        cycle.workflow.calibration.ticker = ticker;
+        const mechanism =
+          model === "sma_cross"
+            ? "Directional persistence could survive modeled costs"
+            : "Channel breakout returns could survive modeled costs";
+        cycle.workflow.generation.hypothesis = mechanism;
+        const hypothesis = {
+          title: model + " " + ticker,
+          family: model,
+          mechanism,
+          features: [model],
+          entryRule: "Closed bar signal",
+          exitRule: "Opposite signal",
+          falsification: "Nonpositive returns after costs",
+          requiredData: ["OHLCV"],
+          author: "TEST_ONLY",
+          modelVersion: null,
+          promptVersion: "v1",
+          sources: [prior],
+          evidence: "USER_HYPOTHESIS",
+        };
+        pilot.candidates.push({ campaign: member.id, hypothesis, cycle });
+      }
+      const order = [];
+      const invoke = async (w, j) => {
+        order.push([w.generation.model, w.calibration.ticker]);
+        const observed = {
+          metrics: { net_profit: order.length === 2 ? -1 : 4 },
+          equity: { reconciled: true, closed_trades: order.length === 1 ? 1 : 10, drawdown_percent: 1 },
+        };
+        return measuredWorkflow(f.runs, w, j, false, 100 * order.length, observed);
+      };
+      await assert.rejects(
+        runCompoundResearchPilot(f.runs, { ...pilot, limits: { ...pilot.limits, optimization: 20 } }, invoke),
+        /stage budget/,
+      );
+      const paused = await runCompoundResearchPilot(f.runs, pilot, invoke, 1);
+      if (depth === 0) {
+        assert.equal(paused.status, "HYPOTHESIS_DEPTH_EXHAUSTED");
+        assert.equal(paused.history.length, 1);
+        assert.equal((await campaignStatus(f.runs, pilot.candidates[2].campaign)).jobs.length, 0);
+        assert.deepEqual(
+          await runCompoundResearchPilot(f.runs, pilot, () => {
+            throw Error("repeated dispatch");
+          }),
+          paused,
+        );
+        return;
+      }
+      assert.equal(paused.status, "PAUSED_AT_BOUNDARY", JSON.stringify(paused));
+      const changed = structuredClone(pilot);
+      changed.candidates.reverse();
+      await assert.rejects(runCompoundResearchPilot(f.runs, changed, invoke), /immutable/);
+      const done = await runCompoundResearchPilot(f.runs, pilot, invoke);
+      assert.equal(done.status, "ITERATION_LIMIT", JSON.stringify(done));
+      assert.deepEqual(order, [
+        ["sma_cross", "SBER"],
+        ["sma_cross", "LKOH"],
+        ["price_channel", "LKOH"],
+      ]);
+      assert.deepEqual(
+        done.history.map((h) => h.diagnosis),
+        ["LOW_TRADE_COUNT", "RETURN_OR_DRAWDOWN_FAILURE", "NO_MEASURED_FAILURE"],
+      );
+      assert.equal(
+        done.history.reduce((sum, h) => sum + h.passes, 0),
+        36,
+      );
+      assert.equal(
+        done.history.reduce((sum, h) => sum + h.invocations, 0),
+        15,
+      );
+      const child = await campaignStatus(f.runs, done.history[1].campaign);
+      assert.ok(child.hypotheses[0].body.sources.includes(done.history[0].experiment));
+      assert.ok(child.hypotheses[0].body.sources.includes(done.history[0].scenario));
+      assert.equal((await campaignStatus(f.runs, pilot.candidates[1].campaign)).jobs.length, 0);
+      assert.deepEqual(
+        await runCompoundResearchPilot(f.runs, pilot, () => {
+          throw Error("repeated dispatch");
+        }),
+        done,
+      );
+    },
+  );

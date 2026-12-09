@@ -1,0 +1,129 @@
+{
+  "archive": 140,
+  "visible": 134,
+  "scan_truncated": false,
+  "prior": 34,
+  "kind": {
+    "backtest": 100,
+    "validation": 15,
+    "optimization": 19
+  },
+  "discovery": {
+    "from": "2024-01-09",
+    "to": "2024-05-31"
+  },
+  "development": {
+    "from": "2025-01-09",
+    "to": "2025-05-30"
+  },
+  "pinned_sources": [
+    {
+      "strategy": "IntersectionOfTwoEma",
+      "version": "sha256:e901f179413f7c060f7d37632eeaee45b476adff72b6f4f339055fc4732b4cec"
+    },
+    {
+      "strategy": "CountertrendBollinger",
+      "version": "sha256:ead305add004752b18e81cb465d3d6f9146c836c7933c6043cbe4fae5c36baa7"
+    },
+    {
+      "strategy": "BreakPriceChannel",
+      "version": "sha256:a0ad14f579aa70153ad63c2d9064475e9d462fc055bc15b22c659dd3cb1936c1"
+    }
+  ],
+  "preview": {
+    "status": "READY_FOR_OPERATOR_REVIEW",
+    "hash": "280d0f0f5eaf22f5d5c5591c2d2214636421d264bc3d446887977a48806fc2a8",
+    "proposals": [
+      {
+        "strategy": "IntersectionOfTwoEma",
+        "ticker": "SBER",
+        "mechanism": "Price persistence after a completed-candle EMA crossover may persist after costs.",
+        "falsification": "Reject if preregistered development criteria fail (at least 50 closed trades, drawdown and costs).",
+        "evidenceIds": [
+          "ta_f0eab4facfa84cf5bf2adbd21faa41ef"
+        ]
+      },
+      {
+        "strategy": "CountertrendBollinger",
+        "ticker": "SBER",
+        "mechanism": "A completed-candle excursion from a volatility band may revert after costs.",
+        "falsification": "Reject if preregistered development criteria fail (at least 50 closed trades, drawdown and costs).",
+        "evidenceIds": [
+          "ta_1de88d9305fe460194d40431570f0865"
+        ]
+      }
+    ],
+    "critic": [
+      {
+        "strategy": "IntersectionOfTwoEma",
+        "instrument": "SBER",
+        "evidence": "ta_f0eab4facfa84cf5bf2adbd21faa41ef",
+        "status": "CANDIDATE_NOT_CONFIRMED"
+      },
+      {
+        "strategy": "CountertrendBollinger",
+        "instrument": "SBER",
+        "evidence": "ta_1de88d9305fe460194d40431570f0865",
+        "status": "CANDIDATE_NOT_CONFIRMED"
+      },
+      {
+        "strategy": "BreakMomentum",
+        "status": "MISSING_PINNED_SOURCE"
+      },
+      {
+        "strategy": "BreakPriceChannel",
+        "instrument": "SBER",
+        "evidence": "ta_31af7e65da8f41eea1667dbbf807ab13",
+        "duplicate_of": "ta_e714b7642b1f4f348db280710a8b24cb",
+        "status": "ARCHIVED_DUPLICATE"
+      },
+      {
+        "strategy": "BreakPriceChannel",
+        "instrument": "SBER",
+        "evidence": "ta_f6c24858c6254eddae6c77f80ed800c4",
+        "duplicate_of": "ta_e714b7642b1f4f348db280710a8b24cb",
+        "status": "ARCHIVED_DUPLICATE"
+      }
+    ]
+  },
+  "reports": [
+    {
+      "role": "director",
+      "status": "REVIEW_REQUIRED",
+      "evidence": [
+        "ta_f0eab4facfa84cf5bf2adbd21faa41ef"
+      ]
+    },
+    {
+      "role": "generator",
+      "status": "REVIEW_REQUIRED",
+      "evidence": [
+        "ta_f0eab4facfa84cf5bf2adbd21faa41ef"
+      ]
+    },
+    {
+      "role": "critic",
+      "status": "REVIEW_REQUIRED",
+      "evidence": [
+        "ta_f0eab4facfa84cf5bf2adbd21faa41ef"
+      ]
+    },
+    {
+      "role": "failure",
+      "status": "REVIEW_REQUIRED",
+      "evidence": [
+        "ta_f0eab4facfa84cf5bf2adbd21faa41ef"
+      ]
+    }
+  ],
+  "campaign": "arc_42312b429cae4ee596b61b59fa878f0a",
+  "queued": 0,
+  "basis": {
+    "database": "fresh isolated copy of ADR-0014 checkpoint",
+    "source_sha256": "b845ff908b7317b45fb1c695db2fe605f027b00502213390037e465a9bc9ac05",
+    "minimum_closed_trades": 50,
+    "native_runs": 0,
+    "provider": "TEST_ONLY mock, zero USD",
+    "role_usage_classification": "synthetic receipts; no provider contact"
+  }
+}

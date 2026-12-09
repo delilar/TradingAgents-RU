@@ -28,7 +28,7 @@ const proposal = z.strictObject({
 });
 export const researchLoopInput = z.strictObject({
   proposals: z.array(proposal).min(1).max(32),
-  transform: z.literal("SWITCH_STRATEGY_FAMILY_ON_MEASURED_FAILURE"),
+  transform: z.enum(["SWITCH_STRATEGY_FAMILY_ON_MEASURED_FAILURE", "MEASURED_CONSTRAINT_V2"]),
 });
 type LoopInput = z.infer<typeof researchLoopInput>;
 type Proposal = LoopInput["proposals"][number];
@@ -243,7 +243,7 @@ export async function prepareResearchLoop(runs: string, campaignId: string, inpu
   return s;
 }
 
-function measuredFailure(result: ArcExecutionResult, minTrades: number) {
+function measuredFailure(result: ArcExecutionResult, minTrades: number, maxDrawdown: number) {
   const reasons: string[] = [];
   if (result.verdict === "REJECT") reasons.push("deterministic_rejection");
   for (const finding of result.findings ?? []) {
@@ -254,10 +254,48 @@ function measuredFailure(result: ArcExecutionResult, minTrades: number) {
     const m = metrics as Record<string, unknown>;
     if (typeof m.net_profit === "number" && m.net_profit <= 0)
       reasons.push("non_positive_observed_net_profit");
+    if (typeof m.max_drawdown_percent === "number" && Math.abs(m.max_drawdown_percent) > maxDrawdown)
+      reasons.push("excessive_observed_drawdown");
     const trades = m.closed_trades ?? m.trades;
     if (typeof trades === "number" && trades < minTrades) reasons.push("insufficient_reported_trade_count");
   }
   return [...new Set(reasons)];
+}
+/** Every branch varies one reviewed dimension. Only the frozen order breaks ties. */
+function measuredSelection(s: LoopState, parent: Entry) {
+  if (!parent.result || parent.result.verdict === "INVALID_EXPERIMENT" || parent.result.actualPasses !== 1)
+    return -1;
+  const base = s.blueprint.proposals[parent.index]!.plan;
+  const remaining = s.blueprint.proposals
+    .map(({ plan }, index) => ({ plan, index }))
+    .filter(
+      ({ plan, index }) =>
+        !s.entries.some((e) => e.index === index) &&
+        plan.timeframe === base.timeframe &&
+        plan.from === base.from &&
+        plan.to === base.to &&
+        plan.execution.capital === base.execution.capital,
+    );
+  if (parent.failureReasons.includes("insufficient_reported_trade_count")) {
+    const transfer = remaining.find(
+      ({ plan }) =>
+        plan.ticker !== base.ticker &&
+        plan.strategy === base.strategy &&
+        plan.strategyVersion === base.strategyVersion &&
+        arcFingerprint(plan.parameters) === arcFingerprint(base.parameters),
+    );
+    if (transfer) return transfer.index;
+  }
+  if (
+    parent.failureReasons.some((r) =>
+      ["non_positive_observed_net_profit", "excessive_observed_drawdown"].includes(r),
+    )
+  )
+    return (
+      remaining.find(({ plan }) => plan.ticker === base.ticker && plan.strategy !== base.strategy)?.index ??
+      -1
+    );
+  return -1;
 }
 function nextHypothesis(p: Proposal, parent: Entry | null): ArcHypothesis {
   const strategy = z.enum(researchStrategies).parse(p.plan.strategy),
@@ -274,10 +312,10 @@ function nextHypothesis(p: Proposal, parent: Entry | null): ArcHypothesis {
     author: "ARC_REVIEWED_TEMPLATE_SELECTOR",
     modelVersion: null,
     promptVersion: "reviewed-native-pool-v1",
-    sources: p.evidenceIds,
+    sources: [...new Set([...p.evidenceIds, ...(parent?.result ? [parent.result.experimentId] : [])])],
     parentId: parent?.hypothesisId ?? null,
     evolutionReason: parent
-      ? `Switch reviewed family to address measured limitations ${parent.failureReasons.join(",")}; causal explanation remains unconfirmed`
+      ? `Test reviewed transformation to address measured limitations ${parent.failureReasons.join(",")}; causal explanation remains unconfirmed`
       : null,
     evidence: "USER_HYPOTHESIS",
   };
@@ -301,12 +339,16 @@ export async function runResearchLoop(
   for (;;) {
     c = await campaignStatus(runs, campaignId);
     if (["CANCELLED", "FAILED", "BUDGET_EXHAUSTED"].includes(c.state)) break;
-    const active = s.entries.find((e) => e.index === s.cursor);
+    const active = s.entries.find((e) => !e.result);
     if (active && !active.result) {
       const row = c.jobs.find((j) => j.id === active.jobId);
       if (row?.state === "COMPLETED" && typeof row.result === "string") {
         active.result = JSON.parse(row.result) as ArcExecutionResult;
-        active.failureReasons = measuredFailure(active.result, c.config.protocol.min_closed_trades);
+        active.failureReasons = measuredFailure(
+          active.result,
+          c.config.protocol.min_closed_trades,
+          c.config.protocol.max_drawdown_percent,
+        );
         s.cursor++;
         await save(runs, campaignId, s);
         continue;
@@ -317,8 +359,10 @@ export async function runResearchLoop(
       await save(runs, campaignId, s);
       break;
     }
-    const p = s.blueprint.proposals[s.cursor]!;
     const previous = s.entries.at(-1) ?? null;
+    const adaptive = s.blueprint.transform === "MEASURED_CONSTRAINT_V2";
+    const index = active?.index ?? (adaptive && previous ? measuredSelection(s, previous) : s.cursor);
+    const p = s.blueprint.proposals[index];
     if (!active && previous) {
       if (!previous.failureReasons.length) {
         s.status = "STOPPED_NO_MEASURED_FAILURE";
@@ -327,8 +371,10 @@ export async function runResearchLoop(
       }
       const prevProposal = s.blueprint.proposals[previous.index]!;
       if (
-        metadata[z.enum(researchStrategies).parse(prevProposal.plan.strategy)].family ===
-        metadata[z.enum(researchStrategies).parse(p.plan.strategy)].family
+        !p ||
+        (!adaptive &&
+          metadata[z.enum(researchStrategies).parse(prevProposal.plan.strategy)].family ===
+            metadata[z.enum(researchStrategies).parse(p.plan.strategy)].family)
       ) {
         s.status = "STOPPED_NO_ALLOWLIST_TRANSFORM";
         await save(runs, campaignId, s);
@@ -340,6 +386,7 @@ export async function runResearchLoop(
         break;
       }
     }
+    if (!p) throw Error("Unregistered loop proposal");
     let entry = active;
     if (!entry) {
       // Recover a crash between the durable core plan and the loop cursor write.
@@ -354,7 +401,7 @@ export async function runResearchLoop(
       );
       if (orphan)
         entry = {
-          index: s.cursor,
+          index,
           hypothesisId: String(orphan.hypothesis_id),
           jobId: String(orphan.id),
           result: null,
@@ -365,7 +412,7 @@ export async function runResearchLoop(
         const jobs = await planCampaign(runs, campaignId, [
           { ...p.plan, hypothesisId: h.id } satisfies ArcPlan,
         ]);
-        entry = { index: s.cursor, hypothesisId: h.id, jobId: jobs[0]!.id, result: null, failureReasons: [] };
+        entry = { index, hypothesisId: h.id, jobId: jobs[0]!.id, result: null, failureReasons: [] };
       }
       s.entries.push(entry);
       s.status = "RUNNING";

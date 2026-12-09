@@ -155,6 +155,13 @@ export async function runResearchRole(
           modelVersion: input.modelVersion,
           tariffVersion: input.tariffVersion,
           content: parsed.data,
+          evidence: safeEvidence.filter(
+            (e) =>
+              parsed.data.evidenceIds.includes(e.id) ||
+              parsed.data.proposals.some((p) => p.evidenceIds.includes(e.id)),
+          ),
+          observation_basis: "DEVELOPMENT_ARCHIVE",
+
           permits_execution: false,
           permits_admission: false,
         }

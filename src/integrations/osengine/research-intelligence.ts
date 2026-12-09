@@ -100,6 +100,9 @@ export function critiqueResearchProposal(
   if (proposal.mechanism.trim().length < 20) reasons.push("mechanism_missing");
   if (proposal.refutation.trim().length < 10) reasons.push("refutation_missing");
   if (!proposal.requiredData.length) reasons.push("data_requirements_missing");
+  if (!proposal.evidenceIds.length) reasons.push("evidence_missing");
+  if (new Set(proposal.evidenceIds).size !== proposal.evidenceIds.length)
+    reasons.push("duplicate_evidence_reference");
   if (proposal.evidenceIds.some((id) => !knownIds.has(id))) reasons.push("unverified_evidence_reference");
   if (proposal.usesSealedResults) reasons.push("sealed_results_forbidden_for_evolution");
   return {

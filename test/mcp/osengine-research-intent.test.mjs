@@ -173,7 +173,7 @@ test("intent director uses old archive memory, rejects duplicates and freezes on
     assert.equal(preview.loop.proposals.length, 2);
     assert.equal(preview.loop.proposals[0].plan.parameters.fast, 11);
     assert.equal(preview.loop.proposals[1].evidenceIds[0], id(1));
-    assert.ok(preview.critic.some((d) => d.status === "ARCHIVED_DUPLICATE"));
+    assert.ok(preview.critic.some((d) => d.status === "ARCHIVED_DUPLICATE" && d.duplicate_of === id(109)));
     await assert.rejects(prepareResearchIntent(runs, campaign.id, input), /expected_preview_hash/);
     await assert.rejects(
       prepareResearchIntent(runs, campaign.id, { ...input, expected_preview_hash: "0".repeat(64) }),
@@ -356,4 +356,49 @@ test("research roles spend through the budget, disclose only selected archive ev
       reports.map((r) => r.report.status),
       ["REVIEW_REQUIRED", "REJECTED_MODEL_OUTPUT"],
     );
+  }));
+
+test("operator binds free-text goal and constraints to a frozen protocol and restricts the generated family", () =>
+  fixture(async (runs, input) => {
+    const request = "Evaluate exhaustion after price excursions; require fifty closed positions.";
+    const c = await createCampaign(runs, { ...config, request });
+    const interpretation = {
+      goal_quote: "Evaluate exhaustion after price excursions",
+      instruments: ["SBER"],
+      timeframes: ["Day"],
+      strategies: ["CountertrendBollinger"],
+      constraints: [{ quote: "fifty closed positions", field: "min_closed_trades", value: 50 }],
+    };
+    const preview = await previewResearchIntent(runs, c.id, { ...input, interpretation });
+    assert.equal(preview.director.interpretation_basis, "REVIEWED_BINDINGS_TO_FROZEN_PROTOCOL");
+    assert.deepEqual(
+      preview.generator.candidates.map((x) => x.strategy),
+      ["CountertrendBollinger"],
+    );
+    assert.deepEqual(preview.director.evidence_ids, [id(1)]);
+    const changed = structuredClone(interpretation);
+    changed.constraints[0].value = 1;
+    await assert.rejects(
+      previewResearchIntent(runs, c.id, { ...input, interpretation: changed }),
+      /frozen protocol/,
+    );
+    await assert.rejects(
+      previewResearchIntent(runs, c.id, {
+        ...input,
+        interpretation: { ...interpretation, goal_quote: "not in the request" },
+      }),
+      /request quote/,
+    );
+  }));
+
+test("contradictory explicit ticker, timeframe and drawdown block the frozen preview", () =>
+  fixture(async (runs, input) => {
+    const c = await createCampaign(runs, {
+      ...config,
+      request: "Research MOEX:LKOH hourly with drawdown <= 5% and at least 75 closed trades",
+    });
+    const preview = await previewResearchIntent(runs, c.id, input);
+    assert.equal(preview.status, "REQUEST_SCOPE_REVIEW_REQUIRED");
+    assert.equal(preview.loop, null);
+    assert.equal(preview.director.unresolved.length, 4);
   }));
