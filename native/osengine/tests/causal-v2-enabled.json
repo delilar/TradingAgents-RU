@@ -1,0 +1,493 @@
+{
+  "classification": "TEST_ONLY_SYNTHETIC",
+  "engine_sha256": "ca7f9c9b3feeac39fcbb2c814094b36e785739561f609932c0694bfe7d90fe96",
+  "mode": "enabled",
+  "cases": [
+    {
+      "name": "open_profit_before_later_stop",
+      "direction": "Buy",
+      "kind": "Profit",
+      "phase": "Open",
+      "reference": 108,
+      "ambiguous": false,
+      "Open": 108,
+      "High": 109,
+      "Low": 92
+    },
+    {
+      "name": "open_stop_before_later_profit",
+      "direction": "Buy",
+      "kind": "Stop",
+      "phase": "Open",
+      "reference": 92,
+      "ambiguous": false,
+      "Open": 92,
+      "High": 108,
+      "Low": 91
+    },
+    {
+      "name": "both_ohlc_levels_stop_first",
+      "direction": "Buy",
+      "kind": "Stop",
+      "phase": "Range",
+      "reference": 95,
+      "ambiguous": true,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "intrabar_profit_tick_grid",
+      "direction": "Buy",
+      "kind": "Profit",
+      "phase": "Range",
+      "reference": 105,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 105,
+      "Low": 96
+    },
+    {
+      "name": "inside_corridor",
+      "direction": "Buy",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 104,
+      "Low": 96
+    },
+    {
+      "name": "same_bar_arm_or_duplicate_cannot_retroactivate",
+      "direction": "Buy",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "stale_previous_candle",
+      "direction": "Buy",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 110,
+      "Low": 90
+    },
+    {
+      "name": "next_bar_neither_after_previous_cross",
+      "direction": "Buy",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 104,
+      "Low": 96
+    },
+    {
+      "name": "updated_stop_does_not_delay_untouched_profit",
+      "direction": "Buy",
+      "kind": "Profit",
+      "phase": "Range",
+      "reference": 105,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "cancelled_profit_does_not_trigger",
+      "direction": "Buy",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "market_gap_0",
+      "side": "Sell",
+      "type": "Market",
+      "price": 92.00,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "repeat_delivery_no_second_fill",
+      "side": "Sell",
+      "trades": 1
+    },
+    {
+      "name": "market_range_0",
+      "side": "Sell",
+      "type": "Market",
+      "price": 95.00,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "market_gap_3",
+      "side": "Sell",
+      "type": "Market",
+      "price": 91.97,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "repeat_delivery_no_second_fill",
+      "side": "Sell",
+      "trades": 1
+    },
+    {
+      "name": "market_range_3",
+      "side": "Sell",
+      "type": "Market",
+      "price": 94.97,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "stress_outside_ohlc_unsupported_depth",
+      "side": "Sell",
+      "type": "Market",
+      "price": 94.97,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": true
+    },
+    {
+      "name": "adverse_slippage_stops_at_limit",
+      "side": "Sell",
+      "type": "Limit",
+      "price": 95,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "gap_past_limit_wait_despite_possible_revisit",
+      "side": "Sell",
+      "type": "Limit",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "subsequent_resting_limit_touch",
+      "side": "Sell",
+      "type": "Limit",
+      "price": 100,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "native_cancel_prevents_later_fill",
+      "side": "Sell",
+      "type": "Limit",
+      "price": null,
+      "quantity": null,
+      "state": "Cancel",
+      "outside_ohlc": false
+    },
+    {
+      "name": "native_expiry_precedes_later_fill",
+      "side": "Sell",
+      "state": "Cancel"
+    },
+    {
+      "name": "partial_board_state_unsupported_no_duplicate_size",
+      "side": "Sell",
+      "type": "Market",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "different_open_rejects_stale_reference",
+      "side": "Sell",
+      "type": "Market",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "missing_trigger_never_matched",
+      "side": "Sell",
+      "type": "Market",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "stop_entry_without_exit_provenance_terminal_rejection",
+      "side": "Sell",
+      "state": "Fail"
+    },
+    {
+      "name": "requested_limit_tick_rounding",
+      "side": "Sell",
+      "cap": 100.01
+    },
+    {
+      "name": "open_profit_before_later_stop",
+      "direction": "Sell",
+      "kind": "Profit",
+      "phase": "Open",
+      "reference": 92,
+      "ambiguous": false,
+      "Open": 92,
+      "High": 108,
+      "Low": 91
+    },
+    {
+      "name": "open_stop_before_later_profit",
+      "direction": "Sell",
+      "kind": "Stop",
+      "phase": "Open",
+      "reference": 108,
+      "ambiguous": false,
+      "Open": 108,
+      "High": 109,
+      "Low": 92
+    },
+    {
+      "name": "both_ohlc_levels_stop_first",
+      "direction": "Sell",
+      "kind": "Stop",
+      "phase": "Range",
+      "reference": 105,
+      "ambiguous": true,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "intrabar_profit_tick_grid",
+      "direction": "Sell",
+      "kind": "Profit",
+      "phase": "Range",
+      "reference": 95,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 104,
+      "Low": 95
+    },
+    {
+      "name": "inside_corridor",
+      "direction": "Sell",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 104,
+      "Low": 96
+    },
+    {
+      "name": "same_bar_arm_or_duplicate_cannot_retroactivate",
+      "direction": "Sell",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "stale_previous_candle",
+      "direction": "Sell",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 110,
+      "Low": 90
+    },
+    {
+      "name": "next_bar_neither_after_previous_cross",
+      "direction": "Sell",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 104,
+      "Low": 96
+    },
+    {
+      "name": "updated_stop_does_not_delay_untouched_profit",
+      "direction": "Sell",
+      "kind": "Profit",
+      "phase": "Range",
+      "reference": 95,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "cancelled_profit_does_not_trigger",
+      "direction": "Sell",
+      "kind": null,
+      "phase": null,
+      "reference": null,
+      "ambiguous": false,
+      "Open": 100,
+      "High": 107,
+      "Low": 93
+    },
+    {
+      "name": "market_gap_0",
+      "side": "Buy",
+      "type": "Market",
+      "price": 108.00,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "repeat_delivery_no_second_fill",
+      "side": "Buy",
+      "trades": 1
+    },
+    {
+      "name": "market_range_0",
+      "side": "Buy",
+      "type": "Market",
+      "price": 105.00,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "market_gap_3",
+      "side": "Buy",
+      "type": "Market",
+      "price": 108.03,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "repeat_delivery_no_second_fill",
+      "side": "Buy",
+      "trades": 1
+    },
+    {
+      "name": "market_range_3",
+      "side": "Buy",
+      "type": "Market",
+      "price": 105.03,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "stress_outside_ohlc_unsupported_depth",
+      "side": "Buy",
+      "type": "Market",
+      "price": 105.03,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": true
+    },
+    {
+      "name": "adverse_slippage_stops_at_limit",
+      "side": "Buy",
+      "type": "Limit",
+      "price": 105,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "gap_past_limit_wait_despite_possible_revisit",
+      "side": "Buy",
+      "type": "Limit",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "subsequent_resting_limit_touch",
+      "side": "Buy",
+      "type": "Limit",
+      "price": 100,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": false
+    },
+    {
+      "name": "native_cancel_prevents_later_fill",
+      "side": "Buy",
+      "type": "Limit",
+      "price": null,
+      "quantity": null,
+      "state": "Cancel",
+      "outside_ohlc": false
+    },
+    {
+      "name": "native_expiry_precedes_later_fill",
+      "side": "Buy",
+      "state": "Cancel"
+    },
+    {
+      "name": "partial_board_state_unsupported_no_duplicate_size",
+      "side": "Buy",
+      "type": "Market",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "different_open_rejects_stale_reference",
+      "side": "Buy",
+      "type": "Market",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "missing_trigger_never_matched",
+      "side": "Buy",
+      "type": "Market",
+      "price": null,
+      "quantity": null,
+      "state": "Active",
+      "outside_ohlc": false
+    },
+    {
+      "name": "stop_entry_without_exit_provenance_terminal_rejection",
+      "side": "Buy",
+      "state": "Fail"
+    },
+    {
+      "name": "requested_limit_tick_rounding",
+      "side": "Buy",
+      "cap": 100.00
+    }
+  ]
+}

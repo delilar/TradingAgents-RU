@@ -10,20 +10,32 @@ async function fingerprint(path: string | undefined) {
     const hash = createHash("sha256");
     for await (const bytes of createReadStream(path)) hash.update(bytes);
     return hash.digest("hex");
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
-export async function saveExperimentProvenance(folder: string, env: NodeJS.ProcessEnv, version: unknown, strategyName = "IntersectionOfTwoEma") {
+export async function saveExperimentProvenance(
+  folder: string,
+  env: NodeJS.ProcessEnv,
+  version: unknown,
+  strategyName = "IntersectionOfTwoEma",
+) {
   const directory = env.OSENGINE_STRATEGY_DIR;
-  const script = directory && isAbsolute(directory) ? join(directory, `${strategyName}.cs`)
-    : strategyName === "IntersectionOfTwoEma" ? env.OSENGINE_STRATEGY_FILE : undefined;
-  const [strategy, engine] = await Promise.all([
-    fingerprint(script), fingerprint(env.OSENGINE_BINARY_FILE),
-  ]);
+  const script =
+    directory && isAbsolute(directory)
+      ? join(directory, `${strategyName}.cs`)
+      : strategyName === "IntersectionOfTwoEma"
+        ? env.OSENGINE_STRATEGY_FILE
+        : undefined;
+  const [strategy, engine] = await Promise.all([fingerprint(script), fingerprint(env.OSENGINE_BINARY_FILE)]);
   const engineVersion = typeof version === "string" && version ? version : undefined;
-  await writeFile(join(folder, "provenance.json"), JSON.stringify({
-    strategy_version: strategy ? `sha256:${strategy}` : undefined,
-    engine_version: engineVersion && engine ? `${engineVersion}+sha256:${engine}` : engineVersion,
-    mcp_api_version: "V2",
-  })).catch(() => {});
+  await writeFile(
+    join(folder, "provenance.json"),
+    JSON.stringify({
+      strategy_version: strategy ? `sha256:${strategy}` : undefined,
+      engine_version: engineVersion && engine ? `${engineVersion}+sha256:${engine}` : engineVersion,
+      mcp_api_version: "V2",
+    }),
+  ).catch(() => {});
 }

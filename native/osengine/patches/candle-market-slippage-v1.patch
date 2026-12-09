@@ -1,0 +1,82 @@
+--- a/project/OsEngine/Market/Servers/Tester/TesterServer.cs
++++ b/project/OsEngine/Market/Servers/Tester/TesterServer.cs
+@@ -34,6 +34,13 @@
+ 
+         private static readonly CultureInfo CultureInfo = CultureInfo.InvariantCulture;
+ 
++        // Research-only explicit process opt-in; static and immutable for the lifetime of this build.
++        private static readonly bool ArcCandleMarketSlippage = string.Equals(
++            Environment.GetEnvironmentVariable("OSENGINE_ARC_CANDLE_MARKET_SLIPPAGE_V1"), "1", StringComparison.Ordinal);
++
++        public string CandleMarketSlippageModel => ArcCandleMarketSlippage
++            ? "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1" : "LEGACY_CANDLE_MARKET_NO_SLIPPAGE";
++
+         public TesterServer()
+         {
+             _portfolios = new List<Portfolio>();
+@@ -1712,7 +1719,10 @@
+ 
+                 decimal realPrice = lastCandle.Open;
+ 
+-                ExecuteOnBoardOrder(order, realPrice, time, 0);
++                // Only plain candle Market orders take this opt-in route; stops are handled above.
++                // The original next-bar execution time and price reference are unchanged.
++                int slippage = ArcCandleMarketSlippage ? Math.Max(0, _slippageToSimpleOrder) : 0;
++                ExecuteOnBoardOrder(order, realPrice, time, slippage);
+ 
+                 for (int i = 0; i < OrdersActive.Count; i++)
+                 {
+--- a/project/OsEngine/MCP/Modules/TesterApi.cs
++++ b/project/OsEngine/MCP/Modules/TesterApi.cs
+@@ -31,6 +31,13 @@
+     {
+         #region Fields
+ 
++        // Hash the loaded engine assembly once, not the configured executable path.
++        private static readonly Lazy<string> EngineSha256 = new Lazy<string>(() =>
++        {
++            using var stream = System.IO.File.OpenRead(typeof(TesterServer).Assembly.Location);
++            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
++        });
++
+         private readonly Action<string, object> _publishEvent;
+         private TesterServer _subscribedServer;
+         private TesterRegime _lastPublishedRegime;
+@@ -565,6 +572,9 @@
+ 
+             return new
+             {
++                candle_market_slippage_model = server.CandleMarketSlippageModel,
++                engine_sha256 = EngineSha256.Value,
++                tester_data_type = server.TypeTesterData.ToString(),
+                 slippage_to_simple_order = server.SlippageToSimpleOrder,
+                 slippage_to_stop_order = server.SlippageToStopOrder,
+                 order_execution_type = server.OrderExecutionType.ToString(),
+@@ -1148,6 +1158,9 @@
+                 time_start = server.TimeStart.ToString("O"),
+                 time_end = server.TimeEnd.ToString("O"),
+                 order_execution_type = server.OrderExecutionType.ToString(),
++                candle_market_slippage_model = server.CandleMarketSlippageModel,
++                engine_sha256 = EngineSha256.Value,
++                tester_data_type = server.TypeTesterData.ToString(),
+                 slippage_to_simple_order = server.SlippageToSimpleOrder,
+                 slippage_to_stop_order = server.SlippageToStopOrder,
+                 margin_trading = server.ProfitMarketIsOn,
+@@ -1369,6 +1382,7 @@
+                             time_create_native = order.TimeCreate == DateTime.MinValue ? null : order.TimeCreate.ToString("O", CultureInfo.InvariantCulture),
+                             time_create_kind = order.TimeCreate == DateTime.MinValue ? null : order.TimeCreate.Kind.ToString(),
+                             type_order = order.TypeOrder.ToString(),
++                            is_stop_or_profit = order.IsStopOrProfit,
+                             side = order.Side.ToString(),
+                             state = order.State.ToString(),
+                             price = order.Price,
+@@ -1444,6 +1458,9 @@
+             {
+                 schema_version = 1,
+                 provenance = "OSENGINE_MYTRADES",
++                candle_market_slippage_model = server.CandleMarketSlippageModel,
++                engine_sha256 = EngineSha256.Value,
++                tester_data_type = server.TypeTesterData.ToString(),
+                 cutoff_native = cutoff.ToString("O", CultureInfo.InvariantCulture),
+                 cutoff_date_time_kind = cutoff.Kind.ToString(),
+                 requested_end_native = server.TimeEnd.ToString("O", CultureInfo.InvariantCulture),

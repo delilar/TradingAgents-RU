@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-export type GenerationModel = "sma_cross" | "price_channel";
+import { declarationCSharp, declarationSignals, expandedModels } from "./declarative-strategy.js";
+export type GenerationModel = "sma_cross" | "price_channel" | (typeof expandedModels)[number];
 
 export function generatedRobotSource(name: string, model: GenerationModel) {
   if (!/^TA_Gen_[0-9a-f]{16}$/.test(name)) throw new Error("Invalid generated class name");
+  if (model !== "sma_cross" && model !== "price_channel") return declarationCSharp(name, { signal: model });
   const signal =
     model === "sma_cross"
       ? `
@@ -92,6 +94,8 @@ export function generatedSignals(
   fast: number,
   slow: number,
 ) {
+  if (model !== "sma_cross" && model !== "price_channel")
+    return declarationSignals({ signal: model }, bars, fast, slow);
   if (!Number.isInteger(fast) || fast < 2 || !Number.isInteger(slow) || slow <= fast)
     throw new Error("Invalid periods");
   return bars.map((bar, i) => {

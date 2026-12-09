@@ -1,0 +1,114 @@
+--- a/project/OsEngine/Market/Servers/Tester/TesterServer.cs
++++ b/project/OsEngine/Market/Servers/Tester/TesterServer.cs
+@@ -1636,6 +1636,20 @@
+ 
+         // BUG-0485: mutates OrdersActive. Every call path (CheckOrders, worker loop and the
+         // submission stop-fire) holds _ordersActiveLocker. New callers must lock around this call.
++        // ARC diagnostic research trace, explicitly enabled for an isolated tester.
++        // Failed diagnostics do not alter execution; evidence verification rejects missing records.
++        private static readonly object ArcConditionalTraceLock = new object();
++        internal static void ArcConditionalTrace(object value)
++        {
++            string path = Environment.GetEnvironmentVariable("OSENGINE_ARC_STOP_PROFIT_TRACE_V1");
++            if (string.IsNullOrWhiteSpace(path)) return;
++            try
++            {
++                lock (ArcConditionalTraceLock)
++                    File.AppendAllText(path, System.Text.Json.JsonSerializer.Serialize(value) + Environment.NewLine);
++            }
++            catch { /* diagnostics are not a trading decision */ }
++        }
+         private bool CheckOrdersInCandleTest(Order order, Candle lastCandle)
+         {
+             decimal minPrice = decimal.MaxValue;
+@@ -1690,6 +1704,14 @@
+                     }
+                 }
+ 
++                ArcConditionalTrace(new {
++                    event_type = "CONDITIONAL_CANDLE_MATCH",
++                    order_user = order.NumberUser, order_market = order.NumberMarket,
++                    symbol = order.SecurityNameCode, side = order.Side.ToString(), type = order.TypeOrder.ToString(),
++                    candle_time = time.ToString("O"), quantity = order.Volume,
++                    submitted_reference = order.Price, matching_reference = realPrice, stop_steps = slippage,
++                    candle_open = lastCandle.Open, candle_high = lastCandle.High, candle_low = lastCandle.Low
++                });
+                 ExecuteOnBoardOrder(order, realPrice, time, slippage);
+ 
+                 for (int i = 0; i < OrdersActive.Count; i++)
+--- a/project/OsEngine/OsTrader/Panels/Tab/BotTabSimple.cs
++++ b/project/OsEngine/OsTrader/Panels/Tab/BotTabSimple.cs
+@@ -6589,6 +6589,13 @@
+                 {
+                     closeOrder.IsStopOrProfit = true;
+                 }
++                if (isStopOrProfit && StartProgram == StartProgram.IsTester)
++                    TesterServer.ArcConditionalTrace(new {
++                        event_type = "CONDITIONAL_SUBMIT", tab = TabName,
++                        position = position.Number, symbol = position.SecurityName, order_user = closeOrder.NumberUser,
++                        side = closeOrder.Side.ToString(), type = closeOrder.TypeOrder.ToString(), quantity = closeOrder.Volume,
++                        submitted_reference = closeOrder.Price, time = TimeServerCurrent.ToString("O")
++                    });
+                 position.AddNewCloseOrder(closeOrder);
+ 
+                 if (position.OpenOrders[0].SecurityNameCode.EndsWith(" TestPaper"))
+@@ -7166,6 +7173,14 @@
+                             position.SignalTypeClose = position.SignalTypeStop;
+                         }
+ 
++                        if (StartProgram == StartProgram.IsTester)
++                            TesterServer.ArcConditionalTrace(new {
++                                event_type = "CONDITIONAL_ACTIVATION", kind = "Stop",
++                                tab = TabName, position = position.Number, symbol = position.SecurityName,
++                                direction = position.Direction.ToString(), time = TimeServerCurrent.ToString("O"),
++                                activation = position.StopOrderRedLine, requested_reference = position.StopOrderPrice,
++                                last_market_price = lastTrade
++                            });
+                         SetNewLogMessage(
+                             BuildPositionSupportCloseMessage(position, true, position.StopOrderRedLine, lastTrade),
+                             LogMessageType.System);
+@@ -7203,6 +7218,14 @@
+                             position.SignalTypeClose = position.SignalTypeStop;
+                         }
+ 
++                        if (StartProgram == StartProgram.IsTester)
++                            TesterServer.ArcConditionalTrace(new {
++                                event_type = "CONDITIONAL_ACTIVATION", kind = "Stop",
++                                tab = TabName, position = position.Number, symbol = position.SecurityName,
++                                direction = position.Direction.ToString(), time = TimeServerCurrent.ToString("O"),
++                                activation = position.StopOrderRedLine, requested_reference = position.StopOrderPrice,
++                                last_market_price = lastTrade
++                            });
+                         SetNewLogMessage(
+                             BuildPositionSupportCloseMessage(position, true, position.StopOrderRedLine, lastTrade),
+                             LogMessageType.System);
+@@ -7243,6 +7266,14 @@
+                             position.SignalTypeClose = position.SignalTypeProfit;
+                         }
+ 
++                        if (StartProgram == StartProgram.IsTester)
++                            TesterServer.ArcConditionalTrace(new {
++                                event_type = "CONDITIONAL_ACTIVATION", kind = "Profit",
++                                tab = TabName, position = position.Number, symbol = position.SecurityName,
++                                direction = position.Direction.ToString(), time = TimeServerCurrent.ToString("O"),
++                                activation = position.ProfitOrderRedLine, requested_reference = position.ProfitOrderPrice,
++                                last_market_price = lastTrade
++                            });
+                         SetNewLogMessage(
+                             BuildPositionSupportCloseMessage(position, false, position.ProfitOrderRedLine, lastTrade),
+                             LogMessageType.System);
+@@ -7280,6 +7311,14 @@
+                             position.SignalTypeClose = position.SignalTypeProfit;
+                         }
+ 
++                        if (StartProgram == StartProgram.IsTester)
++                            TesterServer.ArcConditionalTrace(new {
++                                event_type = "CONDITIONAL_ACTIVATION", kind = "Profit",
++                                tab = TabName, position = position.Number, symbol = position.SecurityName,
++                                direction = position.Direction.ToString(), time = TimeServerCurrent.ToString("O"),
++                                activation = position.ProfitOrderRedLine, requested_reference = position.ProfitOrderPrice,
++                                last_market_price = lastTrade
++                            });
+                         SetNewLogMessage(
+                             BuildPositionSupportCloseMessage(position, false, position.ProfitOrderRedLine, lastTrade),
+                             LogMessageType.System);

@@ -1,0 +1,28 @@
+{
+  "classification": "TEST_ONLY_SYNTHETIC",
+  "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+  "model": "osengine-causal-conditional-v2.1",
+  "result": {
+    "scenario": "same_native_board_worker_replayed_twice",
+    "fills": [
+      {
+        "order": "P1",
+        "price": 100.03,
+        "volume": 5
+      },
+      {
+        "order": "P3",
+        "price": 100.00,
+        "volume": 5
+      },
+      {
+        "order": "P5",
+        "price": 96.97,
+        "volume": 5
+      }
+    ],
+    "cancelled": "P4",
+    "active_order": "P2",
+    "remaining_quantity": 3
+  }
+}

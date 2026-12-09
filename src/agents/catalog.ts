@@ -31,8 +31,11 @@ export type Catalog = {
 
 export function builtinCatalog(tools: readonly string[] = []): Catalog {
   return {
-    agents: BUILTIN_AGENTS.filter((agent) => agent.name !== "validation" || tools.includes("osengine_validate_ema"))
-      .map((agent) => ({ ...agent, source: BUILT_IN })),
+    agents: BUILTIN_AGENTS.filter((agent) => {
+      if (agent.name === "validation") return tools.includes("osengine_validate_ema");
+      if (agent.name.startsWith("research-")) return matchTools(agent.tools, tools).missing.length === 0;
+      return true;
+    }).map((agent) => ({ ...agent, source: BUILT_IN })),
     skills: BUILTIN_SKILLS.map((skill) => ({ ...skill, source: BUILT_IN })),
     notices: [],
   };

@@ -936,15 +936,36 @@ function usage(app: string): string {
     ["tinvest connect", "connect or change a read-only T-Invest token locally"],
     ["osengine check", "check the local OsEngine MCP V2 connection and read capabilities"],
     ["osengine backtest <request.json>", "run a daily EMA equity test in an isolated local OsTester"],
-    ["osengine optimize <request.json>", "compare a bounded grid of daily EMA periods in an isolated local OsOptimizer"],
-    ["osengine validate <request.json>", "validate a frozen EMA candidate on an independent historical period"],
-    ["osengine allocate <request.json> | allocation-fixture", "run historical portfolio allocation or print a synthetic local fixture"],
-    ["osengine generate <request.json> | generation-cycle <request.json>", "create a supported historical robot and run its research cycle"],
+    [
+      "osengine optimize <request.json>",
+      "compare a bounded grid of daily EMA periods in an isolated local OsOptimizer",
+    ],
+    [
+      "osengine validate <request.json>",
+      "validate a frozen EMA candidate on an independent historical period",
+    ],
+    [
+      "osengine allocate <request.json> | allocation-fixture",
+      "run historical portfolio allocation or print a synthetic local fixture",
+    ],
+    [
+      "osengine generate <request.json> | generation-cycle <request.json>",
+      "create a supported historical robot and run its research cycle",
+    ],
     ["osengine paper <request.json>", "operate a TEST_ONLY virtual trading session"],
-    ["osengine allocation-plan <request.json> | allocation-status | allocation-resume", "manage deferred research allocation after accepted candidates appear"],
+    [
+      "osengine allocation-plan <request.json> | allocation-status | allocation-resume",
+      "manage deferred research allocation after accepted candidates appear",
+    ],
     ["experiments list [filters.json]", "search the local SQLite history of historical experiments"],
-    ["experiments get <id> | report <id> <file> | compare <id> <id>", "inspect, view a report or compare local experiments"],
-    ["experiments import <run-directory> | replay <id>", "archive prior historical runs or replay an archived request"],
+    [
+      "experiments get <id> | report <id> <file> | compare <id> <id>",
+      "inspect, view a report or compare local experiments",
+    ],
+    [
+      "experiments import <run-directory> | replay <id>",
+      "archive prior historical runs or replay an archived request",
+    ],
     ["portfolio on --yes", "allow the model to read the T-Invest portfolio"],
     ["portfolio off", "disable access to the T-Invest portfolio for future runs"],
     ["logout chatgpt", "sign out of ChatGPT"],

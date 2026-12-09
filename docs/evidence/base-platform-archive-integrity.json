@@ -1,0 +1,116 @@
+{
+  "checkpoint_sha256": "71d374fb8c14ce6db4098a0a148780535fa64ebc9955146d75b0f3815d070231",
+  "primary_sha256": "e848dd48fa64358c47e19905e215a2976af7fac05dde9117a9ada24520ca2d4c",
+  "integrity": "ok",
+  "original_rows_verified": {
+    "agent_report": 29,
+    "arc_campaign": 6,
+    "arc_data_exposure": 91,
+    "arc_decision": 25,
+    "arc_hypothesis": 7,
+    "arc_job": 17,
+    "arc_ledger": 12,
+    "arc_loop": 2,
+    "arc_report": 0,
+    "arc_resource": 0,
+    "arc_retry_authorization": 1,
+    "arc_staged": 1,
+    "arc_statistical_trial": 100,
+    "artifact": 626,
+    "dataset": 27,
+    "experiment": 100,
+    "experiment_dataset": 84,
+    "replay": 2,
+    "strategy": 6,
+    "strategy_version": 6
+  },
+  "counts": {
+    "strategy": {
+      "original": 6,
+      "current": 6
+    },
+    "strategy_version": {
+      "original": 6,
+      "current": 6
+    },
+    "dataset": {
+      "original": 27,
+      "current": 27
+    },
+    "experiment": {
+      "original": 100,
+      "current": 100
+    },
+    "experiment_dataset": {
+      "original": 84,
+      "current": 84
+    },
+    "artifact": {
+      "original": 626,
+      "current": 626
+    },
+    "replay": {
+      "original": 2,
+      "current": 2
+    },
+    "agent_report": {
+      "original": 29,
+      "current": 29
+    },
+    "arc_data_exposure": {
+      "original": 91,
+      "current": 92
+    },
+    "arc_campaign": {
+      "original": 6,
+      "current": 6
+    },
+    "arc_hypothesis": {
+      "original": 7,
+      "current": 7
+    },
+    "arc_job": {
+      "original": 17,
+      "current": 17
+    },
+    "arc_ledger": {
+      "original": 12,
+      "current": 12
+    },
+    "arc_decision": {
+      "original": 25,
+      "current": 25
+    },
+    "arc_resource": {
+      "original": 0,
+      "current": 0
+    },
+    "arc_report": {
+      "original": 0,
+      "current": 0
+    },
+    "arc_loop": {
+      "original": 2,
+      "current": 2
+    },
+    "arc_retry_authorization": {
+      "original": 1,
+      "current": 1
+    },
+    "arc_staged": {
+      "original": 1,
+      "current": 1
+    },
+    "arc_statistical_trial": {
+      "original": 100,
+      "current": 100
+    }
+  },
+  "additional_experiments": [],
+  "artifact_content_hashes_verified": 626,
+  "baseline_specs_unchanged": {
+    "ARC-1.0": true,
+    "OSENGINE-1.0": true
+  },
+  "note": "New development exposure is a reserved public delayed TEST_ONLY observation window; no historical experiment or trial altered."
+}

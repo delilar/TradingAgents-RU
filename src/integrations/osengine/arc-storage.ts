@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+
+const schema = `
+CREATE TABLE IF NOT EXISTS arc_campaign(id TEXT PRIMARY KEY, state TEXT NOT NULL, outcome TEXT, created_at TEXT NOT NULL, started_at TEXT, config TEXT NOT NULL, protocol_hash TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS arc_hypothesis(id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), parent_id TEXT REFERENCES arc_hypothesis(id), fingerprint TEXT NOT NULL, generation INTEGER NOT NULL, body TEXT NOT NULL, UNIQUE(campaign_id,fingerprint)) STRICT;
+CREATE TABLE IF NOT EXISTS arc_job(id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), hypothesis_id TEXT NOT NULL REFERENCES arc_hypothesis(id), fingerprint TEXT NOT NULL UNIQUE, state TEXT NOT NULL, estimated_passes INTEGER NOT NULL, actual_passes INTEGER, experiment_id TEXT, body TEXT NOT NULL, result TEXT, error TEXT) STRICT;
+CREATE TABLE IF NOT EXISTS arc_ledger(id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), job_id TEXT NOT NULL UNIQUE REFERENCES arc_job(id), reserved_passes INTEGER NOT NULL, actual_passes INTEGER, created_at TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS arc_decision(id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), created_at TEXT NOT NULL, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS arc_resource(name TEXT PRIMARY KEY, job_id TEXT NOT NULL UNIQUE REFERENCES arc_job(id)) STRICT;
+CREATE TABLE IF NOT EXISTS arc_report(id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES arc_campaign(id), created_at TEXT NOT NULL, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS arc_retry_authorization(id TEXT PRIMARY KEY, canonical_fingerprint TEXT NOT NULL UNIQUE,
+  source_job TEXT NOT NULL UNIQUE REFERENCES arc_job(id), proof_hash TEXT NOT NULL, reason TEXT NOT NULL,
+  created_at TEXT NOT NULL, consumed_job TEXT UNIQUE REFERENCES arc_job(id)) STRICT;
+`;
+
+/** Shares the existing archive file; ARC never changes its schema version or experiment rows. */
+export async function arcDb<T>(runs: string, action: (db: DatabaseSync) => T): Promise<T> {
+  await mkdir(dirname(runs), { recursive: true });
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(join(dirname(runs), "experiments.sqlite"));
+  try {
+    db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
+    db.exec(schema);
+    return action(db);
+  } finally {
+    db.close();
+  }
+}
+
+export function arcTransaction<T>(db: DatabaseSync, action: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const value = action();
+    db.exec("COMMIT");
+    return value;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}

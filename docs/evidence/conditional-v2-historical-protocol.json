@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "paths_are_workspace_relative": true,
+  "frozen_before_execution": true,
+  "files": {
+    "protocol.json": {
+      "path": "work/arc/conditional-v2-runs/protocol.json",
+      "sha256": "55967d67733700e1b7e07515bdf3f2c5e5f1d4cf20971f45f77f7f1f51777587",
+      "contents": {
+        "schema_version": 2,
+        "classification": "RESEARCH_DEVELOPMENT_LOT10_NOT_HOLDOUT_OR_ADMISSION",
+        "created_utc": "2026-12-09T10:45:00.9727355Z",
+        "purpose": "Fixed previously exposed development comparison of causal conditional model versus v1 lot10; no parameter selection or optimization, no market fill claims",
+        "budget": {
+          "new_native_pass_budget": 2,
+          "new_experiment_requests": 2,
+          "retries": 0,
+          "sequential": true,
+          "no_holdout": true
+        },
+        "comparison_roles": {
+          "stress": "ta_9db4f3c15f6b4d0a8bbf432ba7cc1395",
+          "baseline": "ta_0d6b459be751497385d08ce1eb3a6aa8"
+        },
+        "previous_protocol_sha256": "fa78fd5de0c5952b0f19b842dc646dca3af67ef1412301fada4a39d471043668",
+        "previous_audit_sha256": "f4c76d6bf334086ab980137a63dc39dd6b4fb3b9e671d1e0323053b0a9dabd1b",
+        "lot_evidence_manifest_sha256": "a54aad5b28bbf28cf1f59e62559c63eaf90a8a5190ba1cc80497d8dab13c8350",
+        "ports": {
+          "dedicated": 16509
+        },
+        "source_pin": {
+          "Data/Set_TA_SBER_20230109_20231229/Settings.txt": "43F9EB36EA50F30EC7EB75050D2E43D65933684353E20639D29EBF474B527CF7",
+          "Custom/Robots/IntersectionOfTwoEma.cs": "E901F179413F7C060F7D37632EEAEE45B476ADFF72B6F4F339055FC4732B4CEC",
+          "Data/Set_TA_SBER_20230109_20231229/SBER/Day/SBER.txt": "56EDEBC26AC15C3691EA19D94C7AA9AAE5CB592EF060CEE6ADEA2A71D1F818FC",
+          "Data/Set_TA_SBER_20230109_20231229/SecuritiesSettings.txt": "8BA73F8684195090AADF9FDA458F443CCB34E56D3E831A86F92F181E944A990A",
+          "Data/Set_TA_SBER_20230109_20231229/SecurityTestSettings.txt": "0A15891378AD09509F200990AA3FBAF9D625E7ED14C7828959B81809C1260FC3",
+          "Wiki/moex_iss_securities.md": "5AD89BADBB86F8BB0187733761AEAAD4816FF492B7D00FFFC1B2F0D51123CC0B"
+        },
+        "baseline": {
+          "fast": 5,
+          "capital": 100000,
+          "slippage_steps": 0,
+          "from": "2023-01-09",
+          "commission_percent": 0.05,
+          "slow": 15,
+          "strategy": "IntersectionOfTwoEma",
+          "timeframe": "Day",
+          "to": "2023-12-29",
+          "ticker": "SBER",
+          "source": "osdata",
+          "native_slippage_policy": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+          "conditional_execution_model": "osengine-causal-conditional-v2"
+        },
+        "stress": {
+          "fast": 5,
+          "capital": 100000,
+          "slippage_steps": 3,
+          "from": "2023-01-09",
+          "commission_percent": 0.05,
+          "slow": 15,
+          "strategy": "IntersectionOfTwoEma",
+          "timeframe": "Day",
+          "to": "2023-12-29",
+          "ticker": "SBER",
+          "source": "osdata",
+          "native_slippage_policy": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+          "conditional_execution_model": "osengine-causal-conditional-v2"
+        },
+        "version": "osengine-causal-conditional-v2",
+        "market_slippage_version": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+        "assumptions": {
+          "fixed_size": true,
+          "corporate_actions": "partial; unadjusted",
+          "calendar": "runtime 2023 status unverified",
+          "quantity_shares": 10,
+          "scope": "2023 SBER TQBR dataset; lot supported per 250 sessions, not continuous historical reference certification",
+          "price_tick": 0.01,
+          "quantity_in_native_lots": 1,
+          "native_lot": 10
+        },
+        "outputs": [
+          "per-run report/request/dataset/config/provenance/journal/execution trace",
+          "all actual fills and orders and unmatched events",
+          "all 15 outside-OHLC date cases",
+          "turnover/fees/open inventory/cash/realized/unrealized/equity/drawdown/cutoff",
+          "old and fresh artifacts sha256"
+        ],
+        "acceptance": "Diagnostic only; missing, mismatched or unsupported evidence reported. No automatic retry or threshold modification.",
+        "annex": "Separate immutable preflight build pins for native engine, runner source/build dependencies, comparison script and trace format; written before process starts."
+      }
+    },
+    "build-annex.json": {
+      "path": "work/arc/conditional-v2-runs/build-annex.json",
+      "sha256": "527f6b3533f959aa0067dd081acfcd6264725bccbc2437aa3a26eeb338cd0ff2",
+      "contents": {
+        "schema_version": 1,
+        "created_utc": "2026-12-09T10:52:16.1446511Z",
+        "protocol_sha256": "55967d67733700e1b7e07515bdf3f2c5e5f1d4cf20971f45f77f7f1f51777587",
+        "native_sha256": "ca7f9c9b3feeac39fcbb2c814094b36e785739561f609932c0694bfe7d90fe96",
+        "native_exe_sha256": "f252ad08e4d255da1af63692f2a869af90e3ba7aba6f54dbed63f0fc8f2fb837",
+        "native_sources_path": "work/arc/conditional-v2/src/project/OsEngine",
+        "native_source_pins": {
+          "Market/Servers/Tester/ArcConditionalV2.cs": "7ecfb6e7a10ed8af4c01a2a6853233ad0fa63dcba6738d6164303091a6734bf6",
+          "Market/Servers/Tester/TesterServer.cs": "33e03b6e1c91bca84a69b8d530d98979c801f58bc41c6acca0788090bb7a88b1",
+          "OsTrader/Panels/Tab/BotTabSimple.cs": "44a83b92ff03d39591dc16a35d451eb021efb562fb106c6a128b9ba5f7b4c409",
+          "MCP/Modules/TesterApi.cs": "382789681f2675cc10adf0f8e021e3398ed281238ee40621fc9057c35ce28586",
+          "Entity/Order.cs": "446893c24387bcdc4b9f11bc1c9a12b129787fb5aa9635b26ad321d905224c17",
+          "Entity/Position.cs": "ba618c55c4b1e51e153be2668230e4057cfacf1e58ce56fc288b4825b6aa36b7",
+          "Entity/Trade.cs": "55ed4ebfc4caedbd9fb70cd679f4fc3b5952f52fc30bfd261fa409ad9bb56c4b"
+        },
+        "native_build_log_sha256": "894a79107053c7c24c4c04f8f3d811827e6edf08dede074acf53e1178c38a521",
+        "native_build0errors": true,
+        "old_audit_paths": {
+          "execution_pair": "work/arc/stop-lot-assumed_lot10-audit.json",
+          "range": "outputs/TradingAgents-RU/docs/evidence/sber-conditional-range-audit.json"
+        },
+        "repo_pins": {
+          "dist/config/json.js": "d1d933be6a6e3515c8df07bfc76d971845981169ed217190dcc87b405572dbda",
+          "dist/integrations/osengine/allocation-deferred.js": "bd26c15c7849bfa04ebfb7f42a4d58a8165b836d42c7001cb1de58e4eaf56919",
+          "dist/integrations/osengine/allocation-math.js": "c24c508e1b1bd25c7f83c8b562551420f2178252d9ab14ade4337816f0aeb214",
+          "dist/integrations/osengine/allocation-native.js": "e638a6515676c7a2999780cad43c3a1ce1c6b5d11fe9be924b63ed6815d24162",
+          "dist/integrations/osengine/allocation-replay.js": "b45daadd5e9d5eb17bd9e769c7dcbb3f681b30e37ad6cecac87d1c524db8b627",
+          "dist/integrations/osengine/allocation.js": "bcb1639a5da8a16ddfa98ed37dbfab150e7b2e759be739d2f4c525f19e630359",
+          "dist/integrations/osengine/arc-chat.js": "efb93ca66af62cf5efc7082d14973fd05b67ed0c04822b0f003b68ae5debdb45",
+          "dist/integrations/osengine/arc-command.js": "3c35630380fbf67665727dfddd1e3c4b2c4a06c5a6c53a7405b29e414fdab8f5",
+          "dist/integrations/osengine/arc-core.js": "7db74c3555944250c78e0d96328ed56d8aae4f7a88013b33a43cfe92c7929c86",
+          "dist/integrations/osengine/arc-cost-sizing.js": "32110a9537fd79e7d151ccc8daef62868e523549d446ce56de5e1720b01dd524",
+          "dist/integrations/osengine/arc-execution.js": "0be8594be1b769d7911a3502505abf684b143874e1ac47351f04e070d8263742",
+          "dist/integrations/osengine/arc-fingerprint.js": "fb8e159fa116c0cfce11686a94bdb97f8535ac4fe570f3c4c391c95b55a9fba0",
+          "dist/integrations/osengine/arc-loop.js": "1e7d78ce9f56ef6be0a707e4c00ae4c866624572107791f9e978c536c3879dd8",
+          "dist/integrations/osengine/arc-preflight.js": "9ac3f4633548e52d73b430cc3251c063630941b0bb964e0df22335bc4e7a38e2",
+          "dist/integrations/osengine/arc-staged-preflight.js": "a897c2695cedae53b1cbd9f11466d044d98e1a5a408d11dee323c7f1bfba03ef",
+          "dist/integrations/osengine/arc-staged.js": "a9a0c232fe16d61234b758b44f931866a5c967f69ff45ea542e80baa2ca11ea9",
+          "dist/integrations/osengine/arc-storage.js": "c419dc2bb4d519de75978a9d1ae19891fda15a01ee3f44d6d3a4c94a1db45460",
+          "dist/integrations/osengine/chat-tool.js": "5f9ea8de06db6b017a30da27999b00f80569aa608845b50d08f41113bcd1cedf",
+          "dist/integrations/osengine/conditional-range-audit.js": "1b0a3ab99b3e7edd4564e36c8678c81e0e08142586083a99799f49a361e6caa7",
+          "dist/integrations/osengine/cost-sizing-evidence.js": "4ed946e9a3fd8a53aea57f37751f67abdefc2df6644570f10f9d2d41878a5782",
+          "dist/integrations/osengine/cost-sizing-workflow.js": "dc3406195fbade9252677980edac8d09fd776bdc8b53cae166e4145b50a4ae15",
+          "dist/integrations/osengine/data-exposure.js": "5ca486215c56466acf9375384e4209f113f1b436d46996b7d643327fac861ebb",
+          "dist/integrations/osengine/dataset.js": "ba9e04585da666ce5b502c54628a96b8e377b8c5b64d254012946a9447846c7f",
+          "dist/integrations/osengine/declarative-strategy.js": "dd8ef03e8c447c45a6ef0f82a42bc12c165bbaa5c4b43299a423dfe07d058ed1",
+          "dist/integrations/osengine/equity-audit.js": "70fc432bc6cb5c14898707ff3ae80ff564ea96ab1a23a25c20890bd6d95c2efa",
+          "dist/integrations/osengine/execution-model.js": "0f255898e73c76b6a6aa7434175cb65c0a9e87e0ad1721ddef49143f319e2c1a",
+          "dist/integrations/osengine/execution-pair-audit.js": "4cd21ca28706377b18fec9d14e8eb985a5b8486e84c7400357344f96070a9747",
+          "dist/integrations/osengine/experiment-artifacts.js": "a98c70c36a447641c8f8a501d304406d063ee7fffd2e22cd52e2077b58e42296",
+          "dist/integrations/osengine/experiment-provenance.js": "0c6c1b7f8bdc1df80eb2130fbcad106e6f69198c6f774777e7e2b6846d07ab37",
+          "dist/integrations/osengine/experiment-replay.js": "64bc6db646b6f667c0b78a0270da4e65ef8ae612ba12d528a93c5ce79312b021",
+          "dist/integrations/osengine/experiment-store.js": "2836299cd64b993e837ec4e0d9c266b7e12f03c3972a2c26e1b0ba638ebb212b",
+          "dist/integrations/osengine/final-admission.js": "30b5f9155ae36ec7895889317ba5bdc463cca90327a7a5e3080cfc26b812b571",
+          "dist/integrations/osengine/final-benchmark.js": "3f58afb9861633de983dacc055ea5d81df0d0254b1a051a15a53b6d839be6739",
+          "dist/integrations/osengine/final-evidence.js": "e727c3fbd89ef2940046d61042c095dcd2f0592e97e52501dd4693ec62ddf157",
+          "dist/integrations/osengine/final-policy.js": "765b1881afa4d1e522631f2121b831b4d842176ce60940e8994384f0a64dbefc",
+          "dist/integrations/osengine/final-registry.js": "e5f9185ed77e1faae728d079d2330603c0c0b7c262d9008657e867445e37a11c",
+          "dist/integrations/osengine/final-statistical-evidence.js": "cca1da99de1b983d0c7e1cd49a5b866b991d234627d398c61a09402b5a9ee739",
+          "dist/integrations/osengine/final-supporting-evidence.js": "9f36edaaee4c3d74c8005998fd83e4ce07b7189e21a36cb817e22c4ec8e26760",
+          "dist/integrations/osengine/final-trials.js": "39fa54607a0b66939270571145b2fd6e08f5ed86caba3c8eab39b793bc999bcc",
+          "dist/integrations/osengine/final-workflow.js": "aa36173a2415cd292a18c1435d7ac44acc3d23144445d5129ef87edb343e0fc2",
+          "dist/integrations/osengine/generated-profile.js": "f6f49a3e1cfa2d3ede811d6161ca288c47372f7ccab9622752936dcefc9b448d",
+          "dist/integrations/osengine/generation-template.js": "fc1591ce1965c7317d8867e33e9591cfa47b526362a235181adbd55bdd5fc358",
+          "dist/integrations/osengine/generation-workflow.js": "30d05c5e293544e369500012365c1d6d196bc4d7da7dc1d51427b69d51003646",
+          "dist/integrations/osengine/generation.js": "aa2c647da586178840a650f8c16f28c35784fb12ba9c0c67a16f6fb105e0f915",
+          "dist/integrations/osengine/historical-lot-evidence.js": "ec6be389ea7d755f8602b996aa33479268b727ec23f8dc1ad4e093b2d8c130ce",
+          "dist/integrations/osengine/native-conditional-evidence.js": "d41a3cca6154e0c177d92250d6a19170d71a8e73620d4c58bf9e574e106a44b7",
+          "dist/integrations/osengine/native-equity.js": "8e10b2272c8c6cb57281522d24180a7d5446363c11ac8590d373021abb1ff059",
+          "dist/integrations/osengine/native-slippage-evidence.js": "d41fa12da0cc02b61169d75bdef788fa60535ccc6526abd745c683e24c68400b",
+          "dist/integrations/osengine/optimizer-report.js": "4704f23cc0cdb56ffda84a720343d17331b9b942d6a3ac04ad95322f3c4c82ec",
+          "dist/integrations/osengine/optimizer.js": "78714aeb3d7e2a3b6c47cf53e592288efadd17ede72eb0452d5ad2839c69b65d",
+          "dist/integrations/osengine/osdata-quality.js": "9afe214d4494b4aa1edd9e068d75a49047fb916c301bad7f312bd1f04395f358",
+          "dist/integrations/osengine/osdata.js": "8005a458fe9da5b3a4a0df9adc100110c675b56f16179a8e8eb07d3e44bf806c",
+          "dist/integrations/osengine/paper-audit.js": "b916642615825fe0fee3cdf431d4a91f8a5270fe92520558a86bef925f526173",
+          "dist/integrations/osengine/paper.js": "61ac00790d33ce8fbe0607e4381f1a851ec97de6b01761b9f0f20f955df80d00",
+          "dist/integrations/osengine/parameter-evidence.js": "b7884b8cbf3255f4492e0c776be8a27773c050648f629dc4b729a5911e40d528",
+          "dist/integrations/osengine/position-sizing.js": "b9014f09e3cea691012683ef6564ebeddb282610b0a6bbe582cb1557e7901708",
+          "dist/integrations/osengine/probe.js": "d1966bc9ab438d0b14d106fcf53bd837e9aff99398edb073c27165c756b40ea4",
+          "dist/integrations/osengine/quant-foundation.js": "3d30e0b84a7701a646f66676276f33aa8681841e9802e7366704b423a10225ca",
+          "dist/integrations/osengine/research-intelligence.js": "91d619266f483a6bcf40396b82624d955f8d82c84c794db7b708bcafad27b1ad",
+          "dist/integrations/osengine/research-strategies.js": "4f700468e5cb7d1bf3466c6f010c9026b90b38f205514ffbe7b8207c44d829ca",
+          "dist/integrations/osengine/sizing-template.js": "e0fe402977198c37b396cec7f7026ff8a749512fa1afc6c6d5c2106c62abbec0",
+          "dist/integrations/osengine/statistical-validation.js": "29e9802b3ae0b8a23726722e53075f22f8edeead5c5d42ffb4e96504a58c7e4d",
+          "dist/integrations/osengine/terminal-pending.js": "0dfdccd8980258ca6e626d2184e8f954ba2087c8f2d4e9c003ee7681f4c2a6b3",
+          "dist/integrations/osengine/terminal-reconciliation.js": "e52c8c8d35e96e5b363bb5e9a8d93aa98ba8e8ae28dbab74d0ea4a8d8a2cdbe2",
+          "dist/integrations/osengine/tester.js": "a910ce06ac1191f78001c6dadd17d13fb0fa2e89a735042971eade7eca4e5b02",
+          "dist/integrations/osengine/validation-benchmarks.js": "6f3b76dcc7fb8b6b073a90ee220a7f17d530c9fd58bdc7c9649c8e6d8b905fc2",
+          "dist/integrations/osengine/validation.js": "4bd0b3cb08dd57d29e0486ad17fd5109dc91438587117a15847d3ce9394cb179",
+          "dist/mcp/builtin/public-http.js": "b3449bcbb605861348c205b528e747137dc80db573bc1e0be4cf0ee9ee76314b",
+          "docs/evidence/sber-conditional-range-audit.json": "9abb0a19ec1fda98f9687e995ef177d6020237409e596122012d1ead29e6a0cb",
+          "native/osengine/ArcConditionalV2.cs": "7ecfb6e7a10ed8af4c01a2a6853233ad0fa63dcba6738d6164303091a6734bf6",
+          "native/osengine/patches/causal-conditional-v2.patch": "311b7f62f482c9ae9527df2abbde176a9e0c2e55c15baecd53193b31a711938b",
+          "package-lock.json": "fee13ec7dfe3691834299a79408fb236e87758b0aefa1cbb1207a291e6bad375",
+          "scripts/historical-conditional-compare.mjs": "579ebc7494f2bad831f69311ce507250904f4063cf569859fcc57b0803f65af6",
+          "scripts/historical-conditional-launch.ps1": "5c0fd752e617e4f19789c57eb4ead447866bfaf8d726576f4b0ec6d48d08c675",
+          "scripts/historical-conditional-run.mjs": "5471b3580d6ce2ebe7140168b2dc3dde846a85ff0443795b7c7aef30cb0cd4e9"
+        },
+        "trace": {
+          "raw_env": "OSENGINE_ARC_STOP_PROFIT_TRACE_V1",
+          "raw_path": "work/arc/conditional-v2-runs/native-conditional-trace.jsonl",
+          "sidecar": "conditional-execution-evidence.json",
+          "market_mode": "OSENGINE_ARC_CANDLE_MARKET_SLIPPAGE_V1=1",
+          "isolation": "single process, sequential fresh experiment IDs; append-only segments with prefix and segment SHAs",
+          "opt_in": "OSENGINE_ARC_CONDITIONAL_V2=1"
+        },
+        "budget": {
+          "passes": 2,
+          "requests": 2,
+          "retries": 0
+        },
+        "diagnostics_only": true
+      }
+    },
+    "operational-amendment-01.json": {
+      "path": "work/arc/conditional-v2-runs/operational-amendment-01.json",
+      "sha256": "bc92d44ac5592b9725dc40367ff4602385613a366c11814007109970058e1cb3",
+      "contents": {
+        "schema": "HISTORICAL_CONDITIONAL_V2_OPERATIONAL_AMENDMENT_01",
+        "created_utc": "2026-12-09T10:53:50.8071694Z",
+        "reason": "Original launcher name-only process guard aborts because two older isolated test windows remain. Both authenticated read-only MCP endpoints show zero bots and no active test; preserve user windows and previous archives. Restrict duplicate detection to unique planned executable and already guaranteed exclusive port 16509, data and trace directories. No changes to native engine, runner, input, budgets or original annex.",
+        "original_launcher_sha256": "5c0fd752e617e4f19789c57eb4ead447866bfaf8d726576f4b0ec6d48d08c675",
+        "replacement_launcher_sha256": "d402bf7ee677ee422642388e4046b052acae0403a1b729373de77cd0033ef5e6",
+        "prior_annex_sha256": "527f6b3533f959aa0067dd081acfcd6264725bccbc2437aa3a26eeb338cd0ff2",
+        "protocol_sha256": "55967d67733700e1b7e07515bdf3f2c5e5f1d4cf20971f45f77f7f1f51777587",
+        "prior_slots_consumed": 0,
+        "prior_native_passes": 0,
+        "observed": [
+          {
+            "pid": 20744,
+            "mode": "IsTester",
+            "started": false,
+            "path": "work/arc/sber-lot-conditional-v1/bin/OsEngine.exe",
+            "regime": "NotActive",
+            "progress": 0,
+            "port": 16507,
+            "bots": 0
+          },
+          {
+            "pid": 43924,
+            "mode": "IsTester",
+            "started": false,
+            "path": "work/arc/sber-lot-conditional-v1-followup/bin/OsEngine.exe",
+            "regime": "Pause",
+            "progress": 100,
+            "port": 16508,
+            "bots": 0
+          }
+        ]
+      }
+    }
+  }
+}

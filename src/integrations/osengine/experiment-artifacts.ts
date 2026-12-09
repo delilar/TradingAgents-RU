@@ -40,6 +40,16 @@ const FILES: Record<Kind, readonly string[]> = {
     "summary.json",
     "failure.json",
     "provenance.json",
+    "dataset.json",
+    "market-observations.json",
+    "calendar.json",
+    "corporate-actions.json",
+    "independent-equity.json",
+    "terminal-reconciliation.json",
+    "native-conditional-trace.json",
+    "conditional-execution-evidence.json",
+    "event-source.json",
+    "event-ledger.json",
   ],
   optimization: [
     "request.json",
@@ -69,6 +79,10 @@ const INPUT: Record<Kind, readonly string[]> = {
     "generated_id",
     "hypothesis",
     "timeframe",
+    "position_sizing",
+    "execution_model",
+    "conditional_execution_model",
+    "native_slippage_policy",
   ],
   optimization: [
     "ticker",
@@ -84,6 +98,7 @@ const INPUT: Record<Kind, readonly string[]> = {
     "slippage_steps",
     "phases",
     "filters",
+    "report_contract",
   ],
   validation: [
     "calibration_run",
@@ -93,6 +108,8 @@ const INPUT: Record<Kind, readonly string[]> = {
     "max_drawdown_percent",
     "commission_stress_multiplier",
     "extra_slippage_steps",
+    "conditional_execution_model",
+    "native_slippage_policy",
   ],
   allocation: ["source", "engine", "settings", "limits", "candidates"],
 };
@@ -158,7 +175,14 @@ const SECRET_FIELD_SUFFIX = /(?:apikey|apitoken|accesstoken|refreshtoken|clients
 export async function readExperimentArtifacts(root: string, id: string): Promise<ExperimentArtifacts | null> {
   const prefix = RUN_ID.exec(id)?.[1];
   if (!prefix) return null;
-  const kind: Kind = prefix === "ta" ? "backtest" : prefix === "opt" ? "optimization" : prefix === "val" ? "validation" : "allocation";
+  const kind: Kind =
+    prefix === "ta"
+      ? "backtest"
+      : prefix === "opt"
+        ? "optimization"
+        : prefix === "val"
+          ? "validation"
+          : "allocation";
   const rootInfo = await existsInfo(root);
   if (!rootInfo) return null;
   if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink())
@@ -202,7 +226,11 @@ export async function readExperimentArtifacts(root: string, id: string): Promise
     throw new Error("Unsafe OsEngine experiment directory.");
   const provenance = json.get("provenance.json");
   const request = json.get("request.json") ?? json.get("submitted-request.json");
-  if (kind === "allocation" && (request?.source !== "archived" || (summary ?? failure)?.source !== "archived")) return null;
+  if (
+    kind === "allocation" &&
+    (request?.source !== "archived" || (summary ?? failure)?.source !== "archived")
+  )
+    return null;
   const plan = json.get("plan.json");
   const spec = kind === "validation" ? plan : kind === "backtest" ? object(request?.spec) : request;
   const scenarios = kind === "validation" ? rows(summary?.scenarios) : [];
@@ -216,13 +244,14 @@ export async function readExperimentArtifacts(root: string, id: string): Promise
     if (fingerprint && /^[0-9a-f]{64}$/.test(fingerprint) && !datasets.has(fingerprint))
       datasets.set(fingerprint, pick(item, DATASET));
   }
-  if (kind === "allocation") for (const evidence of rows(summary?.evidence)) {
-    for (const role of ["calibration", "evaluation"] as const) {
-      const fingerprint = string(evidence[`${role}_fingerprint`]);
-      if (fingerprint && /^[0-9a-f]{64}$/.test(fingerprint) && !datasets.has(fingerprint))
-        datasets.set(fingerprint, { role });
+  if (kind === "allocation")
+    for (const evidence of rows(summary?.evidence)) {
+      for (const role of ["calibration", "evaluation"] as const) {
+        const fingerprint = string(evidence[`${role}_fingerprint`]);
+        if (fingerprint && /^[0-9a-f]{64}$/.test(fingerprint) && !datasets.has(fingerprint))
+          datasets.set(fingerprint, { role });
+      }
     }
-  }
   const firstDataset = data[0];
   const board = string(firstDataset?.board);
   const parentId =
@@ -242,8 +271,14 @@ export async function readExperimentArtifacts(root: string, id: string): Promise
       new Date(earliest).toISOString(),
     instrument:
       string(spec?.ticker) ?? string(plan?.ticker) ?? string(summary?.ticker) ?? string(firstDataset?.ticker),
-    market: string(firstDataset?.market) ?? (board === "TQBR" || board === "SNDX" || kind === "allocation" ? "MOEX" : null),
-    strategy: string(summary?.strategy) ?? string(request?.strategy) ?? string(plan?.strategy) ?? (kind === "allocation" ? "HRP" : null),
+    market:
+      string(firstDataset?.market) ??
+      (board === "TQBR" || board === "SNDX" || kind === "allocation" ? "MOEX" : null),
+    strategy:
+      string(summary?.strategy) ??
+      string(request?.strategy) ??
+      string(plan?.strategy) ??
+      (kind === "allocation" ? "HRP" : null),
     strategyVersion:
       string(provenance?.strategy_version) ??
       string(summary?.strategy_version) ??
@@ -376,7 +411,14 @@ function extractMetrics(kind: Kind, summary: Row | undefined, scenarios: Row[]) 
   };
 
   if (kind === "backtest") copy(object(summary?.metrics), TESTER_METRICS);
-  if (kind === "allocation") copy(object(summary?.replay), ["initial_capital", "final_equity", "drawdown_fraction", "return_fraction", "max_concurrent"]);
+  if (kind === "allocation")
+    copy(object(summary?.replay), [
+      "initial_capital",
+      "final_equity",
+      "drawdown_fraction",
+      "return_fraction",
+      "max_concurrent",
+    ]);
   if (kind === "optimization") {
     add("pass_count_estimate", summary?.pass_count_estimate);
     if (Array.isArray(summary?.phases)) {

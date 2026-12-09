@@ -1,0 +1,206 @@
+{
+  "classification": "TEST_ONLY_SYNTHETIC",
+  "method": "native TesterServer.CheckOrdersInCandleTest and Position.CommissionTotal",
+  "engine_sha256": "735e47772f4c5cdc3b3753064bd1c18a9c920161d297cc44c997069e0d332e96",
+  "mode": "enabled",
+  "cases": [
+    {
+      "model": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+      "steps": 0,
+      "direction": "Buy",
+      "tick": 0.01,
+      "lot_size": 10,
+      "commission_type": "Percent",
+      "commission_percent": 0.05,
+      "position_commission": 2.1000,
+      "open_price": 100,
+      "close_price": 110,
+      "fills": [
+        {
+          "trade_id": "0",
+          "order_id": "TEST_ONLY_ORDER_1",
+          "side": "Buy",
+          "symbol": "TEST_ONLY",
+          "price": 100,
+          "time": "2001-01-03T00:00:00.0000000",
+          "native_quantity": 2
+        },
+        {
+          "trade_id": "1",
+          "order_id": "TEST_ONLY_ORDER_2",
+          "side": "Sell",
+          "symbol": "TEST_ONLY",
+          "price": 110,
+          "time": "2001-01-05T00:00:00.0000000",
+          "native_quantity": 2
+        }
+      ],
+      "same_bar_filled": false
+    },
+    {
+      "model": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+      "steps": 1,
+      "direction": "Buy",
+      "tick": 0.01,
+      "lot_size": 10,
+      "commission_type": "Percent",
+      "commission_percent": 0.05,
+      "position_commission": 2.100000,
+      "open_price": 100.01,
+      "close_price": 109.99,
+      "fills": [
+        {
+          "trade_id": "0",
+          "order_id": "TEST_ONLY_ORDER_1",
+          "side": "Buy",
+          "symbol": "TEST_ONLY",
+          "price": 100.01,
+          "time": "2001-01-03T00:00:00.0000000",
+          "native_quantity": 2
+        },
+        {
+          "trade_id": "1",
+          "order_id": "TEST_ONLY_ORDER_2",
+          "side": "Sell",
+          "symbol": "TEST_ONLY",
+          "price": 109.99,
+          "time": "2001-01-05T00:00:00.0000000",
+          "native_quantity": 2
+        }
+      ],
+      "same_bar_filled": false
+    },
+    {
+      "model": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+      "steps": 3,
+      "direction": "Buy",
+      "tick": 0.01,
+      "lot_size": 10,
+      "commission_type": "Percent",
+      "commission_percent": 0.05,
+      "position_commission": 2.100000,
+      "open_price": 100.03,
+      "close_price": 109.97,
+      "fills": [
+        {
+          "trade_id": "0",
+          "order_id": "TEST_ONLY_ORDER_1",
+          "side": "Buy",
+          "symbol": "TEST_ONLY",
+          "price": 100.03,
+          "time": "2001-01-03T00:00:00.0000000",
+          "native_quantity": 2
+        },
+        {
+          "trade_id": "1",
+          "order_id": "TEST_ONLY_ORDER_2",
+          "side": "Sell",
+          "symbol": "TEST_ONLY",
+          "price": 109.97,
+          "time": "2001-01-05T00:00:00.0000000",
+          "native_quantity": 2
+        }
+      ],
+      "same_bar_filled": false
+    },
+    {
+      "model": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+      "steps": 0,
+      "direction": "Sell",
+      "tick": 0.01,
+      "lot_size": 10,
+      "commission_type": "Percent",
+      "commission_percent": 0.05,
+      "position_commission": 2.1000,
+      "open_price": 100,
+      "close_price": 110,
+      "fills": [
+        {
+          "trade_id": "0",
+          "order_id": "TEST_ONLY_ORDER_1",
+          "side": "Sell",
+          "symbol": "TEST_ONLY",
+          "price": 100,
+          "time": "2001-01-03T00:00:00.0000000",
+          "native_quantity": 2
+        },
+        {
+          "trade_id": "1",
+          "order_id": "TEST_ONLY_ORDER_2",
+          "side": "Buy",
+          "symbol": "TEST_ONLY",
+          "price": 110,
+          "time": "2001-01-05T00:00:00.0000000",
+          "native_quantity": 2
+        }
+      ],
+      "same_bar_filled": false
+    },
+    {
+      "model": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+      "steps": 1,
+      "direction": "Sell",
+      "tick": 0.01,
+      "lot_size": 10,
+      "commission_type": "Percent",
+      "commission_percent": 0.05,
+      "position_commission": 2.100000,
+      "open_price": 99.99,
+      "close_price": 110.01,
+      "fills": [
+        {
+          "trade_id": "0",
+          "order_id": "TEST_ONLY_ORDER_1",
+          "side": "Sell",
+          "symbol": "TEST_ONLY",
+          "price": 99.99,
+          "time": "2001-01-03T00:00:00.0000000",
+          "native_quantity": 2
+        },
+        {
+          "trade_id": "1",
+          "order_id": "TEST_ONLY_ORDER_2",
+          "side": "Buy",
+          "symbol": "TEST_ONLY",
+          "price": 110.01,
+          "time": "2001-01-05T00:00:00.0000000",
+          "native_quantity": 2
+        }
+      ],
+      "same_bar_filled": false
+    },
+    {
+      "model": "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1",
+      "steps": 3,
+      "direction": "Sell",
+      "tick": 0.01,
+      "lot_size": 10,
+      "commission_type": "Percent",
+      "commission_percent": 0.05,
+      "position_commission": 2.100000,
+      "open_price": 99.97,
+      "close_price": 110.03,
+      "fills": [
+        {
+          "trade_id": "0",
+          "order_id": "TEST_ONLY_ORDER_1",
+          "side": "Sell",
+          "symbol": "TEST_ONLY",
+          "price": 99.97,
+          "time": "2001-01-03T00:00:00.0000000",
+          "native_quantity": 2
+        },
+        {
+          "trade_id": "1",
+          "order_id": "TEST_ONLY_ORDER_2",
+          "side": "Buy",
+          "symbol": "TEST_ONLY",
+          "price": 110.03,
+          "time": "2001-01-05T00:00:00.0000000",
+          "native_quantity": 2
+        }
+      ],
+      "same_bar_filled": false
+    }
+  ]
+}

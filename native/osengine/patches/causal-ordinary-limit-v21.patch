@@ -1,0 +1,34 @@
+--- a/project/OsEngine/Market/Servers/Tester/TesterServer.cs
++++ b/project/OsEngine/Market/Servers/Tester/TesterServer.cs
+@@ -28,7 +28,7 @@
+ 
+ namespace OsEngine.Market.Servers.Tester
+ {
+-    public class TesterServer : IServer
++    public partial class TesterServer : IServer
+     {
+         #region Service and base settings
+ 
+@@ -1691,6 +1691,7 @@
+         private bool CheckOrdersInCandleTest(Order order, Candle lastCandle)
+         {
+             if (ArcConditionalV2.Enabled && order.IsStopOrProfit) return MatchArcConditional(order, lastCandle);
++            if (ArcConditionalV2.Revision21) return MatchArcOrdinary(order, lastCandle);
+ 
+             decimal minPrice = decimal.MaxValue;
+             decimal maxPrice = 0;
+--- a/project/OsEngine/Market/Servers/Tester/ArcConditionalV2.cs
++++ b/project/OsEngine/Market/Servers/Tester/ArcConditionalV2.cs
+@@ -18,9 +18,10 @@
+ 
+     internal static class ArcConditionalV2
+     {
+-        internal const string Model = "osengine-causal-conditional-v2";
++        internal static readonly bool Revision21 = Environment.GetEnvironmentVariable("OSENGINE_ARC_CONDITIONAL_V21") == "1";
++        internal static string Model => Revision21 ? "osengine-causal-conditional-v2.1" : "osengine-causal-conditional-v2";
+         internal static readonly bool Enabled =
+-            Environment.GetEnvironmentVariable("OSENGINE_ARC_CONDITIONAL_V2") == "1";
++            Revision21 || Environment.GetEnvironmentVariable("OSENGINE_ARC_CONDITIONAL_V2") == "1";
+ 
+         internal static ArcConditionalHit Select(Position position, Trade observation, decimal step)
+         {

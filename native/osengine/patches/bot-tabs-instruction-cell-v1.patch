@@ -1,0 +1,30 @@
+--- a/project/OsEngine/OsTrader/Gui/BotTabsPainter.cs
++++ b/project/OsEngine/OsTrader/Gui/BotTabsPainter.cs
+@@ -1343,12 +1343,24 @@
+         {
+             try
+             {
++                Bitmap instructionImage = DataGridFactory.GetInstructionPostImage();
++                if (instructionImage == null)
++                {
++                    // The grid's text-column style has a non-image NullValue.
++                    // Leave a real text cell when the optional icon is missing;
++                    // an empty image cell otherwise raises Formatting DataError.
++                    DataGridViewTextBoxCell emptyCell = new DataGridViewTextBoxCell();
++                    row.Cells.Add(emptyCell);
++                    emptyCell.ReadOnly = true;
++                    return;
++                }
++
+                 DataGridViewImageCell imageCell = new DataGridViewImageCell();
+                 imageCell.ImageLayout = DataGridViewImageCellLayout.Normal;
++                imageCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
++                imageCell.Value = instructionImage;
+                 row.Cells.Add(imageCell);
+-                imageCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+-
+-                row.Cells[1].Value = DataGridFactory.GetInstructionPostImage(); // общий кэш; null -> пустая ячейка, как при отсутствии файла
++                imageCell.ReadOnly = true;
+             }
+             catch (Exception ex)
+             {

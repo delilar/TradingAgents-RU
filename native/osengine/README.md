@@ -1,0 +1,68 @@
+# OsEngine ARC candle Market slippage, research build v1
+
+Versioned candle execution, native test evidence and rebuild commands are documented in [Causal candle execution](causal-candle-execution.md).
+
+This is an **opt-in historical tester** change, never a broker or live connector change. No existing OsEngine binaries or runtime configuration are overwritten.
+
+## Native mechanism and scope
+
+`patches/candle-market-slippage-v1.patch` is incremental to the prior execution-export and cost-sizing patches. Only `TesterServer.CheckOrdersInCandleTest`'s plain `Market` branch changes: the original next-candle `Open` still supplies the reference price and the original native `ExecuteOnBoardOrder` now receives nonnegative configured simple-order ticks if the process started with `OSENGINE_ARC_CANDLE_MARKET_SLIPPAGE_V1=1`. Buy is adverse `+ticks * PriceStep`, Sell is `-ticks * PriceStep`; no candle OHLC clamp is imposed on market-friction simulation. The same-candle nonfill rule remains. Limit, stop/profit and other engine branches remain unchanged. Legacy behavior is the default.
+
+Native `tester_execution_get_config`, `tester_settings` and `execution_export` expose `candle_market_slippage_model`, `tester_data_type`, and cached `engine_sha256` from the loaded assembly location. `execution_export.orders` exposes `is_stop_or_profit` alongside existing order fields. Application-side verification must reject a different engine, legacy mode, non-Candle data, unknown branch, unknown lot/tick, or an unaligned execution pair. A model marker is not proof that nonzero ticks actually changed fills. This patch does not establish exchange lot metadata or real-order equivalence.
+
+## Reproduce independently
+
+1. Supply the exact compatible prepatched OsEngine source root containing `project/OsEngine`, a local .NET 10 SDK `dotnet.exe`, the already available local NuGet package cache, and a **new** output directory. The script checks the two source inputs, makes an isolated copy, applies the patch and builds offline:
+
+   ```powershell
+   pwsh -File ./native/osengine/build-candle-market-stress.ps1 -SourceRoot <source-root> -OutputRoot <new-build-root> -DotnetExe <dotnet10.exe> -LocalNugetPackages <package-cache>
+   ```
+
+2. From the repository (with Node dependencies installed), run against its compiled `bin` in another **new** test output directory. Local GUI/tester and localhost MCP transport must be available. Port `16506` must be unused. The script copies only build binaries/assets, generates an isolated random local credential without printing it, installs a test-only fixture robot, runs an in-process native probe in both flags, and starts `-testerlight` in the isolated copy. `test-candle-market-stress.ps1` stops only the exact process it launched. It never copies market data or settings from an existing terminal.
+
+   ```powershell
+   pwsh -File ./native/osengine/test-candle-market-stress.ps1 -EngineBin <build-root>/bin -OutputRoot <new-test-root> -DotnetExe <dotnet10.exe>
+   ```
+
+   `tests/fixtures/ARC_TEST_ONLY.txt` is 50 synthetic daily candles dated 2001-01-01 through 2001-02-19 (not a real security); SHA-256 `8b2416f6509fd8c6470da91562433ce8704cde44f7e0c2846e32c70cc30f077b`. Its synthetic tester selection file `SecurityTestSettings.txt` has SHA-256 `dc741d5805bac5231551338331b32865d9a8a4f5ebd2958da293a0d96a20a1b0`. Both hashes are checked before use. The only robot is `ArcSyntheticMarketProbe` which refuses any non-tester process. Do not copy the test output's local settings file into source control.
+
+3. Retain each run's raw `baseline/ostester-report.json`, `stress/ostester-report.json`, tester configs, journal, and `native-pair-verification.json`. The fixture requires eight fills each, identical time/quantity/symbol/tick, actual baseline candle Open, native parent-order alignment, plain Market branch, and exact adverse 0.03 shift at three steps. It recalculates cumulative position commissions from the native fill prices/quantities and requires unchanged commission settings and flat positions.
+
+Rebuilding from source can yield a different DLL hash. **Do not automatically allowlist it.** Only a separately verified exact binary identity is eligible for the research engine allowlist, not for actual market approval.
+
+### Native runtime resource provisioning
+
+OsEngine resolves its four connector securities Wiki snapshots and the instruction icon relative to the executable directory. Copying DLLs alone excludes these required files and can break connector Wiki searches and bot-tab rendering. The build and test scripts now validate and provision the original nonempty Wiki files plus `Images/InstructionPosts/GreenPostCollection.png`; historical market data, credentials and `Engine` settings are not copied by this step. The source defaults to the installed source project's `bin/Debug`; use `-ResourceSourceBin` for another trusted full official runtime. No binary patch is applied for resource provisioning. The optional `-WithInstructionCellFallback` additionally applies `patches/bot-tabs-instruction-cell-v1.patch`, separately pins its source, and produces a different DLL requiring its own verification.
+
+Repair assets in a **stopped** isolated runtime (not in the active process/cache):
+
+```powershell
+pwsh -File ./native/osengine/provision-native-resources.ps1 -SourceBin <trusted-full-bin> -EngineBin <stopped-isolated-bin>
+pwsh -File ./native/osengine/provision-native-resources.ps1 -SourceBin <trusted-full-bin> -EngineBin <stopped-isolated-bin> -Check
+pwsh -File ./native/osengine/tests/test-native-resources.ps1 -SourceBin <trusted-full-bin> -OutputRoot <new-test-root>
+```
+
+The provisioner checks the provider metadata identity, JSON/JSONL presence and nonempty object records, PNG format and source/target SHA-256. Existing mismatches stop the operation without overwriting files; missing source assets fail explicitly. A genuine source from the matching upstream distribution must still be supplied. An asset repair does not prove historical lot coverage or live connector access. The currently available upstream snapshots were collected in June 2026 (MOEX 7,434; TInvest 4,365; Alor 43,974; QScalp 1,212 securities records), not in 2023.
+
+## Observations from the verified build
+
+- Build: .NET SDK 10.0.404, 29 warnings and 0 errors. Exact loaded DLL SHA-256 `735e47772f4c5cdc3b3753064bd1c18a9c920161d297cc44c997069e0d332e96`. Patch SHA-256 `065f60af4146b9061e8b614107426797d13b3ff9bf5a5807bf221a3c776b9b81`.
+- Reflection-based native method probe: six paired directional cases each in opt-in and legacy modes, at 0/1/3 steps, two actual native fills and no same-candle fill per case; position commission and quantities verified. Compact reproducible results: `tests/reflection-enabled.json`, `tests/reflection-legacy.json`.
+- Full local native MCP fixture: eight actual Market fills each at baseline 0 and stress 3, both sides, all exact adverse delta of 0.03, unchanged native quantity 2, tick 0.01, execution dates and fill count; four native cumulative commissions per run were recalculated and agreed. Both execution reports complete. See `tests/native-pair-verification.json` for the synthetic evidence digest. This is `TEST_ONLY_SYNTHETIC` and deliberately not labelled as MOEX.
+- Separate pre-registered SBER 2023 **development only** investigation on already-exposed data using ordinary `runTesterExperiment`, `IntersectionOfTwoEma` fast/slow 5/15, fixed 1 native contract, baseline 0/stress 3 and 0.05% commission: two completed passes, no retries. Native rows: 150 fills and 151 orders per pass, 75 actually filled plain Market orders per pass, exact corresponding 75/75 adverse tick shifts. Each run also has 75 filled stop/profit legs; the tester's security type was `None` and lot size 1, not independently proven MOEX shares. The strict archived pair verifier correctly returned `NOT_APPLICABLE` (`NATIVE_SHARE_QUANTITY_UNVERIFIED`, `NATIVE_UNSUPPORTED_ORDER_BRANCH`, `NATIVE_UNSUPPORTED_ORDER_STATE`). No market admission or holdout claim is made. Both development experiments are preserved in the shared SQLite experiment archive. The synthetic fixtures are stored separately; the final admission table contains no certificate for these runs.
+
+## ADR-0006: activated Stop/Profit matching and trigger trace
+
+In the pinned build `735e4777…2e96`, `BotTabSimple.CheckStop` chooses Stop/Profit on the observed tester trade (long Stop `last <= redline`, long Profit `last >= redline`; reverse for short). Stop has priority when evaluating the same observed trade. It disables both conditions and submits a close. `CloseDeal` rounds its requested price before `PositionCreator.CreateCloseOrderForDeal` stores it on the journal order. `TesterServer.ExecuteOrder` clones that order and attempts conditional matching immediately. `CheckOrdersInCandleTest`'s combined `IsStopOrProfit` branch executes without a next-bar delay, and irrespective of the Market/Limit label: reference = submitted price except Buy if Low > submitted or Sell if High < submitted uses candle Open. It applies configured Stop ticks (Buy adds, Sell subtracts) using `ExecuteOnBoardOrder`. There is no OHLC clamp. No candle means no match. Board `Order.Price` is overwritten, but journal `Position.SetOrder` copies state/identities, not Price; `TesterApi` exports the **journal** order's requested price. An upstream activation redline or distinction between Stop/Profit is not present in the old export, and must not be inferred from a fill/reference price.
+
+The old archived SBER pair has 75/75 verified conditional matches in each run using actual journal submission references and native OHLC: 67 direct references and 8 one-sided gap fallbacks each; 15 final conditional fills outside candle OHLC in each run. Raw paired adverse deltas: 8 at +3 ticks, 65 unchanged, 2 at −1 tick, because the strategy's entry price can alter subsequent submitted references. This is not uniformly adverse between-run friction and not a valid admission certificate. `verifyNativeConditionalPair` checks order/trade links, timing, OHLC reference, actual native execution, and separate trace if available; it never issues market admission.
+
+The standalone `tests/StopProfitProbe.csproj` / `tests/StopProfitProbe.cs` runs only actual native activated-condition matching with TEST_ONLY candles. Build in a new output directory using local .NET 10 SDK and set `-p:NativeEngineDir=<pinned-bin>`; invoke `dotnet StopProfitProbe.dll <pinned-bin> <output.json>`. The probe asserts the original engine hash. The preserved `tests/reflection-conditional.json` is 32 successful cases: both sides, Market/Limit, 0/3 ticks, intrabar/adverse-gap/favorable-gap/no-candle.
+
+The additive `patches/conditional-evidence-trace-v1.patch` is a diagnostic-only change to the prior opt-in source, applied to an isolated copy. Original source SHA-256: TesterServer `24bac27aaa82c220cbce6d0a01d1e4e2c9ee529b1b368d463a6f1016935adf0b`, BotTabSimple `78ed42ada7842bf9c398a7ebce3a8ff5b38f8106cbaf2ba084c9d561187ac9e5`. The separately built diagnostic DLL has SHA-256 `a904ed475c0383ea08b931a083582cf93e242d100e966e0d4913a7a8b3e6caf1` (29 warnings, 0 errors). It does not change trade decisions. Set `OSENGINE_ARC_STOP_PROFIT_TRACE_V1` to a new isolated absolute JSONL path; only tester activation/submission and native Candle matching append events. Diagnostic write failure does not change behavior and requires evidence rejection if records are missing. This binary is excluded from the prior final v3 engine allowlist.
+
+For completed trace runs, package the untouched raw JSONL with `node native/osengine/tests/pack-conditional-trace.mjs <raw-trace.jsonl> <baseline-run-dir> <stress-run-dir>`. The script refuses an existing sidecar, unknown run or engine, non-triplet records or mismatched native parent identities. It writes each run's `native-conditional-trace.json` containing raw event records and source digest. The application verifier independently checks the actual activation comparison, original submitted order, reference path and MyTrade identity. If source or trace missing/unmatched, no trigger certificate.
+
+Separate full-year lot=10/Stock development runs must use a new offline tester and `Data/<set>/SecuritiesSettings.txt` (not the time interval `SecurityTestSettings.txt`). Historical lot is confirmed for only one of 250 dates so a year-wide setting is **RESEARCH_ASSUMED_LOT10**, not historical exchange metadata. The run pair must be preregistered, use prior already-exposed candles, exact unchanged robot/commission parameters and independent trace; no holdout, broker, or new market access.
+
+The actual isolated development followup, preregistered under `work/arc/sber-lot-conditional-v1-followup/protocol.json`, completed two native passes at 0 and 3 ticks: `ta_0d6b459be751497385d08ce1eb3a6aa8` and `ta_9db4f3c15f6b4d0a8bbf432ba7cc1395`. The first two requests in the previous separate protocol ended before native start (missing copied reference dictionary); subsequent followup pinned that dictionary and required a read-only preflight. Each successful run exported 1 native lot/10 shares, type Stock under the research assumption, 75 conditional legs and 225 native diagnostic events. The independently verified triplets identify 49 Profit and 26 Stop in **each** run (long strategy); all 75 trigger, submit, matching and MyTrade links verified, but the 15 outside-OHLC fills per run and nonuniform pair cost remain. Full profit/lot history and market-admission evidence remain unverified. Both completed run sidecars are retained alongside their reports; no existing report or prior DLL was modified.

@@ -1,0 +1,853 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createHash, randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { arcFingerprint } from "./arc-fingerprint.js";
+import { arcDb, arcTransaction } from "./arc-storage.js";
+import { recordDataExposure, seedArchiveExposure } from "./data-exposure.js";
+import { conditionalExecutionModel, NATIVE_MARKET_STRESS_MODEL } from "./execution-model.js";
+import {
+  assertFinalPlanDb,
+  completeFinalCandidate,
+  failFinalCandidate,
+  isFinalArtifactReadable,
+  prepareFinalCandidate,
+  withFinalEvidenceAccess,
+} from "./final-registry.js";
+
+export { arcFingerprint } from "./arc-fingerprint.js";
+
+const date = z.iso.date();
+const interval = z.strictObject({ from: date, to: date }).refine((x) => x.from < x.to);
+const datasetPin = z
+  .strictObject({
+    ticker: z.string().regex(/^[A-Z0-9]{1,16}$/),
+    timeframe: z.enum(["Day", "Hour1", "Min30"]),
+    from: date,
+    to: date,
+    dataset_version: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  })
+  .refine((x) => x.from < x.to, "Dataset pin interval must increase");
+export const arcConfig = z
+  .strictObject({
+    name: z.string().min(1).max(200),
+    request: z.string().min(10).max(12000),
+    mode: z.enum([
+      "MARKET_DISCOVERY",
+      "HYPOTHESIS_VALIDATION",
+      "STRATEGY_IMPROVEMENT",
+      "STRATEGY_DISCOVERY",
+      "PORTFOLIO_DISCOVERY",
+      "STRATEGY_REVALIDATION",
+    ]),
+    market: z.literal("MOEX"),
+    instruments: z
+      .array(z.string().regex(/^[A-Z0-9]{1,16}$/))
+      .min(1)
+      .max(100),
+    timeframes: z.array(z.enum(["Day", "Hour1", "Min30"])).min(1),
+    protocol: z.strictObject({
+      id: z.string().min(1),
+      version: z.number().int().positive(),
+      discovery: interval,
+      development: interval,
+      holdout: interval.nullable(),
+      data_source: z.string().min(1),
+      dataset_version: z.string().min(1),
+      engine_version: z.string().min(1),
+      dataset_pins: z.array(datasetPin).min(1).max(1000).optional(),
+      conditional_execution_model: conditionalExecutionModel.optional(),
+      commission_percent: z.number().nonnegative(),
+      slippage_steps: z.number().int().nonnegative(),
+      benchmark: z.string().min(1),
+      min_closed_trades: z.number().int().positive(),
+      max_drawdown_percent: z.number().positive().max(100),
+      min_profit_factor: z.number().positive(),
+      require_sealed_holdout: z.boolean(),
+      require_cost_stress: z.literal(true),
+      multiple_testing_control: z.literal(true),
+    }),
+    budget: z.strictObject({
+      maxHypotheses: z.number().int().positive(),
+      maxExperimentRuns: z.number().int().positive(),
+      maxBacktestPasses: z.number().int().positive(),
+      maxIterations: z.number().int().positive(),
+      maxWallTimeHours: z.number().positive(),
+      maxHypothesisDepth: z.number().int().nonnegative(),
+      maxLlmRequests: z.number().int().nonnegative().default(0),
+      maxTokens: z.number().int().nonnegative().default(0),
+      maxApiCost: z.number().nonnegative().default(0),
+    }),
+    execution: z.strictObject({
+      liveTradingEnabled: z.literal(false),
+      maxConcurrentOsEngineJobs: z.literal(1),
+    }),
+  })
+  .superRefine((c, ctx) => {
+    if (c.protocol.discovery.to >= c.protocol.development.from)
+      ctx.addIssue({ code: "custom", message: "Discovery and development must not overlap" });
+    if (c.protocol.holdout && c.protocol.development.to >= c.protocol.holdout.from)
+      ctx.addIssue({ code: "custom", message: "Holdout must follow development" });
+    if (c.protocol.require_sealed_holdout && !c.protocol.holdout)
+      ctx.addIssue({ code: "custom", message: "Sealed holdout required" });
+    const pins = c.protocol.dataset_pins ?? [];
+    for (let i = 0; i < pins.length; i++) {
+      const p = pins[i]!;
+      if (!c.instruments.includes(p.ticker) || !c.timeframes.includes(p.timeframe))
+        ctx.addIssue({ code: "custom", message: "Dataset pin is outside declared universe" });
+      if (
+        pins
+          .slice(0, i)
+          .some(
+            (previous) =>
+              previous.ticker === p.ticker &&
+              previous.timeframe === p.timeframe &&
+              previous.from <= p.to &&
+              previous.to >= p.from,
+          )
+      )
+        ctx.addIssue({
+          code: "custom",
+          message: "Duplicate or overlapping dataset pins for the same instrument/timeframe",
+        });
+    }
+  });
+export type ArcConfig = z.infer<typeof arcConfig>;
+export const arcHypothesis = z.strictObject({
+  title: z.string().min(3),
+  family: z.string().min(1),
+  mechanism: z.string().min(10),
+  features: z.array(z.string()).min(1),
+  entryRule: z.string().min(3),
+  exitRule: z.string().min(3),
+  falsification: z.string().min(5),
+  requiredData: z.array(z.string()).min(1),
+  author: z.string().min(1),
+  modelVersion: z.string().nullable(),
+  promptVersion: z.string().nullable(),
+  sources: z.array(z.string()),
+  parentId: z.string().nullable().default(null),
+  evolutionReason: z.string().nullable().default(null),
+  evidence: z.enum(["LLM_ASSUMPTION", "EXPERIMENTAL_FINDING", "USER_HYPOTHESIS"]),
+});
+export type ArcHypothesis = z.infer<typeof arcHypothesis>;
+export const arcPlan = z.strictObject({
+  hypothesisId: z.string(),
+  kind: z.enum(["screening", "backtest", "optimization", "validation", "allocation"]),
+  strategy: z.string().min(1),
+  strategyVersion: z.string().min(1),
+  ticker: z.string(),
+  timeframe: z.enum(["Day", "Hour1", "Min30"]),
+  from: date,
+  to: date,
+  datasetVersion: z.string().min(1),
+  engineVersion: z.string().min(1),
+  parameters: z.record(z.string(), z.unknown()),
+  execution: z.record(z.string(), z.unknown()),
+  commissionPercent: z.number().nonnegative(),
+  slippageSteps: z.number().int().nonnegative(),
+  estimatedPasses: z.number().int().positive(),
+  payload: z.record(z.string(), z.unknown()),
+});
+export type ArcPlan = z.infer<typeof arcPlan>;
+export function pinnedDatasetVersion(
+  config: ArcConfig,
+  plan: Pick<ArcPlan, "ticker" | "timeframe" | "from" | "to">,
+) {
+  const pins = config.protocol.dataset_pins;
+  return pins
+    ? pins.find(
+        (pin) =>
+          pin.ticker === plan.ticker &&
+          pin.timeframe === plan.timeframe &&
+          pin.from === plan.from &&
+          pin.to === plan.to,
+      )?.dataset_version
+    : config.protocol.dataset_version;
+}
+type State =
+  | "DRAFT"
+  | "PLANNING"
+  | "READY"
+  | "RUNNING"
+  | "PAUSING"
+  | "PAUSED"
+  | "BUDGET_EXHAUSTED"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "FAILED";
+type Outcome =
+  | "ACCEPTED_CANDIDATES_FOUND"
+  | "NO_ACCEPTED_CANDIDATES"
+  | "INSUFFICIENT_DATA"
+  | "INCONCLUSIVE"
+  | "VALIDATION_UNAVAILABLE";
+export interface ArcExecutionResult {
+  experimentId: string;
+  actualPasses: number;
+  verdict: string;
+  findings?: unknown[];
+}
+export interface ArcJob {
+  id: string;
+  campaignId: string;
+  plan: ArcPlan;
+}
+export type ArcExecutor = (job: ArcJob) => Promise<ArcExecutionResult>;
+function semanticFingerprint(plan: ArcPlan) {
+  const { hypothesisId: _hypothesis, estimatedPasses: _passes, payload: _payload, ...identity } = plan;
+  return arcFingerprint(identity);
+}
+function prestartProof(db: DatabaseSync, jobId: string) {
+  const job = db.prepare("SELECT * FROM arc_job WHERE id=?").get(jobId);
+  if (
+    !job ||
+    job.state !== "COMPLETED" ||
+    job.actual_passes !== 0 ||
+    typeof job.experiment_id !== "string" ||
+    typeof job.result !== "string"
+  )
+    throw new Error("Prestart retry requires settled zero-pass source job");
+  const result = z
+    .object({
+      verdict: z.literal("INVALID_EXPERIMENT"),
+      actualPasses: z.literal(0),
+      experimentId: z.string(),
+    })
+    .parse(JSON.parse(job.result));
+  if (result.experimentId !== job.experiment_id) throw new Error("Retry source archive reference mismatch");
+  const plan = arcPlan.parse(JSON.parse(String(job.body))),
+    canonical = semanticFingerprint(plan);
+  if (job.fingerprint !== canonical) throw new Error("Repeated retry authorization is forbidden");
+  const run = db.prepare("SELECT status,kind FROM experiment WHERE id=?").get(job.experiment_id);
+  if (run?.status !== "failed" || run.kind !== "backtest")
+    throw new Error("Retry requires archived failed historical backtest");
+  const files = db
+    .prepare("SELECT name,sha256,body FROM artifact WHERE run_id=? ORDER BY name")
+    .all(job.experiment_id);
+  if (
+    files.some((f) =>
+      ["request.json", "ostester-report.json", "summary.json", "market-observations.json"].includes(
+        String(f.name),
+      ),
+    )
+  )
+    throw new Error("Native execution artifacts prohibit zero-pass retry");
+  const get = (name: string) => {
+    const file = files.find((f) => f.name === name);
+    if (
+      !file ||
+      typeof file.body !== "string" ||
+      createHash("sha256").update(file.body).digest("hex") !== file.sha256
+    )
+      throw new Error("Missing or damaged prestart failure proof");
+    return JSON.parse(file.body.replace(/^\uFEFF/, "")) as unknown;
+  };
+  const failure = z
+    .object({
+      status: z.literal("failed"),
+      step: z.enum([
+        "initialize",
+        "terminal_get_status",
+        "bot_get_list",
+        "tester_get_status",
+        "wiki_securities_mapping_info",
+        "wiki_robot_info",
+      ]),
+    })
+    .parse(get("failure.json"));
+  const submitted = z
+    .object({ spec: z.record(z.string(), z.unknown()), strategy: z.string() })
+    .parse(get("submitted-request.json"));
+  if (arcFingerprint(submitted.spec) !== arcFingerprint(plan.payload) || submitted.strategy !== plan.strategy)
+    throw new Error("Prestart proof does not match original frozen payload");
+  return {
+    canonical,
+    proofHash: arcFingerprint({
+      job: jobId,
+      experiment: job.experiment_id,
+      step: failure.step,
+      artifacts: files.map((f) => ({ name: f.name, sha256: f.sha256 })),
+    }),
+  };
+}
+/** Explicit operator action only. The original technical failure and accounting remain immutable. */
+export async function authorizePrestartRetry(runs: string, failedJobId: string, reason: string) {
+  z.string().trim().min(20).max(2000).parse(reason);
+  return arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      const proof = prestartProof(db, failedJobId);
+      if (
+        db
+          .prepare("SELECT id FROM arc_retry_authorization WHERE canonical_fingerprint=?")
+          .get(proof.canonical)
+      )
+        throw new Error("A retry was already authorized for this experiment");
+      const authorizationId = id("retry");
+      db.prepare("INSERT INTO arc_retry_authorization VALUES(?,?,?,?,?,?,NULL)").run(
+        authorizationId,
+        proof.canonical,
+        failedJobId,
+        proof.proofHash,
+        reason,
+        new Date().toISOString(),
+      );
+      return {
+        authorizationId,
+        sourceJob: failedJobId,
+        canonicalFingerprint: proof.canonical,
+        proofHash: proof.proofHash,
+      };
+    }),
+  );
+}
+/** Read-only admission check, shared by preflight; it never consumes an authorization. */
+export function checkResearchPlanDuplicate(db: DatabaseSync, plan: ArcPlan, ownCampaignId?: string) {
+  if (!db.prepare("SELECT name FROM sqlite_master WHERE name='arc_job'").get()) return null;
+  const fingerprint = semanticFingerprint(plan),
+    existing = db
+      .prepare("SELECT id,campaign_id FROM arc_job WHERE fingerprint=? OR fingerprint LIKE ? ORDER BY rowid")
+      .all(fingerprint, `${fingerprint}:retry:%`);
+  if (!existing.length || existing.some((row) => row.campaign_id === ownCampaignId)) return null;
+  const hasAuthorizations = !!db
+    .prepare("SELECT name FROM sqlite_master WHERE name='arc_retry_authorization'")
+    .get();
+  const permit = hasAuthorizations
+    ? db
+        .prepare(
+          "SELECT * FROM arc_retry_authorization WHERE canonical_fingerprint=? AND consumed_job IS NULL",
+        )
+        .get(fingerprint)
+    : undefined;
+  if (!permit || existing.length !== 1 || existing[0]?.id !== permit.source_job)
+    throw new Error("Duplicate experiment requires verified reuse or explicit prestart retry authorization");
+  if (prestartProof(db, String(permit.source_job)).proofHash !== permit.proof_hash)
+    throw new Error("Prestart retry proof changed after authorization");
+  return { authorizationId: String(permit.id), sourceJob: String(permit.source_job) };
+}
+const id = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "")}`;
+function campaign(db: DatabaseSync, campaignId: string) {
+  const row = db.prepare("SELECT * FROM arc_campaign WHERE id=?").get(campaignId);
+  if (!row) throw new Error("Unknown campaign");
+  return {
+    id: String(row.id),
+    state: String(row.state) as State,
+    outcome: row.outcome === null ? null : String(row.outcome),
+    createdAt: String(row.created_at),
+    startedAt: row.started_at === null ? null : String(row.started_at),
+    config: arcConfig.parse(JSON.parse(String(row.config))),
+    protocolHash: String(row.protocol_hash),
+  };
+}
+function decision(db: DatabaseSync, campaignId: string, body: unknown) {
+  db.prepare("INSERT INTO arc_decision(campaign_id,created_at,body) VALUES(?,?,?)").run(
+    campaignId,
+    new Date().toISOString(),
+    JSON.stringify(body),
+  );
+}
+function budget(db: DatabaseSync, campaignId: string) {
+  const rows = db
+    .prepare("SELECT reserved_passes,actual_passes FROM arc_ledger WHERE campaign_id=?")
+    .all(campaignId);
+  return {
+    runs: rows.length,
+    reservedPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? Number(r.reserved_passes) : 0), 0),
+    actualPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? 0 : Number(r.actual_passes)), 0),
+  };
+}
+export async function createCampaign(runs: string, input: unknown) {
+  const config = arcConfig.parse(input),
+    campaignId = id("arc");
+  await arcDb(runs, (db) =>
+    db
+      .prepare("INSERT INTO arc_campaign VALUES(?,?,?,?,?,?,?)")
+      .run(
+        campaignId,
+        "DRAFT",
+        null,
+        new Date().toISOString(),
+        null,
+        JSON.stringify(config),
+        arcFingerprint(config.protocol),
+      ),
+  );
+  return campaignStatus(runs, campaignId);
+}
+export async function addHypothesis(runs: string, campaignId: string, input: unknown) {
+  const hypothesis = arcHypothesis.parse(input);
+  return arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      const c = campaign(db, campaignId);
+      if (!["DRAFT", "PLANNING", "PAUSED"].includes(c.state))
+        throw new Error("Pause campaign before adding hypotheses");
+      if (
+        db.prepare("SELECT name FROM sqlite_master WHERE name='arc_final_cohort'").get() &&
+        db.prepare("SELECT id FROM arc_final_cohort WHERE json_extract(body,'$.campaign')=?").get(campaignId)
+      )
+        throw Error("Frozen final cohort cannot evolve hypotheses");
+      const parent = hypothesis.parentId
+        ? db.prepare("SELECT generation,campaign_id FROM arc_hypothesis WHERE id=?").get(hypothesis.parentId)
+        : null;
+      if (
+        hypothesis.parentId &&
+        (!parent || parent.campaign_id !== campaignId || !hypothesis.evolutionReason)
+      )
+        throw new Error("Evolution requires same-campaign parent and reason");
+      const generation = parent ? Number(parent.generation) + 1 : 0;
+      if (generation > c.config.budget.maxHypothesisDepth)
+        throw new Error("Hypothesis depth budget exceeded");
+      const {
+        author: _author,
+        modelVersion: _model,
+        promptVersion: _prompt,
+        sources: _sources,
+        parentId: _parent,
+        evolutionReason: _reason,
+        evidence: _evidence,
+        ...logic
+      } = hypothesis;
+      const fingerprint = arcFingerprint(logic);
+      const existing = db
+        .prepare("SELECT id FROM arc_hypothesis WHERE campaign_id=? AND fingerprint=?")
+        .get(campaignId, fingerprint);
+      if (existing) return { id: String(existing.id), reused: true };
+      const count = Number(
+        db.prepare("SELECT COUNT(*) AS n FROM arc_hypothesis WHERE campaign_id=?").get(campaignId)?.n,
+      );
+      if (count >= c.config.budget.maxHypotheses) throw new Error("Hypothesis budget exhausted");
+      const hypothesisId = id("hyp");
+      db.prepare("INSERT INTO arc_hypothesis VALUES(?,?,?,?,?,?)").run(
+        hypothesisId,
+        campaignId,
+        hypothesis.parentId,
+        fingerprint,
+        generation,
+        JSON.stringify(hypothesis),
+      );
+      return { id: hypothesisId, reused: false };
+    }),
+  );
+}
+export async function planCampaign(runs: string, campaignId: string, inputs: unknown[]) {
+  const plans = inputs.map((x) => arcPlan.parse(x));
+  const hasArchive = await arcDb(
+    runs,
+    (db) => !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='experiment'").get(),
+  );
+  if (hasArchive) await seedArchiveExposure(runs);
+  return arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      const c = campaign(db, campaignId);
+      if (!["DRAFT", "PLANNING", "PAUSED"].includes(c.state)) throw new Error("Campaign is not editable");
+      const finalOwner = db.prepare("SELECT name FROM sqlite_master WHERE name='arc_final_cohort'").get()
+        ? db
+            .prepare("SELECT id FROM arc_final_cohort WHERE json_extract(body,'$.campaign')=?")
+            .get(campaignId)
+        : null;
+      const jobs: { id: string; reused: boolean }[] = [];
+      for (const plan of plans) {
+        if (
+          !db
+            .prepare("SELECT id FROM arc_hypothesis WHERE id=? AND campaign_id=?")
+            .get(plan.hypothesisId, campaignId)
+        )
+          throw new Error("Unknown hypothesis");
+        if (!c.config.instruments.includes(plan.ticker) || !c.config.timeframes.includes(plan.timeframe))
+          throw new Error("Plan outside declared market universe");
+        const final = typeof plan.execution.final_cohort === "string";
+        if ((finalOwner && plan.execution.final_cohort !== finalOwner.id) || (final && !finalOwner))
+          throw Error("Final plans must belong to the campaign's frozen cohort");
+        if (final) assertFinalPlanDb(db, plan, "planning");
+        const window = final
+          ? c.config.protocol.holdout
+          : plan.kind === "validation"
+            ? c.config.protocol.development
+            : c.config.protocol.discovery;
+        if (!window) throw new Error("Final validation requires a frozen holdout partition");
+        if (plan.from < window.from || plan.to > window.to || plan.from >= plan.to)
+          throw new Error("Plan outside permitted development/discovery partition");
+        const datasetVersion = pinnedDatasetVersion(c.config, plan);
+        const conditionalModel = c.config.protocol.conditional_execution_model;
+        if (
+          plan.execution.conditional_execution_model !== conditionalModel ||
+          plan.payload.conditional_execution_model !== conditionalModel
+        )
+          throw new Error("Conditional execution model differs from the frozen research protocol");
+        if (
+          conditionalModel &&
+          (plan.payload.native_slippage_policy !== NATIVE_MARKET_STRESS_MODEL ||
+            !["screening", "backtest", "validation"].includes(plan.kind))
+        )
+          throw new Error(
+            "Conditional execution requires a supported tester job with its native cost policy",
+          );
+        if (
+          plan.commissionPercent !== c.config.protocol.commission_percent ||
+          plan.slippageSteps !== c.config.protocol.slippage_steps ||
+          plan.datasetVersion !== datasetVersion ||
+          plan.engineVersion !== c.config.protocol.engine_version
+        )
+          throw new Error("Plan conflicts with frozen protocol");
+        const fingerprint = semanticFingerprint(plan),
+          existing = db
+            .prepare(
+              "SELECT id,state,campaign_id FROM arc_job WHERE fingerprint=? OR fingerprint LIKE ? ORDER BY rowid",
+            )
+            .all(fingerprint, `${fingerprint}:retry:%`);
+        let authorization: { id: string } | undefined;
+        if (existing.length) {
+          // Reuse across campaigns requires independent reproducibility checks; never infer these from equal hashes alone.
+          const own = existing.find((row) => row.campaign_id === campaignId);
+          if (own) {
+            jobs.push({ id: String(own.id), reused: true });
+            continue;
+          }
+          const permit = db
+            .prepare(
+              "SELECT * FROM arc_retry_authorization WHERE canonical_fingerprint=? AND consumed_job IS NULL",
+            )
+            .get(fingerprint);
+          if (!permit || existing.length !== 1 || existing[0]?.id !== permit.source_job)
+            throw new Error(
+              "Duplicate experiment in another campaign requires verified reuse or explicit prestart retry authorization",
+            );
+          const proof = prestartProof(db, String(permit.source_job));
+          if (proof.proofHash !== permit.proof_hash)
+            throw new Error("Prestart retry proof changed after authorization");
+          authorization = { id: String(permit.id) };
+        }
+        const jobId = id("job");
+        db.prepare("INSERT INTO arc_job VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(
+          jobId,
+          campaignId,
+          plan.hypothesisId,
+          authorization ? `${fingerprint}:retry:${authorization.id}` : fingerprint,
+          "QUEUED",
+          plan.estimatedPasses,
+          null,
+          null,
+          JSON.stringify(plan),
+          null,
+          null,
+        );
+        if (authorization) {
+          db.prepare(
+            "UPDATE arc_retry_authorization SET consumed_job=? WHERE id=? AND consumed_job IS NULL",
+          ).run(jobId, authorization.id);
+          decision(db, campaignId, {
+            action: "EXPLICIT_PRESTART_RETRY",
+            authorizationId: authorization.id,
+            jobId,
+          });
+        }
+        jobs.push({ id: jobId, reused: false });
+      }
+      db.prepare("UPDATE arc_campaign SET state='READY' WHERE id=?").run(campaignId);
+      decision(db, campaignId, { action: "PLAN_SAVED", jobs });
+      return jobs;
+    }),
+  );
+}
+export async function campaignStatus(runs: string, campaignId: string) {
+  return arcDb(runs, (db) => ({
+    ...campaign(db, campaignId),
+    budget: budget(db, campaignId),
+    hypotheses: db
+      .prepare("SELECT id,parent_id,generation,body FROM arc_hypothesis WHERE campaign_id=? ORDER BY rowid")
+      .all(campaignId)
+      .map((r) => ({
+        id: String(r.id),
+        parentId: r.parent_id,
+        generation: r.generation,
+        body: JSON.parse(String(r.body)) as unknown,
+      })),
+    jobs: db
+      .prepare(
+        "SELECT id,state,estimated_passes,actual_passes,experiment_id,error,result,body FROM arc_job WHERE campaign_id=? ORDER BY rowid",
+      )
+      .all(campaignId)
+      .map(({ body, ...row }) => {
+        const plan = arcPlan.parse(JSON.parse(String(body)));
+        const finalWithoutArchive =
+          typeof plan.execution.final_cohort === "string" && typeof row.experiment_id !== "string";
+        return finalWithoutArchive ||
+          (typeof row.experiment_id === "string" && !isFinalArtifactReadable(db, row.experiment_id))
+          ? {
+              ...row,
+              result: null,
+              error:
+                row.error === null ? null : "Restricted final operation; operator reconciliation required",
+            }
+          : row;
+      }),
+  }));
+}
+export async function listCampaigns(runs: string) {
+  return arcDb(runs, (db) =>
+    db.prepare("SELECT id,state,outcome,created_at FROM arc_campaign ORDER BY created_at DESC").all(),
+  );
+}
+export async function transitionCampaign(
+  runs: string,
+  campaignId: string,
+  action: "start" | "pause" | "resume" | "cancel",
+) {
+  await arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      const c = campaign(db, campaignId);
+      const next: Partial<Record<State, State>> =
+        action === "start"
+          ? { READY: "RUNNING" }
+          : action === "pause"
+            ? { RUNNING: "PAUSING", READY: "PAUSED" }
+            : action === "resume"
+              ? { PAUSED: "RUNNING" }
+              : {
+                  DRAFT: "CANCELLED",
+                  PLANNING: "CANCELLED",
+                  READY: "CANCELLED",
+                  PAUSED: "CANCELLED",
+                  RUNNING: "CANCELLED",
+                  PAUSING: "CANCELLED",
+                  BUDGET_EXHAUSTED: "CANCELLED",
+                };
+      if (!next[c.state]) throw new Error(`Invalid ${action} from ${c.state}`);
+      if (
+        action === "resume" &&
+        db
+          .prepare("SELECT id FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN')")
+          .get(campaignId)
+      )
+        throw new Error("Reconcile external operations before resuming");
+      db.prepare("UPDATE arc_campaign SET state=?, started_at=COALESCE(started_at,?) WHERE id=?").run(
+        next[c.state]!,
+        new Date().toISOString(),
+        campaignId,
+      );
+      decision(db, campaignId, { action, previous: c.state });
+    }),
+  );
+  return campaignStatus(runs, campaignId);
+}
+
+/** Sequential durable dispatch. A crash preserves reservation and lock until external reconciliation. */
+export async function runCampaign(
+  runs: string,
+  campaignId: string,
+  execute: ArcExecutor,
+  policy?: (job: ArcJob) => Promise<void>,
+) {
+  let current = await campaignStatus(runs, campaignId);
+  if (current.state === "READY") await transitionCampaign(runs, campaignId, "start");
+  for (;;) {
+    const job = await arcDb(runs, (db) =>
+      arcTransaction(db, () => {
+        const c = campaign(db, campaignId);
+        if (c.state === "PAUSING") {
+          db.prepare("UPDATE arc_campaign SET state='PAUSED' WHERE id=?").run(campaignId);
+          return null;
+        }
+        if (c.state !== "RUNNING") return null;
+        const row = db
+          .prepare("SELECT * FROM arc_job WHERE campaign_id=? AND state='QUEUED' ORDER BY rowid LIMIT 1")
+          .get(campaignId);
+        if (!row) {
+          const pending = db
+            .prepare("SELECT id FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN')")
+            .get(campaignId);
+          if (pending) throw new Error("Reconciliation required");
+          const accepted = db
+            .prepare(
+              "SELECT id FROM arc_job WHERE campaign_id=? AND json_extract(result,'$.verdict')='ACCEPT'",
+            )
+            .get(campaignId);
+          const technical = db
+            .prepare(
+              "SELECT id FROM arc_job WHERE campaign_id=? AND json_extract(result,'$.verdict')='INVALID_EXPERIMENT'",
+            )
+            .get(campaignId);
+          db.prepare("UPDATE arc_campaign SET state='COMPLETED',outcome=? WHERE id=?").run(
+            accepted
+              ? "ACCEPTED_CANDIDATES_FOUND"
+              : technical
+                ? "VALIDATION_UNAVAILABLE"
+                : "NO_ACCEPTED_CANDIDATES",
+            campaignId,
+          );
+          return null;
+        }
+        const used = budget(db, campaignId),
+          reserved = Number(row.estimated_passes);
+        if (
+          used.runs >= Math.min(c.config.budget.maxExperimentRuns, c.config.budget.maxIterations) ||
+          used.actualPasses + used.reservedPasses + reserved > c.config.budget.maxBacktestPasses ||
+          (Date.now() - Date.parse(c.startedAt!)) / 3600000 >= c.config.budget.maxWallTimeHours
+        ) {
+          db.prepare(
+            "UPDATE arc_campaign SET state='BUDGET_EXHAUSTED',outcome='INCONCLUSIVE' WHERE id=?",
+          ).run(campaignId);
+          return null;
+        }
+        if (db.prepare("SELECT job_id FROM arc_resource WHERE name='osengine'").get())
+          throw new Error("OsEngine is reserved by another ARC job");
+        db.prepare("INSERT INTO arc_resource VALUES('osengine',?)").run(String(row.id));
+        db.prepare(
+          "INSERT INTO arc_ledger(campaign_id,job_id,reserved_passes,created_at) VALUES(?,?,?,?)",
+        ).run(campaignId, String(row.id), reserved, new Date().toISOString());
+        db.prepare("UPDATE arc_job SET state='RUNNING' WHERE id=?").run(String(row.id));
+        return { id: String(row.id), campaignId, plan: arcPlan.parse(JSON.parse(String(row.body))) };
+      }),
+    );
+    if (!job) break;
+    try {
+      await policy?.(job);
+      const cohort = job.plan.execution.final_cohort,
+        candidate = job.plan.execution.final_candidate;
+      if (typeof cohort === "string" && typeof candidate === "string") {
+        const claim = await prepareFinalCandidate(runs, cohort, candidate, job.id);
+        if (claim.execute === false)
+          throw new Error(
+            "Completed final operation requires settlement reconciliation, never native replay",
+          );
+        const result = await withFinalEvidenceAccess(cohort, () => execute(job));
+        await completeFinalCandidate(runs, cohort, candidate, job.id, result.experimentId);
+        await settleJob(runs, job.id, result);
+      } else {
+        await recordDataExposure(runs, {
+          campaign: campaignId,
+          actor: "arc-executor",
+          instrument: job.plan.ticker,
+          from: job.plan.from,
+          to: job.plan.to,
+          purpose: job.plan.kind === "validation" ? "DEVELOPMENT" : "DISCOVERY",
+          evidence: job.id,
+        });
+        await settleJob(runs, job.id, await execute(job));
+      }
+    } catch (error) {
+      if (
+        typeof job.plan.execution.final_cohort === "string" &&
+        typeof job.plan.execution.final_candidate === "string"
+      )
+        await failFinalCandidate(
+          runs,
+          job.plan.execution.final_cohort,
+          job.plan.execution.final_candidate,
+          job.id,
+          error instanceof Error ? error.message : String(error),
+        ).catch(() => {});
+      await arcDb(runs, (db) =>
+        arcTransaction(db, () => {
+          db.prepare("UPDATE arc_job SET state='UNCERTAIN',error=? WHERE id=?").run(
+            error instanceof Error ? error.message : String(error),
+            job.id,
+          );
+          db.prepare(
+            "UPDATE arc_campaign SET state='PAUSED',outcome='VALIDATION_UNAVAILABLE' WHERE id=? AND state!='CANCELLED'",
+          ).run(campaignId);
+        }),
+      );
+      break;
+    }
+  }
+  current = await campaignStatus(runs, campaignId);
+  return current;
+}
+async function settleJob(runs: string, jobId: string, result: ArcExecutionResult) {
+  if (
+    !Number.isSafeInteger(result.actualPasses) ||
+    result.actualPasses < 0 ||
+    !/^(ta|opt|val|alloc)_[0-9a-f]{32}$/.test(result.experimentId)
+  )
+    throw new Error("Executor must return archive ID and actual pass count");
+  if (result.verdict === "ACCEPT")
+    throw new Error(
+      "ARC ACCEPT promotion requires the separate independent statistical and sealed holdout gate",
+    );
+  await arcDb(runs, (db) =>
+    arcTransaction(db, () => {
+      const row = db
+        .prepare(
+          "SELECT campaign_id,estimated_passes FROM arc_job WHERE id=? AND state IN ('RUNNING','UNCERTAIN')",
+        )
+        .get(jobId);
+      if (!row) throw new Error("Job is not pending settlement");
+      db.prepare(
+        "UPDATE arc_job SET state='COMPLETED',actual_passes=?,experiment_id=?,result=?,error=NULL WHERE id=?",
+      ).run(result.actualPasses, result.experimentId, JSON.stringify(result), jobId);
+      db.prepare("UPDATE arc_ledger SET actual_passes=? WHERE job_id=?").run(result.actualPasses, jobId);
+      db.prepare("DELETE FROM arc_resource WHERE job_id=?").run(jobId);
+      if (result.actualPasses > Number(row.estimated_passes)) {
+        db.prepare("UPDATE arc_campaign SET state='FAILED',outcome='INCONCLUSIVE' WHERE id=?").run(
+          String(row.campaign_id),
+        );
+        decision(db, String(row.campaign_id), { action: "BUDGET_ESTIMATE_VIOLATION", jobId, result });
+      }
+    }),
+  );
+}
+export async function recoverCampaign(
+  runs: string,
+  campaignId: string,
+  reconcile: (job: ArcJob) => Promise<ArcExecutionResult | null>,
+) {
+  const pending = await arcDb(runs, (db) => {
+    campaign(db, campaignId);
+    return db
+      .prepare(
+        "SELECT id,body FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN') ORDER BY rowid",
+      )
+      .all(campaignId);
+  });
+  for (const row of pending) {
+    const result = await reconcile({
+      id: String(row.id),
+      campaignId,
+      plan: arcPlan.parse(JSON.parse(String(row.body))),
+    });
+    if (result) await settleJob(runs, String(row.id), result);
+    else
+      await arcDb(runs, (db) =>
+        db.prepare("UPDATE arc_job SET state='UNCERTAIN' WHERE id=?").run(String(row.id)),
+      );
+  }
+  await arcDb(runs, (db) =>
+    db
+      .prepare("UPDATE arc_campaign SET state='PAUSED' WHERE id=? AND state IN ('RUNNING','PAUSING')")
+      .run(campaignId),
+  );
+  return campaignStatus(runs, campaignId);
+}
+export async function campaignReport(
+  runs: string,
+  campaignId: string,
+  format: "json" | "markdown" | "csv" = "json",
+) {
+  const state = await campaignStatus(runs, campaignId);
+  const report = {
+    ...state,
+    limitations: [
+      "No ACCEPT without independent statistical/holdout gates.",
+      "LLM costs are zero: core does not invoke models.",
+      "Sealed holdout execution requires separate authorized validation integration.",
+    ],
+    researchOutcome: state.outcome as Outcome | null,
+  };
+  await arcDb(runs, (db) =>
+    db
+      .prepare("INSERT INTO arc_report(campaign_id,created_at,body) VALUES(?,?,?)")
+      .run(campaignId, new Date().toISOString(), JSON.stringify(report)),
+  );
+  if (format === "json") return JSON.stringify(report, null, 2);
+  if (format === "csv")
+    return [
+      "job,state,estimated_passes,actual_passes,experiment",
+      ...state.jobs.map((j) =>
+        [j.id, j.state, j.estimated_passes, j.actual_passes, j.experiment_id]
+          .map((x) => `"${String(x ?? "").replaceAll('"', '""')}"`)
+          .join(","),
+      ),
+    ].join("\n");
+  return `# ${state.config.name}\n\n${state.config.request}\n\nState: ${state.state}\nOutcome: ${state.outcome ?? "pending"}\nProtocol: ${state.protocolHash}\nRuns: ${state.budget.runs}\nActual passes: ${state.budget.actualPasses}\nReserved passes: ${state.budget.reservedPasses}\n\n${report.limitations.join("\n")}\n`;
+}

@@ -1,0 +1,151 @@
+{
+  "classification": "EXISTING_DEVELOPMENT_NATIVE_CONTROLS",
+  "new_experiments": 0,
+  "permits_admission": false,
+  "rows": [
+    {
+      "id": "ta_f2d6033810d8420e97e847c95cad2ca7",
+      "ticker": "GAZP",
+      "timeframe": "Hour1",
+      "strategy": "BreakMomentum",
+      "from": "2024-09-02",
+      "to": "2024-09-20",
+      "candle_count": 225,
+      "source": "MoexDataServer",
+      "board": "TQBR",
+      "dataset_sha256": "b5b1c963fa22f6d8fe20c15419b378da981a306ddf05c0fe8f2efe626dd09503",
+      "strategy_version": "sha256:ad8d1ce8a21931ec80945c75b35f19ae26e14cc168a4ff48cdf1d25e94a1a77b",
+      "engine_version": "2.0.2.0+sha256:eac80f682d104a6d13cd8e95f75fe54eff25c84ff09327faaddf18e1dbf59b3f",
+      "config_fingerprint": "93ac8696c2c7a14591a7e83c5f87abb953c913076b8af17e436f413846b3ddaf",
+      "native_report_metrics": {
+        "profit_abs": 1.704835,
+        "commission": 1.1652,
+        "trades": 10
+      },
+      "market_observations": false,
+      "native_execution_export": false,
+      "calendar_verified": false,
+      "corporate_adjustments": "not_applied",
+      "verified_exchange_execution": false,
+      "confirmed_equity": null,
+      "status": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+      "evidence": {
+        "ostester-report.json": "36b3ab2382dee72355d17b86975a0e9af7081c852d17dcfbc92f2932e9188725",
+        "provenance.json": "e43e1ee03b108bb4cc4e5c4b67482463555b7d43ddad62f011b1e8a143844db5",
+        "request.json": "f1190ae09503b1874111c85d87dda10b878855b0c30ad3839528608398e8e85e",
+        "robot-journal.json": "ba245e845d0526a491d5842e7d04fb01920c89be87b9d94e18dbff0e62ea13ed",
+        "submitted-request.json": "da9bc4adcb07537b706cc81447fcbeb27186b0fb7f7edad0c2f296c50aa973ad",
+        "summary.json": "fa44484a2de0d68b11b5ae196bf5b057279a960c6987e4c5f0af75fe3e7404ab",
+        "tester-config.json": "1220ec50c6ef3bd3dd2d072e61f18880f15cd9e66edacb5e51b37e0c49bf6361"
+      }
+    },
+    {
+      "id": "ta_1de88d9305fe460194d40431570f0865",
+      "ticker": "LKOH",
+      "timeframe": "Min30",
+      "strategy": "CountertrendBollinger",
+      "from": "2023-09-04",
+      "to": "2023-09-22",
+      "candle_count": 435,
+      "source": "MoexDataServer",
+      "board": "TQBR",
+      "dataset_sha256": "1aa441e4c5df659098e950e9cb9ed661b4753db31e6b123a6ee00e7b278fa9ca",
+      "strategy_version": "sha256:ead305add004752b18e81cb465d3d6f9146c836c7933c6043cbe4fae5c36baa7",
+      "engine_version": "2.0.2.0+sha256:eac80f682d104a6d13cd8e95f75fe54eff25c84ff09327faaddf18e1dbf59b3f",
+      "config_fingerprint": "c0eca2ee53c0a44f82100d1e986f627a903216c9a743bb47519567b3c709bdc0",
+      "native_report_metrics": {
+        "profit_abs": -209.95575,
+        "commission": 52.4558,
+        "trades": 8
+      },
+      "market_observations": false,
+      "native_execution_export": false,
+      "calendar_verified": false,
+      "corporate_adjustments": "not_applied",
+      "verified_exchange_execution": false,
+      "confirmed_equity": null,
+      "status": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+      "evidence": {
+        "ostester-report.json": "08274a7625c1fad5532cca7a56d6f665acd4f66a833b1df8631632741dea9851",
+        "provenance.json": "a12fe4962eefca478026ece0d62109567b18546bc1f0aba1d8f37c5c0dea7d4b",
+        "request.json": "5c4fe624c10a6a10c645be295cd62a99d20130f198a0f33aed1911fd49b437bc",
+        "robot-journal.json": "bbe3d9d9ac2130514e629d789a83a4f03e9054430d8ee105d5325ee306d8edb3",
+        "submitted-request.json": "cf8aac7d2c57688ca836c9f96f80d9a49e1a151c40e39bcf3afaa8d73ee1cb12",
+        "summary.json": "3b1db6714cdf110de6ffe868337d83bc864cdb1fe61b606f30626e34883e41f1",
+        "tester-config.json": "60ada9655ffacb4709306352b1530e3edd1d09c60444e20fe1eacb788a261153"
+      }
+    },
+    {
+      "id": "ta_f6c24858c6254eddae6c77f80ed800c4",
+      "ticker": "ROSN",
+      "timeframe": "Day",
+      "strategy": "BreakPriceChannel",
+      "from": "2021-01-11",
+      "to": "2021-12-30",
+      "candle_count": 251,
+      "source": "MoexDataServer",
+      "board": "TQBR",
+      "dataset_sha256": "c453954177348079104c6b4489f5782b8f9ab53ffa7fc0691a31385bffcf0217",
+      "strategy_version": "sha256:a0ad14f579aa70153ad63c2d9064475e9d462fc055bc15b22c659dd3cb1936c1",
+      "engine_version": "2.0.2.0+sha256:eac80f682d104a6d13cd8e95f75fe54eff25c84ff09327faaddf18e1dbf59b3f",
+      "config_fingerprint": "d0a6c6e3fa742dbcae2f81b05e642613e3653c6dc9c313fb8985f34e89437f9b",
+      "native_report_metrics": {
+        "profit_abs": 61.40715,
+        "commission": 1.3928,
+        "trades": 3
+      },
+      "market_observations": false,
+      "native_execution_export": false,
+      "calendar_verified": false,
+      "corporate_adjustments": "not_applied",
+      "verified_exchange_execution": false,
+      "confirmed_equity": null,
+      "status": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+      "evidence": {
+        "ostester-report.json": "c85d57f4e5425f5b7ab39b1dbf9b4b93559ab44d88ecaf626561efa63f74844e",
+        "provenance.json": "0c069b8044b8fbb248defa7a8ff399317fb91b3c710b4e3aa603d4f9ad5d181e",
+        "request.json": "7923616c27e3a36aed9ab835e79eb7f9bcd93c04310e19115d3d1704427b4f79",
+        "robot-journal.json": "6cba701ecfaf7f274c439eb8a5d890242bc59342144abeb2968f2d2b8d36378d",
+        "submitted-request.json": "f801dacd2e8b17ac8528feeaf2b9a59cff84e038a9749066abbed82a42953463",
+        "summary.json": "30bd80d11b041fc8666df99992f91cde173c890c18ee9dd7c92ec8b2ae921724",
+        "tester-config.json": "b663be74dd869857012b276c89d87bf6958682e69adf68ae768805f776fc5c33"
+      }
+    },
+    {
+      "id": "ta_0122c914ce0748619572833b3f008b58",
+      "ticker": "SBERP",
+      "timeframe": "Day",
+      "strategy": "CountertrendBollinger",
+      "from": "2023-01-09",
+      "to": "2023-12-29",
+      "candle_count": 250,
+      "source": "MoexDataServer",
+      "board": "TQBR",
+      "dataset_sha256": "fe1192e8a055233a82921d2c7ac1f7cc3e56ac6d8fc71398c5739f97ba4afda0",
+      "strategy_version": "sha256:ead305add004752b18e81cb465d3d6f9146c836c7933c6043cbe4fae5c36baa7",
+      "engine_version": "2.0.2.0+sha256:eac80f682d104a6d13cd8e95f75fe54eff25c84ff09327faaddf18e1dbf59b3f",
+      "config_fingerprint": "823f49b0ca241e49faa2630ff777042d844d61a214746fddf2ce7a8202b52082",
+      "native_report_metrics": {
+        "profit_abs": 44.18438,
+        "commission": 1.2556,
+        "trades": 5
+      },
+      "market_observations": false,
+      "native_execution_export": false,
+      "calendar_verified": false,
+      "corporate_adjustments": "not_applied",
+      "verified_exchange_execution": false,
+      "confirmed_equity": null,
+      "status": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+      "evidence": {
+        "ostester-report.json": "bd65f1203045dce229b1490155e6c3b4589961ba1082c835ccbf8c2336a1b8ea",
+        "provenance.json": "a12fe4962eefca478026ece0d62109567b18546bc1f0aba1d8f37c5c0dea7d4b",
+        "request.json": "a53684a0335250cc72e7d9f486a348a700a1fc39eea0de46af2e9bcb804d41f8",
+        "robot-journal.json": "2d537cd8a83b44fe6fef4f8f4b10e23b07e803e2246939847c0e5d7e8b6f52f5",
+        "submitted-request.json": "84faaafbd1632e4546b61dfcc31921281aa9d782b0653f006697f5c41b999f3d",
+        "summary.json": "030f3dce1dc59b698f845182ee34a9fccc2518dd97d9ece36b5d92c50aff4935",
+        "tester-config.json": "b6135fad70c5de64ad4af5d38c60f23953b132807b01051a38efae2560775a52"
+      }
+    }
+  ]
+}

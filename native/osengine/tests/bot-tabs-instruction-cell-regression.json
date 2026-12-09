@@ -1,0 +1,115 @@
+{
+  "schema": "OSENGINE_BOT_TABS_INSTRUCTION_CELL_REGRESSION_V1",
+  "scope": "Actual private AddImageToRow method invoked against WinForms grid with original text-column style; DataError events captured on autosize, formatted value and DrawToBitmap. No OsEngine application instance, runtime configuration, database, or MCP server was started or modified.",
+  "patch_sha256": "6fec9be84596cbbe11c4e5dc5c9be0bc3b83fe8ef0728ca069ec499cf8e406e7",
+  "probe_sha256": "23563c605ee20ddf048880b653429887ff5b2ac688092504e2794425a8e2dcfe",
+  "baseline": {
+    "native_engine_sha256": "a904ed475c0383ea08b931a083582cf93e242d100e966e0d4913a7a8b3e6caf1",
+    "results": [
+      {
+        "mode": "missing",
+        "exit_code": 1,
+        "cell_type": "DataGridViewImageCell",
+        "raw_type": null,
+        "formatted_type": "Bitmap",
+        "read_only": false,
+        "error_count": 8,
+        "error_kinds": [
+          {
+            "row": 1,
+            "column": 1,
+            "exception": "FormatException",
+            "context": "Formatting, Display"
+          },
+          {
+            "row": 1,
+            "column": 1,
+            "exception": "FormatException",
+            "context": "Formatting, PreferredSize"
+          },
+          {
+            "row": 1,
+            "column": 1,
+            "exception": "FormatException",
+            "context": "Formatting"
+          }
+        ]
+      },
+      {
+        "mode": "corrupt",
+        "exit_code": 1,
+        "cell_type": "DataGridViewImageCell",
+        "raw_type": null,
+        "formatted_type": "Bitmap",
+        "read_only": false,
+        "error_count": 8,
+        "error_kinds": [
+          {
+            "row": 1,
+            "column": 1,
+            "exception": "FormatException",
+            "context": "Formatting, Display"
+          },
+          {
+            "row": 1,
+            "column": 1,
+            "exception": "FormatException",
+            "context": "Formatting, PreferredSize"
+          },
+          {
+            "row": 1,
+            "column": 1,
+            "exception": "FormatException",
+            "context": "Formatting"
+          }
+        ]
+      },
+      {
+        "mode": "present",
+        "exit_code": 1,
+        "cell_type": "DataGridViewImageCell",
+        "raw_type": "Bitmap",
+        "formatted_type": "Bitmap",
+        "read_only": false,
+        "error_count": 0,
+        "error_kinds": []
+      }
+    ]
+  },
+  "corrected": {
+    "native_engine_sha256": "971c35da24a30bbe8f38023664cff77fea7de5641332694c909ea8f9a6e6eaa6",
+    "results": [
+      {
+        "mode": "missing",
+        "exit_code": 0,
+        "cell_type": "DataGridViewTextBoxCell",
+        "raw_type": null,
+        "formatted_type": "String",
+        "read_only": true,
+        "error_count": 0,
+        "error_kinds": []
+      },
+      {
+        "mode": "corrupt",
+        "exit_code": 0,
+        "cell_type": "DataGridViewTextBoxCell",
+        "raw_type": null,
+        "formatted_type": "String",
+        "read_only": true,
+        "error_count": 0,
+        "error_kinds": []
+      },
+      {
+        "mode": "present",
+        "exit_code": 0,
+        "cell_type": "DataGridViewImageCell",
+        "raw_type": "Bitmap",
+        "formatted_type": "Bitmap",
+        "read_only": true,
+        "error_count": 0,
+        "error_kinds": []
+      }
+    ]
+  },
+  "note": "Baseline present-icon case had zero formatting callbacks but exit 1 because the new acceptance condition requires a read-only service action cell. Baseline missing/corrupt cases reproduce the exact error. All corrected cases satisfy all conditions."
+}

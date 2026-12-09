@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "classification": "FRESH_PROFILE_READBACK_NO_TESTER_START_NOT_RETROSPECTIVE",
+  "native_passes": 0,
+  "historical_runtime_capture": false,
+  "native_sources_prefix": "work/arc/conditional-v2/amendment-21/src/project/OsEngine",
+  "source_pins": {
+    "OsTrader/Panels/Tab/Internal/BotManualControl.cs": "6f0577127bee12a75a33eacef0c3243a08d0167184dba575cff04c51860d2c67",
+    "OsTrader/Panels/Tab/BotTabSimple.cs": "44a83b92ff03d39591dc16a35d451eb021efb562fb106c6a128b9ba5f7b4c409",
+    "OsTrader/Panels/Tab/Internal/PositionCreator.cs": "93fd88c2ed1c00f019f8b651611be826d2d9669e21302a4b8e96cba10ada1d4c",
+    "Market/Servers/Tester/TesterServer.cs": "bc0773ea6d5c416531db7e31c5d9c50d14822ab911d1627238a97aee55d1fa31",
+    "Market/Servers/Tester/ArcOrdinaryCandleV21.cs": "d85e2c1aa42f8fc95efea2334abe5756f35d06d978149496ae72bad5cc70fb61"
+  },
+  "source_line_references": {
+    "BotManualControl": "108-109 defaults seconds=50; 526 order_type_time Specified; 141-148 loads StrategSettings only",
+    "ArcOrdinaryCandleV21": "11-21 subsequent candle required; 19 cancel when age >= lifetime before matching",
+    "TesterServer": "2558,2562 clone lifetime/TIF; 2817 cancellation state",
+    "PositionCreator": "78,82 populate order",
+    "BotTabSimple": "1922 entry life; 6400 selected TIF"
+  },
+  "scope": "The archived pair has full zero-execution exports but no capture of each native cancellation time/reason or runtime per-run position support; bot deleted after archive. Fresh exact DLL+same pinned robot instance confirms defaults, not archival readback.",
+  "intent": {
+    "body": {
+      "kind": "NO_NATIVE_PASS_DIAGNOSTIC",
+      "allowed": [
+        "terminal_get_status",
+        "terminal_launch testerlight",
+        "tester_get_status",
+        "bot_get_list",
+        "bot_create using same pinned built-in strategy",
+        "bot_get_sources",
+        "bot_get_position_support",
+        "bot_delete"
+      ],
+      "forbidden": ["tester_start", "any actual trades", "risk/expiry settings alteration"],
+      "max_native_passes": 0,
+      "created_utc": "2026-12-09T11:03:23.603589Z",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "robot_sha256": "e901f179413f7c060f7d37632eeaee45b476adff72b6f4f339055fc4732b4cec",
+      "existed_historical_settings": 0,
+      "note": "Fresh profile default reproduction only; not a retrospective capture of archived per-run support config."
+    },
+    "sha256": "f5eae25eae2eba575f87b289bf493cf3f70cc7e4212cc0bd07226cf555ca164e",
+    "path": "work/arc/conditional-v21-runs/position-support-diagnostic/intent.json"
+  },
+  "readback": {
+    "body": {
+      "kind": "FRESH_NATIVE_PROFILE_DEFAULT_READBACK_NO_PASS",
+      "port": 16511,
+      "created_utc": "2026-12-09T11:04:17.215Z",
+      "initialTester": {
+        "regime": "NotActive",
+        "time_now": "0001-01-01T00:00:00",
+        "time_start": "0001-01-01T00:00:00",
+        "time_end": "0001-01-01T00:00:00",
+        "fast_forward": false,
+        "is_already_started": false,
+        "progress_percent": 0
+      },
+      "strategy": "IntersectionOfTwoEma",
+      "tab": "expiry_profile_diagnostic_v21tab0",
+      "position_support": {
+        "stop_is_on": false,
+        "stop_distance": 30,
+        "stop_slippage": 5,
+        "profit_is_on": false,
+        "profit_distance": 30,
+        "profit_slippage": 5,
+        "second_to_open_is_on": true,
+        "second_to_open": 50,
+        "second_to_close_is_on": true,
+        "second_to_close": 50,
+        "setback_to_open_is_on": false,
+        "setback_to_open_position": 10,
+        "setback_to_close_is_on": false,
+        "setback_to_close_position": 10,
+        "double_exit_is_on": true,
+        "type_double_exit_order": "Limit",
+        "double_exit_slippage": 10,
+        "values_type": "MinPriceStep",
+        "order_type_time": "Specified",
+        "limits_maker_only": false
+      },
+      "finalTester": {
+        "regime": "NotActive",
+        "time_now": "0001-01-01T00:00:00",
+        "time_start": "0001-01-01T00:00:00",
+        "time_end": "0001-01-01T00:00:00",
+        "fast_forward": false,
+        "is_already_started": false,
+        "progress_percent": 0
+      },
+      "native_passes": 0
+    },
+    "sha256": "0a363f1fc671e0c166c6d5cdaa82a030f7aa73f10114f3244bf772d099223d91",
+    "path": "work/arc/conditional-v21-runs/position-support-diagnostic/readback.json"
+  },
+  "script_sha256": "a985fc04525816009741fa8de4512aafa23b9eea3412403f2bacea13e77d0b91"
+}

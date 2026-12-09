@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-12-09",
+  "scope": "SBER ordinary, TQBR, ISIN RU0009029540, previously observed OsData development date interval 2023-01-09..2023-12-29 only; calendar comparison additionally uses 2023-01-03..2023-01-06",
+  "timezone": "MSK UTC+03:00; T-Bank archived TRADE_TS UTC; source daily TimeStart has unspecified kind, no conversion claimed",
+  "sources": [
+    {
+      "id": "MOEX_HOURS_2022",
+      "url": "https://www.moex.com/n51095",
+      "published": "2022-09-01",
+      "effective": "2022-09-12",
+      "status": "DATED_PRIMARY_SCHEDULE",
+      "normalized_msk": {
+        "main_open_auction": [
+          "09:50:00",
+          "10:00:00"
+        ],
+        "main_continuous": [
+          "10:00:00",
+          "18:40:00"
+        ],
+        "main_close_auction": [
+          "18:40:00",
+          "18:50:00"
+        ],
+        "evening_open_auction": [
+          "19:00:00",
+          "19:05:00"
+        ],
+        "evening_continuous": [
+          "19:05:00",
+          "23:50:00"
+        ]
+      },
+      "limitation": "Rounded published phase bounds; no specific security's random auction cutoff, observed matching status, halt or actual final publication timestamp."
+    },
+    {
+      "id": "MOEX_SBER_EVENING_ELIGIBILITY",
+      "url": "https://www.moex.com/n51249?nt=101",
+      "published": "2022-09-08",
+      "effective": "2022-09-12",
+      "status": "DATED_PRIMARY_ORDER",
+      "limitation": "Table in paragraph 5 row 35: SBER RU0009029540. Eligibility corroborated by SBER/TQBR historical evening prints; not an exact daily phase log."
+    },
+    {
+      "id": "MOEX_HOLIDAYS_2023",
+      "url": "https://www.moex.com/n51887",
+      "published": "2022-10-03",
+      "status": "DATED_PRIMARY_CALENDAR",
+      "trading_holidays": [
+        "2023-01-03",
+        "2023-01-04",
+        "2023-01-05",
+        "2023-01-06",
+        "2023-02-24",
+        "2023-05-08",
+        "2023-11-06"
+      ],
+      "market_closed": [
+        "2023-01-01",
+        "2023-01-02",
+        "2023-01-07",
+        "2023-02-23",
+        "2023-03-08",
+        "2023-05-01",
+        "2023-05-09",
+        "2023-06-12",
+        "2023-11-04"
+      ],
+      "limitation": "Date-level scheduled calendar; not per-security exact phase logs."
+    },
+    {
+      "id": "MOEX_MAY08",
+      "url": "https://www.moex.com/n55987?nt=111",
+      "published": "2023-05-03",
+      "effective": "2023-05-08",
+      "status": "DATED_PRIMARY_NOTICE",
+      "limitation": "References additional conditions including schedule; exact historical attachment not acquired."
+    },
+    {
+      "id": "MOEX_NOV06",
+      "url": "https://www.moex.com/n65144?nt=106",
+      "published": "2023-11-03",
+      "effective": "2023-11-06",
+      "status": "DATED_PRIMARY_NOTICE"
+    },
+    {
+      "id": "MOEX_SETTLEMENT_2023",
+      "url": "https://www.moex.com/n62684?nt=111",
+      "published": "2023-07-31",
+      "effective": "2023-07-31",
+      "status": "DATED_PRIMARY",
+      "settlement_cycle_before": "T+2",
+      "settlement_cycle_after": "T+1",
+      "limitation": "Settlement date is not intraday fill time."
+    },
+    {
+      "id": "MOEX_HOURS_2023",
+      "url": "https://www.moex.com/n62727?nt=0",
+      "published": "2023-08-01",
+      "status": "DATED_PRIMARY_CORROBORATION",
+      "normalized_msk": {
+        "total_start": "09:50",
+        "total_end": "23:50"
+      },
+      "limitation": "Aggregate market hours, not exact individual instrument phase or venue acceptance timing."
+    },
+    {
+      "id": "MOEX_SCHEDULE_CURRENT_UNSAFE_FOR_HISTORICAL",
+      "url": "https://www.moex.com/a1684",
+      "status": "CURRENT_SCHEMA_NOT_HISTORICAL_EVIDENCE",
+      "limitation": "Includes current extra sessions and random end. Do not backdate; 2023 clock does not use this timetable."
+    },
+    {
+      "id": "MOEX_ARCHIVE_PRODUCT",
+      "url": "https://www.moex.com/a2863",
+      "status": "DOCUMENTED_PAID_PRODUCT_NOT_ACQUIRED",
+      "capability": "historical archive A all orders+trades, B best bid/ask+trades, C end-of-day; stocks data since 2002 for A/B",
+      "limitation": "No purchase or access request made; no 2023 book archive obtained."
+    },
+    {
+      "id": "MOEX_ISS_HISTORICAL",
+      "url": "https://docshub.moex.com/docs/protocols/ISS/trading_progress/iss_general",
+      "status": "DOCUMENTED_API_EXISTING_LOCAL_DAILY_RECORDS",
+      "limitation": "Daily and aggregate candle results not historical arrival timestamps or book snapshots."
+    },
+    {
+      "id": "MOEX_ISS_OLD_TRADES_PROBE",
+      "url": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/SBER/trades.json?from=2023-01-09&till=2023-01-09",
+      "status": "HTTP_200_NOT_EVENT_DATA",
+      "response_blocks": [
+        "history",
+        "history.cursor"
+      ],
+      "rows": 1,
+      "limitation": "Returned daily results (TRADEDATE, NUMTRADES, CLOSE, LEGALCLOSEPRICE); no event-level trade timestamps.",
+      "response_sha256": "c140ff1b348ecc106378fa377fa2e10de1ae39b41f9ce05c9bfd2d844fa3860f",
+      "response_path": "work/arc/exchange-clock-2023/sources/moex-iss-trade.json"
+    },
+    {
+      "id": "TBANK_HISTORY_TRADES",
+      "url": "https://developer.tbank.ru/invest/services/history-md/head-history-md",
+      "status": "DOCUMENTED_PRIMARY_PUBLIC_ARCHIVE_ACQUIRED",
+      "schema": [
+        "TRADE_TS",
+        "TICKER_CC",
+        "DIRECTION",
+        "PRICE",
+        "QUANTITY",
+        "TRADE_SOURCE",
+        "INSTRUMENT_UID"
+      ],
+      "trade_ts": "UTC, observed fractional microseconds",
+      "quantity": "lots (10 shares each for this historical development dataset per previous lot evidence)",
+      "trade_source": "filter EXCHANGE; retain duplicate prints, no trade IDs",
+      "public_url_template": "https://invest-public-api.tbank.ru/history-trades/{YYYY-MM-DD}?instrumentId=SBER_TQBR",
+      "rate_limit_per_minute": 30,
+      "limitation": "No quote book / queue, receive or publication timestamp. Anonymous same-timestamp identical rows cannot be uniquely matched; exact census not proven even if totals match. Archive may be unavailable or incomplete.",
+      "unavailable_observed_probe": {
+        "date": "2023-03-15",
+        "status": 404,
+        "vendor_historical_alternate_hostname_status": 404,
+        "attempted_utc_date": "2026-12-09",
+        "meaning": "No file observed; not a day without trading. Date exists in MOEX ISS."
+      }
+    },
+    {
+      "id": "TBANK_CANDLE_ARRIVAL",
+      "url": "https://developer.tbank.ru/invest/services/quotes/head-marketdata/",
+      "status": "DOCUMENTED_SCHEMA_ONLY",
+      "limitation": "Streaming candle closes can be followed by correcting candles from belated deals; annual archive is retrospective, updated daily, not first/final availability proof. Source schema alone cannot determine historic close-to-strategy latency."
+    },
+    {
+      "id": "TBANK_SECOND_CANDLE",
+      "url": "https://developer.tbank.ru/invest/intro/intro/load_history",
+      "status": "DOCUMENTED_ALTERNATIVE_INSUFFICIENT",
+      "limitation": "Seconds intervals only last month; not applicable to 2023. Historical trade archive separately available."
+    },
+    {
+      "id": "FINAM_ALTERNATIVE",
+      "url": "https://api.finam.ru/docs/rest",
+      "status": "DOCUMENTED_LIMITED_AGGREGATE_AUTH_REQUIRED_NOT_USED",
+      "limitation": "Historical bars endpoint requires authentication; M1 depth seven days. Public legacy exports cited elsewhere, not required once documented primary executable-in-time trade-print archive acquired; no authenticated Finam access or paid export used."
+    },
+    {
+      "id": "ALGOPACK_PREVIOUS_PROBE",
+      "url": "https://apim.moex.com/iss/datashop/algopack/eq/tradestats/SBER.json?from=2023-01-09&till=2023-01-09&limit=10",
+      "status": "PREVIOUS_HTTP_401_NO_CREDENTIALS",
+      "limitation": "From previous lot review same date; trade stats aggregate, not orderbook event sequence; no new request or fee."
+    },
+    {
+      "id": "OSDATA_MOEXDATASERVER",
+      "status": "VERIFIED_PRIOR_NATIVE_DATASET_READ_ONLY",
+      "source": "MoexDataServer",
+      "instrument_id": "SBER#stock#shares#TQBR#Акции",
+      "files": [
+        {
+          "workspace_path": "work/arc/sber-lot-conditional-v1-followup/bin/Data/Set_TA_SBER_20230109_20231229/Settings.txt",
+          "sha256": "43f9eb36ea50f30ec7eb75050d2e43d65933684353e20639d29ebf474b527cf7",
+          "size_bytes": 526
+        },
+        {
+          "workspace_path": "work/arc/sber-lot-conditional-v1-followup/bin/Data/Set_TA_SBER_20230109_20231229/SBER/Day/SBER.txt",
+          "sha256": "56edebc26ac15c3691ea19d94c7aa9aae5cb592ef060cee6adea2a71d1f818fc",
+          "size_bytes": 13327
+        }
+      ],
+      "scope_observation": "SBER directory contains only Day/SBER.txt and Day/Temp, 250 rows; actual OHLCV exact to MOEX full day, no intra-day, publication or historical book record in this set. Archive copies in conditional-v2/v2.1 and candle-market-stress runs also only Day/SBER.txt. Do not touch 2024 or unexposed datasets. Time label native 00:00, DateTimeKind Unspecified."
+    },
+    {
+      "id": "TINVEST_CONNECTOR_AND_MINUTE_ARCHIVE",
+      "status": "LOCAL_CODE_AND_PREVIOUS_PUBLIC_ARCHIVE_INSPECTED",
+      "files": [
+        {
+          "workspace_path": "work/tinvest-secure-runtime/src/tools/read.ts",
+          "sha256": "36060e2f273f9637967e2ebf7e43fca37fa193bec4dffe5bd6cfccd9623c6ccb",
+          "size_bytes": 33710
+        },
+        {
+          "workspace_path": "work/arc/sber-lot-followup/crosscheck/tinvest-2023.zip",
+          "sha256": "3059706deab1772399212274e889ac0519c13b43b59fe1624df7cb12bc03a367",
+          "size_bytes": 3196663
+        }
+      ],
+      "connector_read_methods": {
+        "get_candles": "from/to, intervals 1min 5min 15min hour day week month, output returns time/OHLCV not availability and no seconds",
+        "get_order_book": "instrumentId/depth only; no from/to or historical date; snapshot method exists but is not 2023 historical L2"
+      },
+      "connector_historical_event_capability": "No historical trade/quote playback tool located in this read module. Used separately documented same vendor public unauthenticated history-trades endpoint instead; exact TQBR with EXCHANGE filter. No connector live/auth calls made."
+    },
+    {
+      "id": "MARKET_MCP_CONNECTOR",
+      "status": "LOCAL_CONFIGURATION_AND_READ_ONLY_TOOL_CAPABILITY_INSPECTED",
+      "files": [
+        {
+          "workspace_path": "outputs/TradingAgents-RU/integrations/market-runtime/README.md",
+          "sha256": "3ac2131f43826d3580744a6ffdf55397355e733b5a91db615a30c6f477a1ed24",
+          "size_bytes": 3064
+        },
+        {
+          "workspace_path": "outputs/TradingAgents-RU/scripts/market-mcp.py",
+          "sha256": "d94061371a802b02680f75349c3378c53a0dd1739f1d5f5ee1d76e877a72f052",
+          "size_bytes": 1335
+        }
+      ],
+      "source": "Public MOEX ISS, optional configured T-Invest; historical candles and quote tools, not historical event book. No market/portfolio/live method called."
+    }
+  ],
+  "prohibited_inferences": [
+    "Do not use day label T00:00:00 as exchange signal timestamp.",
+    "Do not mistake legal main-session CLOSE for full SBER daily CLOSE.",
+    "Do not assume a fill at a minute candle open, at first trade after target, or at last print.",
+    "Do not treat print direction as verified available bid or ask.",
+    "Do not treat scheduled phase as actual uninterrupted availability; random auction, discrete auction, and halt states remain unverified.",
+    "Do not treat observed last trade as the first publication of the finalized daily candle.",
+    "Missing archive or no prints may not prove absence of trade; explicit no matching by standard schedule is separate from actual logs.",
+    "No actual executable fill, order receipt, or admission from these data alone."
+  ]
+}
+

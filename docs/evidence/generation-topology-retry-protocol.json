@@ -1,0 +1,23 @@
+{
+  "classification": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+  "contract": "full-grid-local-filter-v2",
+  "original_protocol_sha256": "71b21077dd2dc9b88ca2d35cc1b0eed94d02826ec57a950d646259fdd0a476c5",
+  "attempt_budget": 2,
+  "attempts": [
+    {
+      "model": "rsi_mean_reversion",
+      "prior_workflow": "workflow_022307161e4b4f1292a5ef7362e9fef7",
+      "initial": "ta_b0456e59888548c4b38fa0bfcd09e751",
+      "failed_optimizer": "opt_79094ff40f72423eb1a667c96e30a3ed",
+      "generated_id": "gen_9f59e246aa1d8ec9"
+    },
+    {
+      "model": "bollinger_bands",
+      "prior_workflow": "workflow_50dbcef9464349ca9c22949996d27888",
+      "initial": "ta_e48ac166a2fa4c94bc9fd4c6ae96aa55",
+      "failed_optimizer": "opt_9fb077de4f054d9eb00e800319e8c617",
+      "generated_id": "gen_d30e9587011f0557"
+    }
+  ],
+  "change": "Preserve native raw full grid by disabling upstream pruning; unchanged local min_trades=1 and training eligibility; strict phase ordering; no synthetic missing rows"
+}

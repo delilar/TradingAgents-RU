@@ -1,0 +1,47 @@
+{
+  "checkpoint_sha256": "3dc55a9ef51a6acedc00f1ada0659faea8b257856ff33ec2d45bc1cf146fca7c",
+  "original_rows_verified": {
+    "agent_report": 28,
+    "arc_campaign": 6,
+    "arc_data_exposure": 91,
+    "arc_decision": 25,
+    "arc_hypothesis": 7,
+    "arc_job": 17,
+    "arc_ledger": 12,
+    "arc_loop": 2,
+    "arc_report": 0,
+    "arc_resource": 0,
+    "arc_retry_authorization": 1,
+    "arc_staged": 1,
+    "arc_statistical_trial": 96,
+    "artifact": 578,
+    "dataset": 27,
+    "experiment": 96,
+    "experiment_dataset": 80,
+    "replay": 2,
+    "strategy": 6,
+    "strategy_version": 6
+  },
+  "additional_experiments": [
+    {
+      "id": "ta_7f08b6743c104137aa610fc85b3e5e56",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_9bc3ea0887b34dd8aac7354945d90357",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_c9a7483fcc8c40a4aef2c1366679dd7d",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_f0eab4facfa84cf5bf2adbd21faa41ef",
+      "kind": "backtest",
+      "status": "completed"
+    }
+  ]
+}

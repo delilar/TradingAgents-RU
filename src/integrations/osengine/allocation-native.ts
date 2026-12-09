@@ -283,23 +283,25 @@ export async function nativeAllocation(
   } finally {
     try {
       await live?.close();
-      if (switched) {
-        const current = await connect(url, key);
-        try {
-          const mode = row(await current.call("terminal_get_status")).mode;
-          if (mode !== TERMINAL && mode !== "IsTester")
-            throw new Error("OsEngine switched to an unexpected mode during Allocation.");
-          if (mode === TERMINAL) await current.call("terminal_launch", { mode: "testerlight" });
-        } finally {
-          await current.close();
-        }
-        await (await waitForMode(url, key, "IsTester")).close();
-      }
+      if (switched) await restoreTesterMode(url, key);
     } finally {
       await lock.close();
       await unlink(lockPath);
     }
   }
+}
+
+async function restoreTesterMode(url: URL, key: string) {
+  const current = await connect(url, key);
+  try {
+    const mode = row(await current.call("terminal_get_status")).mode;
+    if (mode !== TERMINAL && mode !== "IsTester")
+      throw new Error("OsEngine switched to an unexpected mode during Allocation.");
+    if (mode === TERMINAL) await current.call("terminal_launch", { mode: "testerlight" });
+  } finally {
+    await current.close();
+  }
+  await (await waitForMode(url, key, "IsTester")).close();
 }
 
 async function connect(endpoint: URL, key: string, signal?: AbortSignal) {

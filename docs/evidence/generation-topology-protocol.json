@@ -1,0 +1,30 @@
+{
+  "scope": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+  "native_attempt_budget": 5,
+  "data_scope": "previously exposed SBER/TQBR daily 2024Jan-May calibration and 2025Jan-May development evaluation; no final holdout, no data selection after results",
+  "capital": 100000,
+  "grid": {
+    "fast": {
+      "start": 5,
+      "stop": 6,
+      "step": 1
+    },
+    "slow": {
+      "start": 15,
+      "stop": 15,
+      "step": 1
+    }
+  },
+  "native_order_type": "Market",
+  "commission_percent": 0.05,
+  "slippage_steps": 0,
+  "models": [
+    "ema_cross",
+    "rsi_mean_reversion",
+    "bollinger_bands",
+    "macd_momentum",
+    "donchian_breakout"
+  ],
+  "criterion": "technical ability to run complete historical workflow, preserving all successes/failures; no promotion, validation may refuse absent eligible candidate",
+  "claim": "not independent validation or genuine execution evidence"
+}

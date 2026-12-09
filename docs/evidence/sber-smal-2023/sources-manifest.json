@@ -1,0 +1,157 @@
+{
+  "observedAt": "2026-12-09",
+  "acquisition": "HTTPS GET, exact host TLS validation with scoped Russian CA bundle; no redirects, no auth, no verification disabling; request pages as explicit URLs",
+  "rawCaptureLocation": "work/arc/sber-lot-followup/official",
+  "rawMarketBodies": [
+    {
+      "url": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/SMAL/securities/SBER.json?from=2023-01-09&till=2023-12-29&start=0",
+      "localBody": "smal-history-2023-page0.body",
+      "sha256": "78d714f5481254187b0c9e9e53f5ae7fac224cda91ff8d61241b309b8976ecba",
+      "length": 18783,
+      "status": 200
+    },
+    {
+      "url": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/SMAL/securities/SBER.json?from=2023-01-09&till=2023-12-29&start=100",
+      "localBody": "smal-history-2023-page100.body",
+      "sha256": "07aea3f4f6048deab50719bd3ae3a3a2eb48b53a57f9f4d419a0bd9ea7cac780",
+      "length": 18766,
+      "status": 200
+    },
+    {
+      "url": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/SMAL/securities/SBER.json?from=2023-01-09&till=2023-12-29&start=200",
+      "localBody": "smal-history-2023-page200.body",
+      "sha256": "4260602669fb524896c86e168d229234318dccd44e1999fabc161ff24ef8e63b",
+      "length": 10223,
+      "status": 200
+    },
+    {
+      "url": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/SBER.json?from=2023-01-09&till=2023-12-29&start=0",
+      "localBody": "history-2023-page0.body",
+      "sha256": "8efd0f813eaac0db81d592af5bc4a01f8431d785d033a7aefaae1975df86daf0",
+      "length": 23038,
+      "status": 200
+    },
+    {
+      "url": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/SBER.json?from=2023-01-09&till=2023-12-29&start=100",
+      "localBody": "history-2023-page100.body",
+      "sha256": "a9652b840281ad0853054aaac991541d7c0f14b0ff7ce570fe392999b02f1368",
+      "length": 22850,
+      "status": 200
+    },
+    {
+      "url": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/SBER.json?from=2023-01-09&till=2023-12-29&start=200",
+      "localBody": "history-2023-page200.body",
+      "sha256": "504d545e9ffe681546b2cd6b278a72e36880a780b65a67502c1acfa8e1a603d2",
+      "length": 12256,
+      "status": 200
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=0",
+      "localBody": "smal-min1-2023-page0.body",
+      "sha256": "073d1662b05247a49ee28d32e4480d2cfcd674d33759e3eeda4bc05d0bbed0a3",
+      "length": 46160,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=500",
+      "localBody": "smal-min1-2023-page500.body",
+      "sha256": "0e621d806ab42d9a1e5a4744ed61de4c26cd54159a51f875b1e116f621e04fe8",
+      "length": 46142,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=1000",
+      "localBody": "smal-min1-2023-page1000.body",
+      "sha256": "fc4ff397e0c694faef39ea4ea5c9d363cf48f8111eed65bf5092cae8354edc2a",
+      "length": 46308,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=1500",
+      "localBody": "smal-min1-2023-page1500.body",
+      "sha256": "cb939fd5fe50304b09031b53b8f9bb9ca31dfcff017a20ab886b016873744362",
+      "length": 46728,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=2000",
+      "localBody": "smal-min1-2023-page2000.body",
+      "sha256": "a4cc0416786f3762ca5a5922fedcaa0fedf6159751de680237234abbb943444c",
+      "length": 46306,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=2500",
+      "localBody": "smal-min1-2023-page2500.body",
+      "sha256": "fb0253ec24cc96bb374ddc0be1bb67e4b216d2b9508d73dcdf7818b62567828a",
+      "length": 46773,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=3000",
+      "localBody": "smal-min1-2023-page3000.body",
+      "sha256": "7d1b44c41382191d70a4e5c3a33eebfe724be440c715533f692dc1f16a7e66ad",
+      "length": 46563,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=3500",
+      "localBody": "smal-min1-2023-page3500.body",
+      "sha256": "f5a9cc8d46a0d73c1fc4d0e07d2b463a6add687d8befdb5f9a2ee58d0d005b44",
+      "length": 46674,
+      "status": 200,
+      "rows": 500
+    },
+    {
+      "url": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/SMAL/securities/SBER/candles.json?from=2023-01-09&till=2023-12-29&interval=1&start=4000",
+      "localBody": "smal-min1-2023-page4000.body",
+      "sha256": "2b02a78b6bd6ef2cc70cc7ff31f831bfb17381172f5ad577f8b56cd47d49c8c0",
+      "length": 40961,
+      "status": 200,
+      "rows": 440
+    }
+  ],
+  "TQBRGcdCrosscheck": {
+    "localBody": "work/arc/sber-lot-followup/crosscheck/target-daily-alignment.csv",
+    "sha256": "0c7e3f4e35a91d15aad3ec84709f3d992871da1b75a78d1fbef60f6aa6a80e54"
+  },
+  "primaryRuleTechnicalCorroboration": {
+    "url": "https://ftp.moex.com/pub/ClientsAPI/Spectra/CGate/prod/Scheme/6.18/docs/p2micexgate_ru.pdf",
+    "localBody": "plaza-2022-technical.body",
+    "sha256": "1c34f4173356e5456f344971e341a4e6a3d39798ac011a0f6a1516587c3d8b83",
+    "length": 212911,
+    "status": 200
+  },
+  "rulesArchiveWebIndexed": [
+    {
+      "url": "https://www.moex.com/ru/documents/17019",
+      "purpose": "effective dates of Part II revisions"
+    },
+    {
+      "url": "https://www.moex.com/files/4cpv2cc8df1074adpz7j5ypnn9#page=1",
+      "purpose": "approved 2022-10-21, Protocol 8; canonical download returned 403, section contents not independently retrieved"
+    },
+    {
+      "url": "https://www.moex.com/files/4dnqfpt98kvbrrnwarc33q5xnb#page=1",
+      "purpose": "approved 2023-02-17, Protocol 15; canonical download returned 403, section contents not independently retrieved"
+    },
+    {
+      "url": "https://www.moex.com/s1433",
+      "purpose": "current SMAL mode admission and order quantity restrictions; not effective version for 2023"
+    },
+    {
+      "url": "https://www.moex.com/s3511",
+      "purpose": "2023-07-31 transition T+1; SMAL board and unchanged admission conditions"
+    }
+  ],
+  "derived": {
+    "smal-daily-lot-bounds.csv": "37c45afdd5f0a43e2f223229ce08221faf01333590d40cabcbc5c1047204b9b3"
+  }
+}

@@ -1,0 +1,575 @@
+{
+  "classification": "TEST_ONLY_SYNTHETIC",
+  "engine_sha256": "735e47772f4c5cdc3b3753064bd1c18a9c920161d297cc44c997069e0d332e96",
+  "model": "Activated conditional native matching; not trigger identity",
+  "cases": [
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "intrabar",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "adverse_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 110,
+      "price": 110,
+      "order_price_after": 110,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "favorable_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "no_candle",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    },
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "intrabar",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100.03,
+      "order_price_after": 100.03,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "adverse_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 110,
+      "price": 110.03,
+      "order_price_after": 110.03,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "favorable_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100.03,
+      "order_price_after": 100.03,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Buy",
+      "kind": "Market",
+      "scenario": "no_candle",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "intrabar",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "adverse_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 110,
+      "price": 110,
+      "order_price_after": 110,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "favorable_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "no_candle",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "intrabar",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100.03,
+      "order_price_after": 100.03,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "adverse_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 110,
+      "price": 110.03,
+      "order_price_after": 110.03,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "favorable_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100.03,
+      "order_price_after": 100.03,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Buy",
+      "kind": "Limit",
+      "scenario": "no_candle",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "intrabar",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "adverse_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 90,
+      "price": 90,
+      "order_price_after": 90,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "favorable_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "no_candle",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "intrabar",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 99.97,
+      "order_price_after": 99.97,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "adverse_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 90,
+      "price": 89.97,
+      "order_price_after": 89.97,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "favorable_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 99.97,
+      "order_price_after": 99.97,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Sell",
+      "kind": "Market",
+      "scenario": "no_candle",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "intrabar",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "adverse_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 90,
+      "price": 90,
+      "order_price_after": 90,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "favorable_gap",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 100,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "no_candle",
+      "steps": 0,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "intrabar",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 99.97,
+      "order_price_after": 99.97,
+      "same_bar": true,
+      "candle": {
+        "open": 101,
+        "high": 103,
+        "low": 99,
+        "close": 102
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "adverse_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 90,
+      "price": 89.97,
+      "order_price_after": 89.97,
+      "same_bar": true,
+      "candle": {
+        "open": 90,
+        "high": 91,
+        "low": 88,
+        "close": 89
+      },
+      "executed": true,
+      "within_candle": true
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "favorable_gap",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": 100,
+      "price": 99.97,
+      "order_price_after": 99.97,
+      "same_bar": true,
+      "candle": {
+        "open": 110,
+        "high": 112,
+        "low": 109,
+        "close": 111
+      },
+      "executed": true,
+      "within_candle": false
+    },
+    {
+      "side": "Sell",
+      "kind": "Limit",
+      "scenario": "no_candle",
+      "steps": 3,
+      "submitted_reference": 100,
+      "matching_reference": null,
+      "price": null,
+      "order_price_after": 100,
+      "same_bar": true,
+      "candle": null,
+      "executed": false,
+      "within_candle": null
+    }
+  ]
+}

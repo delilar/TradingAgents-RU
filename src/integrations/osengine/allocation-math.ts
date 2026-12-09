@@ -65,11 +65,11 @@ export function computeAllocation(series: ReturnSeries[], settings: ModelSetting
   const cov = covariance(values);
   // Shrinkage used by the optional offline reference is explicitly fixed at 10% towards the diagonal.
   if (settings.covariance === "shrinkage")
-    cov.forEach((row, i) =>
+    cov.forEach((row, i) => {
       row.forEach((value, j) => {
         if (i !== j) row[j] = value * 0.9;
-      }),
-    );
+      });
+    });
   if (cov.some((row, i) => !Number.isFinite(row[i]) || (row[i] as number) <= 1e-18))
     throw new Error("Allocation contains a zero-variance or invalid series.");
   const { merges, order, clusters } = cluster(correlations, settings.linkage, settings.min_correlation);

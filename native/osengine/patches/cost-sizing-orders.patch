@@ -1,0 +1,68 @@
+--- a/project/OsEngine/MCP/Modules/TesterApi.cs
++++ b/project/OsEngine/MCP/Modules/TesterApi.cs
+@@ -1282,6 +1282,7 @@
+                 number = pos.Number,
+                 bot_name = pos.NameBot ?? string.Empty,
+                 security_name = pos.SecurityName ?? string.Empty,
++                signal_type_open = pos.SignalTypeOpen,
+                 direction = direction,
+                 state = pos.State.ToString(),
+                 open_time = pos.TimeOpen == DateTime.MinValue ? null : pos.TimeOpen.ToString("O"),
+@@ -1302,6 +1303,7 @@
+             DateTime cutoff = server.TimeNow;
+             List<Position> positions = CollectAllPositions(bots);
+             List<object> rows = new List<object>();
++            List<object> orderRows = new List<object>();
+             List<object> commissions = new List<object>();
+             List<string> issues = new List<string>();
+             if (server.TesterRegime != TesterRegime.Pause && server.TesterRegime != TesterRegime.NotActive)
+@@ -1351,6 +1353,40 @@
+                         Order order = orders[o];
+                         if (order == null) { issues.Add("NULL_ORDER:" + positionRef); continue; }
+                         string orderRef = positionRef + ":" + leg + ":" + o;
++                        // Additive order observations include rejected/cancelled orders with no MyTrades.
++                        // Requested quantity is never reported as an executed quantity.
++                        orderRows.Add(new
++                        {
++                            order_ref = orderRef,
++                            position_ref = positionRef,
++                            position_number_native = position.Number,
++                            bot_name = position.NameBot,
++                            position_symbol = position.SecurityName,
++                            signal_type_open = position.SignalTypeOpen,
++                            leg = leg == 0 ? "open" : "close",
++                            order_number_user_native = order.NumberUser,
++                            order_number_market_native = order.NumberMarket,
++                            time_create_native = order.TimeCreate == DateTime.MinValue ? null : order.TimeCreate.ToString("O", CultureInfo.InvariantCulture),
++                            time_create_kind = order.TimeCreate == DateTime.MinValue ? null : order.TimeCreate.Kind.ToString(),
++                            type_order = order.TypeOrder.ToString(),
++                            side = order.Side.ToString(),
++                            state = order.State.ToString(),
++                            price = order.Price,
++                            requested_native_quantity = order.Volume,
++                            executed_native_quantity = order.VolumeExecute,
++                            quantity_unit = "NATIVE_TESTER_LOTS",
++                            lot_size = lot,
++                            security_lot_size = security == null ? (decimal?)null : security.Lot,
++                            security_type = security == null ? null : security.SecurityType.ToString(),
++                            requested_instrument_quantity = lot.HasValue ? order.Volume * lot.Value : (decimal?)null,
++                            executed_instrument_quantity = lot.HasValue ? order.VolumeExecute * lot.Value : (decimal?)null,
++                            requested_shares_quantity = isShareInstrument && lot.HasValue ? order.Volume * lot.Value : (decimal?)null,
++                            executed_shares_quantity = isShareInstrument && lot.HasValue ? order.VolumeExecute * lot.Value : (decimal?)null,
++                            price_step = position.PriceStep,
++                            price_step_cost = position.PriceStepCost,
++                            money_per_price_unit = monetaryMultiplier,
++                            sizing_decision_link_basis = "POSITION_SIGNAL_TYPE_OPEN"
++                        });
+                         List<MyTrade> trades = order.MyTrades;
+                         decimal exportedVolume = 0;
+                         if (trades != null)
+@@ -1419,6 +1455,8 @@
+                 complete = issues.Count == 0,
+                 issues = issues,
+                 rows = rows,
++                orders = orderRows,
++                orders_provenance = "NATIVE_POSITION_OPEN_CLOSE_ORDERS_INCLUDING_UNFILLED",
+                 position_commissions = commissions,
+                 cash_flows = BuildCashFlows(server),
+                 cash_flow_provenance = "NATIVE_TESTER_DIVIDEND_MARGIN_TAX_PAYMENTS",

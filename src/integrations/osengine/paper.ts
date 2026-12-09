@@ -6,12 +6,14 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { createPublicMoexService } from "../../mcp/builtin/moex-public.js";
+import { recordDataExposure } from "./data-exposure.js";
 
 const ticker = z.string().regex(/^[A-Z0-9]{1,16}$/);
 const id = z.string().regex(/^paper_[0-9a-f]{32}$/);
 const timestamp = z.iso.datetime({ offset: true });
 const configuration = z.strictObject({
   label: z.literal("TEST_ONLY"),
+  feed_mode: z.enum(["public", "replay"]).optional(),
   ticker,
   initial_cash: z.number().positive().max(1e9),
   lot: z.number().int().positive().max(1000000),
@@ -72,6 +74,7 @@ type State = {
   price: number | null;
   last_time: string | null;
   reason: string | null;
+  lifecycle_epoch?: number;
   label: "TEST_ONLY";
 };
 type Order = { id: string; side: "buy" | "sell"; lots: number; accepted_after: string | null };
@@ -82,6 +85,8 @@ export async function runPaperCommand(
   researchRuns: string,
   signal?: AbortSignal,
   service = createPublicMoexService(),
+  clock: () => number = Date.now,
+  exposureRoot: string = researchRuns,
 ) {
   const command = paperInput.parse(input);
   // This profile is intentionally separate from the market-research experiment database.
@@ -128,17 +133,34 @@ export async function runPaperCommand(
     db.prepare("INSERT INTO orders VALUES(?,?,?,?)").run(session, order.id, JSON.stringify(order), "pending");
     log(session, "order_accepted", order);
   };
-  const cancel = (session: string) =>
+  const cancel = (session: string, reason: string) => {
+    const orders = db
+      .prepare("SELECT id FROM orders WHERE session=? AND status='pending' ORDER BY rowid")
+      .all(session);
     db.prepare("UPDATE orders SET status='cancelled' WHERE session=? AND status='pending'").run(session);
-  const applyTick = (session: string, tick: Tick) =>
+    for (const { id } of orders) log(session, "order_cancelled", { id, reason });
+  };
+  const applyTick = (session: string, tick: Tick, poll?: { epoch: number; receivedAt: number }) =>
     transaction(() => {
       const state = read(session);
+      if (poll && (state.regime !== "running" || (state.lifecycle_epoch ?? 0) !== poll.epoch)) return false;
+      if (!poll && state.configuration.feed_mode === "public")
+        throw Error("Public TEST_ONLY session only accepts quotes from its public poller");
+      if (state.configuration.feed_mode === "replay" && tick.source !== "TEST_ONLY_REPLAY")
+        throw Error("Replay TEST_ONLY session requires replay observations");
       if (tick.ticker !== state.configuration.ticker) throw new Error("Paper ticker mismatch");
       const digest = createHash("sha256").update(JSON.stringify(tick)).digest("hex");
       const previous = db.prepare("SELECT digest FROM ticks WHERE session=? AND id=?").get(session, tick.id);
       if (previous) {
         if (previous.digest !== digest) throw new Error("Conflicting paper tick identifier");
-        return;
+        if (poll && state.configuration.feed_mode === "public")
+          log(session, "public_poll", {
+            outcome: "duplicate",
+            received_at: new Date(poll.receivedAt).toISOString(),
+            quote_time: tick.time,
+            id: tick.id,
+          });
+        return true;
       }
       if (state.last_time && Date.parse(tick.time) <= Date.parse(state.last_time))
         throw new Error("Out-of-order paper observation");
@@ -150,7 +172,7 @@ export async function runPaperCommand(
       if (equity() <= config.initial_cash * (1 - config.max_loss_fraction)) {
         state.regime = "halted";
         state.reason = "loss_limit";
-        cancel(session);
+        cancel(session, "loss_limit");
         log(session, "risk_halt", { equity: equity() });
       }
       if (state.regime === "running") {
@@ -208,12 +230,20 @@ export async function runPaperCommand(
         if (equity() <= config.initial_cash * (1 - config.max_loss_fraction)) {
           state.regime = "halted";
           state.reason = "loss_limit_after_fill";
-          cancel(session);
+          cancel(session, "loss_limit_after_fill");
           log(session, "risk_halt", { equity: equity() });
         }
       }
       persist(session, state);
       log(session, "tick", { ...tick, equity: equity(), label: "TEST_ONLY" });
+      if (poll && state.configuration.feed_mode === "public")
+        log(session, "public_poll", {
+          outcome: "new",
+          received_at: new Date(poll.receivedAt).toISOString(),
+          quote_time: tick.time,
+          id: tick.id,
+        });
+      return true;
     });
   const snapshot = (session: string) => {
     const state = read(session);
@@ -247,6 +277,7 @@ export async function runPaperCommand(
           price: null,
           last_time: null,
           reason: null,
+          lifecycle_epoch: 0,
         };
         db.prepare("INSERT INTO sessions VALUES(?,?)").run(session, JSON.stringify(state));
         log(session, "created", { label: "TEST_ONLY", strategy: command.configuration.strategy });
@@ -271,34 +302,81 @@ export async function runPaperCommand(
         });
       });
     else if (command.operation === "poll") {
+      const starting = read(session);
+      if (starting.configuration.feed_mode === "replay")
+        throw Error("Replay TEST_ONLY session cannot poll public market data");
+      const epoch = starting.lifecycle_epoch ?? 0;
+      let failureReason = "feed_disconnected";
       try {
         for (let index = 0; index < command.observations; index++) {
           signal?.throwIfAborted();
           const state = read(session);
-          if (state.regime !== "running") break;
+          if (state.regime !== "running" || (state.lifecycle_epoch ?? 0) !== epoch) break;
+          // A snapshot can disclose market information even if the later freshness
+          // gate refuses execution. Reserve its likely publication dates before GET.
+          // Atomic exposure registration also rejects a previously sealed Holdout.
+          const requestedAt = clock();
+          if (!Number.isFinite(requestedAt)) throw Error("Invalid public paper clock");
+          const day = (t: number) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
+          const exposedFrom = day(requestedAt - 3600000),
+            exposedTo = day(requestedAt + 120000);
+          try {
+            await recordDataExposure(exposureRoot, {
+              campaign: "paper-public",
+              actor: "TEST_ONLY public quotes",
+              instrument: state.configuration.ticker,
+              from: exposedFrom,
+              to: exposedTo,
+              purpose: "DEVELOPMENT",
+              evidence: session,
+            });
+          } catch (error) {
+            failureReason = "public_exposure_guard";
+            throw error;
+          }
           const quote = await service.getQuote({ ticker: state.configuration.ticker, board: "TQBR" }, signal);
           const data = z
             .object({ price: z.number().positive(), updated_at: timestamp, price_type: z.literal("last") })
             .parse(quote.data);
-          applyTick(session, {
-            id: `iss:${data.updated_at}:${data.price}`,
-            ticker: state.configuration.ticker,
-            time: data.updated_at,
-            price: data.price,
-            source: "MOEX_ISS_DELAYED",
-          });
+          // Delayed ISS snapshots may lag by 15 minutes. Older or future data must
+          // never execute pending virtual orders, including after an outage.
+          const now = clock();
+          const age = now - Date.parse(data.updated_at);
+          if (
+            !Number.isFinite(now) ||
+            age > 3_600_000 ||
+            age < -60_000 ||
+            day(Date.parse(data.updated_at)) < exposedFrom ||
+            day(Date.parse(data.updated_at)) > exposedTo
+          )
+            throw new Error(
+              "Stale or future public paper quote; maximum age is 60 minutes with 60 seconds future tolerance",
+            );
+          const applied = applyTick(
+            session,
+            {
+              id: `iss:${data.updated_at}:${data.price}`,
+              ticker: state.configuration.ticker,
+              time: data.updated_at,
+              price: data.price,
+              source: "MOEX_ISS_DELAYED",
+            },
+            { epoch, receivedAt: now },
+          );
+          if (!applied) break;
           if (index + 1 < command.observations)
             await sleep(command.interval_ms, undefined, signal ? { signal } : {});
         }
       } catch (error) {
         transaction(() => {
           const state = read(session);
-          if (state.regime === "running") {
+          if (state.regime === "running" && (state.lifecycle_epoch ?? 0) === epoch) {
             state.regime = "paused";
-            state.reason = "feed_disconnected";
-            cancel(session);
+            state.reason = failureReason;
+            state.lifecycle_epoch = epoch + 1;
+            cancel(session, failureReason);
             persist(session, state);
-            log(session, "feed_disconnected", { label: "TEST_ONLY" });
+            log(session, failureReason, { label: "TEST_ONLY", at: new Date().toISOString() });
           }
         });
         throw error;
@@ -309,12 +387,12 @@ export async function runPaperCommand(
         if (command.operation === "halt") {
           state.regime = "halted";
           state.reason = "emergency_stop";
-          cancel(session);
+          cancel(session, "emergency_stop");
         } else if (command.operation === "pause") {
           if (state.regime === "halted") throw new Error("Halted paper session cannot be paused");
           state.regime = "paused";
           state.reason = "operator_pause";
-          cancel(session);
+          cancel(session, "operator_pause");
         } else {
           if (command.operation === "start" && state.regime !== "created")
             throw new Error("Use resume to recover an existing paper session");
@@ -328,6 +406,7 @@ export async function runPaperCommand(
           state.regime = "running";
           state.reason = null;
         }
+        state.lifecycle_epoch = (state.lifecycle_epoch ?? 0) + 1;
         persist(session, state);
         log(session, command.operation, { label: "TEST_ONLY" });
       });

@@ -1,0 +1,55 @@
+{
+  "classification": "TEST_ONLY",
+  "permits_admission": false,
+  "basis": "Exact C# template compiled with synthetic API stubs, no native or exchange execution",
+  "harness_sha256": "d3ff239d1b19bc7b11c0a8d351e6625c820dcdf5c043aa09c141f2723d73e972",
+  "fixture_sha256": "dd0820d8f42412d05e8e401e2c285aeb45d5965ef551695918edcb25cbeb1bf3",
+  "assembly_sha256": "944b1d96a756955235167cefb00e38a2fd5075ca36870d738a3cbf25a6a2e306",
+  "results": [
+    {
+      "model": "ema_cross",
+      "source_sha256": "f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5",
+      "decisions_per_historical_mode": 9,
+      "entry_count": 5,
+      "exit_count": 4,
+      "mode_gates_verified": true,
+      "exact_oracle_match": true
+    },
+    {
+      "model": "rsi_mean_reversion",
+      "source_sha256": "de7ebddd3404db6d43bc388aa0022d6c45b46e795b275cb0321abf987c0443a3",
+      "decisions_per_historical_mode": 8,
+      "entry_count": 4,
+      "exit_count": 4,
+      "mode_gates_verified": true,
+      "exact_oracle_match": true
+    },
+    {
+      "model": "bollinger_bands",
+      "source_sha256": "a7532bbe8cf4981abe6394ab15489aca8ccb3d071d72b37695d6823bab4a015c",
+      "decisions_per_historical_mode": 8,
+      "entry_count": 4,
+      "exit_count": 4,
+      "mode_gates_verified": true,
+      "exact_oracle_match": true
+    },
+    {
+      "model": "macd_momentum",
+      "source_sha256": "871deaff39ad839d4b965fea808d684c34f131fcd37fd591751eeae52b3ab522",
+      "decisions_per_historical_mode": 9,
+      "entry_count": 5,
+      "exit_count": 4,
+      "mode_gates_verified": true,
+      "exact_oracle_match": true
+    },
+    {
+      "model": "donchian_breakout",
+      "source_sha256": "f00581a682ca180fcae7c92b125c45ba32410bcc63b3562d5e81b25388c1d574",
+      "decisions_per_historical_mode": 5,
+      "entry_count": 3,
+      "exit_count": 2,
+      "mode_gates_verified": true,
+      "exact_oracle_match": true
+    }
+  ]
+}

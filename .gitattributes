@@ -1,2 +1,6 @@
 * text=auto eol=lf
 integrations/market-runtime/*.pem -text whitespace=cr-at-eol
+# Archive evidence and immutable specification bytes are hashed as supplied.
+docs/evidence/** -text
+docs/requirements/baselines/** -text
+native/osengine/tests/*.json -text

@@ -28,6 +28,11 @@ import { TauricApplications } from "../data/tauric/applications.js";
 import { TauricClient } from "../data/tauric/client.js";
 import { tauricProvider } from "../data/tauric/provider.js";
 import { yahooProvider } from "../data/yahoo/provider.js";
+import {
+  guardRussianHistoricalTool,
+  guardRussianPriceHistory,
+  guardRussianQuotes,
+} from "../integrations/osengine/market-exposure-guard.js";
 import { type MoexProviders, routeMoex } from "../markets/moex/routing.js";
 import { researchOperations } from "../markets/ru/capabilities.js";
 import { type RuContextOptions, ruContextTool } from "../markets/ru/context.js";
@@ -72,6 +77,8 @@ type EngineSettings = {
   secrets?: readonly string[];
   /** Where notes, decisions and lessons are kept across sessions; no memory when unset. */
   dataDir?: string;
+  /** Existing research archive root for historical Russian-market exposure checks. */
+  researchRoot?: string;
   /** The session to continue, and where it left off. */
   session?: string;
   restore?: RestoredState;
@@ -195,7 +202,14 @@ export function createEngine(settings: EngineSettings): Engine {
       ...(keyFix ? { keyFix } : {}),
     },
   );
-  const data = routeMoex(capabilities, settings.moexProviders ?? settings.moexProvider);
+  const routed = routeMoex(capabilities, settings.moexProviders ?? settings.moexProvider);
+  const data = settings.researchRoot
+    ? {
+        ...routed,
+        priceHistory: guardRussianPriceHistory(routed.priceHistory, settings.researchRoot),
+        quotes: guardRussianQuotes(routed.quotes, settings.researchRoot, clock),
+      }
+    : routed;
   const served = new Set(nativeAvailable);
   for (const name of Object.keys(settings.moexProvider?.capabilities ?? {})) served.add(name as Capability);
   if (settings.moexProviders?.quotes?.some((provider) => provider.capabilities.quotes)) served.add("quotes");
@@ -231,7 +245,15 @@ export function createEngine(settings: EngineSettings): Engine {
     reserved.add(tool.name);
     return true;
   });
-  const tools = [...offered.map(([, tool]) => tool), ...research, ...mcp];
+  const tools = [...offered.map(([, tool]) => tool), ...research, ...mcp].map((tool) =>
+    settings.researchRoot
+      ? guardRussianHistoricalTool(tool, settings.researchRoot, clock, {
+          market: settings.ruResearch?.marketServer,
+          tinvest: settings.ruResearch?.tinvestServer,
+          algopack: settings.ruContext?.algopackServer,
+        })
+      : tool,
+  );
   const capabilityOf = new Map(offered.map(([capability, tool]) => [tool.name, capability]));
   const hasMarketData = served.has("priceHistory");
   const missing = [...new Set(offered.map(([capability]) => capability))].filter((c) => !served.has(c));

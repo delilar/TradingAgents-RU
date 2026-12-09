@@ -1,0 +1,93 @@
+{
+  "windows": {
+    "log": "final-windows-regression.log",
+    "sha256": "93c47fd7c754b8ed7ad59231e8eb5a5dcbc283c012469e81a12c10edd7d17b54",
+    "tests": 647,
+    "pass": 641,
+    "fail": 0,
+    "skipped": 6,
+    "build": true,
+    "typecheck": true,
+    "exe_sha256": "2daf29f2071d17a11f77c60cf1a89933498251c9edf4b3845119c6116c65cb16",
+    "original_chat_stub_smoke": true,
+    "empty_sqlite_smoke": true
+  },
+  "linux": {
+    "log": "linux-final/linux-regression.log",
+    "sha256": "aa4a54c5d713ce925451b53d1688fc55be5b2b7219980244806f1367c8f841af",
+    "tests": 647,
+    "pass": 629,
+    "fail": 0,
+    "skipped": 18,
+    "build": true,
+    "typecheck": true,
+    "compile": true,
+    "original_chat_stub_smoke": true
+  },
+  "linux_first_attempt": {
+    "log": "linux-regression.log",
+    "sha256": "e541fa4f08b13adeea52a72dea841f11b6f917d323d82ef02deaddf2ac08720e",
+    "tests": 647,
+    "pass": 628,
+    "fail": 1,
+    "skipped": 18
+  },
+  "macos": {
+    "execution_verified": false,
+    "reason": "No MacOS runner available; release matrix reviewed"
+  },
+  "lint": {
+    "status": "FAILED",
+    "errors": 284,
+    "format_or_import_organization": 270,
+    "warnings": 237,
+    "infos": 90,
+    "log_sha256": "1797f2ea80923685cdf3a3a067a831344af381e470926740423f6cf67794fce6"
+  },
+  "original_source": {
+    "source_head": "94dfc9233346c3e7b9c2181d050f93ea1defc446",
+    "checked_files": 1374,
+    "changed_count": 0,
+    "changes": []
+  },
+  "paper": {
+    "snapshot": {
+      "kind": "PAPER-ENDURANCE-01",
+      "session": "paper_9e71a5c616214da0bb83e4f469efeaf4",
+      "classification": "TEST_ONLY",
+      "measured_wall_hours": 0.46270222222222224,
+      "day_counts": {
+        "2026-12-09": 24
+      },
+      "poll_responses": 24,
+      "distinct_quotes": 24,
+      "first_observation": {
+        "outcome": "new",
+        "received_at": "2026-12-09T11:47:05.638Z",
+        "quote_time": "2026-12-09T11:32:03.000Z",
+        "id": "iss:2026-12-09T11:32:03.000Z:279.09"
+      },
+      "last_observation": {
+        "outcome": "new",
+        "received_at": "2026-12-09T12:14:51.366Z",
+        "quote_time": "2026-12-09T11:59:49.000Z",
+        "id": "iss:2026-12-09T11:59:49.000Z:278.8"
+      },
+      "feed_failures": 2,
+      "audit": {
+        "label": "TEST_ONLY",
+        "fills": 1,
+        "cash": 97206.76678135,
+        "shares": 10,
+        "reconciled": true,
+        "halted_orders_cancelled": true,
+        "equity": 99994.76678135
+      },
+      "quantitative_observation_threshold_met": false,
+      "status": "PENDING_OPERATIONAL_REVIEW"
+    },
+    "worker_pid": 45912,
+    "worker_observed_running": true,
+    "deadline_moscow": "2026-12-14T14:47:05+03:00"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "classification": "TEST_ONLY_SYNTHETIC",
+  "engine_sha256": "ca7f9c9b3feeac39fcbb2c814094b36e785739561f609932c0694bfe7d90fe96",
+  "mode": "legacy",
+  "cases": [
+    {
+      "name": "legacy_conditional_keeps_stale_reference_when_disabled",
+      "side": "Sell",
+      "type": "Market",
+      "price": 100,
+      "quantity": 2,
+      "state": "Done",
+      "outside_ohlc": true
+    }
+  ]
+}

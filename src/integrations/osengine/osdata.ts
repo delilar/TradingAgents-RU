@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { isRecord } from "../../config/json.js";
 import { checkOsDataQuality, type OsDataDay } from "./osdata-quality.js";
-import { researchTimeframes, type ResearchTimeframe } from "./research-strategies.js";
+import { type ResearchTimeframe, researchTimeframes } from "./research-strategies.js";
 
 const OPS = [
   "terminal_get_status",
@@ -30,13 +30,22 @@ type Row = Record<string, unknown>;
 type Request = { ticker: string; from: string; to: string; timeframe?: ResearchTimeframe };
 const CONNECTOR = "MoexDataServer";
 
-export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, signal?: AbortSignal) {
+export async function prepareOsDataSet(
+  env: NodeJS.ProcessEnv,
+  spec: Request,
+  signal?: AbortSignal,
+  options: { minimumCandles?: number } = {},
+) {
   const timeframe = spec.timeframe ?? "Day";
+  const minimumCandles = options.minimumCandles ?? 60;
+  if (!Number.isSafeInteger(minimumCandles) || minimumCandles < 1 || minimumCandles > 60)
+    throw Error("Invalid OsData coverage threshold");
   if (
     !/^[A-Z0-9]{1,16}$/.test(spec.ticker) ||
     !isoDate(spec.from) ||
     !isoDate(spec.to) ||
-    spec.from >= spec.to || !researchTimeframes.includes(timeframe)
+    spec.from >= spec.to ||
+    !researchTimeframes.includes(timeframe)
   )
     throw new Error("OsData requires a ticker and increasing ISO date bounds.");
   const key = env.OSENGINE_MCP_API_KEY?.trim();
@@ -274,7 +283,7 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
       source: CONNECTOR,
       requested_from: spec.from,
       requested_to: spec.to,
-      ...(await snapshot(root, setName, spec, timeframe, signal)),
+      ...(await snapshot(root, setName, spec, timeframe, signal, minimumCandles)),
     };
   } catch (error) {
     failed = error instanceof Error ? error.message : String(error);
@@ -293,9 +302,16 @@ export async function prepareOsDataSet(env: NodeJS.ProcessEnv, spec: Request, si
 export function selectMoexTqbr(list: readonly unknown[], ticker: string) {
   const matches = new Map<string, Row>();
   for (const item of list) {
-    if (!isRecord(item) || item.name !== ticker || typeof item.nameId !== "string" ||
-        !item.nameId.startsWith(`${ticker}#stock#shares#TQBR#`) ||
-        typeof item.nameClass !== "string" || !item.nameClass.endsWith("#TQBR")) continue;
+    if (
+      !isRecord(item) ||
+      item.name !== ticker ||
+      item.exchange !== "MOEX" ||
+      typeof item.nameId !== "string" ||
+      !item.nameId.startsWith(`${ticker}#stock#shares#TQBR#`) ||
+      typeof item.nameClass !== "string" ||
+      !item.nameClass.endsWith("#TQBR")
+    )
+      continue;
     const previous = matches.get(item.nameId);
     if (previous && (previous.nameClass !== item.nameClass || previous.exchange !== item.exchange))
       throw new Error("Conflicting records for the same MoexDataServer TQBR listing.");
@@ -305,33 +321,84 @@ export function selectMoexTqbr(list: readonly unknown[], ticker: string) {
   return matches.values().next().value;
 }
 
-async function snapshot(root: string, set: string, spec: Request, timeframe: ResearchTimeframe, signal?: AbortSignal) {
+async function snapshot(
+  root: string,
+  set: string,
+  spec: Request,
+  timeframe: ResearchTimeframe,
+  signal: AbortSignal | undefined,
+  minimumCandles: number,
+) {
+  const settingsPath = await realpath(join(root, set, "Settings.txt"));
+  const settingsContained = relative(root, settingsPath);
+  if (
+    settingsContained.startsWith("..") ||
+    isAbsolute(settingsContained) ||
+    (await stat(settingsPath)).size > 64 * 1024
+  )
+    throw Error("OsData settings outside expected location or too large.");
+  const settings = await readFile(settingsPath);
+  assertMoexSettingsIdentity(settings.toString("utf8"), spec.ticker, set);
   const path = await realpath(join(root, set, spec.ticker, timeframe, `${spec.ticker}.txt`));
   const contained = relative(root, path);
   if (contained.startsWith("..") || isAbsolute(contained) || (await stat(path)).size > 8 * 1024 * 1024)
     throw new Error("OsData candle file is outside the expected location or too large.");
   const raw = await readFile(path);
   const days = parseOsDataCandles(raw.toString("utf8"), spec, timeframe);
-  const candles = describeCandles(days);
-  const quality = timeframe === "Day" ? await checkOsDataQuality(spec, days, signal) : undefined;
-  const timestamp = ({ date, time }: OsDataDay) => `${date}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}`;
+  const candles = describeCandles(days, minimumCandles);
+  const quality = await checkOsDataQuality({ ...spec, timeframe }, days, signal);
+  const timestamp = ({ date, time }: OsDataDay) =>
+    `${date}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}`;
   const first = days[0];
   const last = days.at(-1);
   return {
     ...candles,
     sha256: createHash("sha256").update(raw).digest("hex"),
-    calendar_verified: quality?.calendar.status === "matched",
+    settings_sha256: createHash("sha256").update(settings).digest("hex"),
+    // Keep the raw-candle identity for existing protocols; bind the separate
+    // versioned quality evidence in the newly archived dataset manifest.
+    quality_sha256: createHash("sha256").update(JSON.stringify(quality)).digest("hex"),
+    calendar_verified: timeframe === "Day" && quality.calendar.status === "matched",
     corporate_adjustments: "not_applied",
     quality,
-    ...(timeframe !== "Day" && first && last ? { first_timestamp: timestamp(first), last_timestamp: timestamp(last) } : {}),
+    ...(timeframe !== "Day" && first && last
+      ? { first_timestamp: timestamp(first), last_timestamp: timestamp(last) }
+      : {}),
   };
 }
 
-export function readOsDataCandles(raw: string, spec: Pick<Request, "from" | "to">) {
-  return describeCandles(parseOsDataCandles(raw, spec));
+/** An existing named set may have the same ticker on another mode (e.g. SMAL).
+ * Validate the actual stored binding rather than relying on set inventory's name list.
+ */
+export function assertMoexSettingsIdentity(raw: string, ticker: string, set: string) {
+  const rows = raw
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .split(/\r?\n/);
+  const header = rows[0]?.split("%");
+  const binding = rows[1]?.split("~");
+  if (
+    rows.length !== 2 ||
+    !header?.includes(CONNECTOR) ||
+    !binding ||
+    binding[0] !== ticker ||
+    !binding[1]?.startsWith(`${ticker}#stock#shares#TQBR#`) ||
+    !binding[2]?.endsWith("#TQBR") ||
+    binding[4] !== "MOEX" ||
+    binding[5] !== set
+  )
+    throw Error("OsData stored listing does not match the requested MOEX TQBR instrument.");
 }
 
-export function parseOsDataCandles(raw: string, spec: Pick<Request, "from" | "to">, timeframe: ResearchTimeframe = "Day") {
+export function readOsDataCandles(raw: string, spec: Pick<Request, "from" | "to">, minimumCandles = 60) {
+  return describeCandles(parseOsDataCandles(raw, spec), minimumCandles);
+}
+
+export function parseOsDataCandles(
+  raw: string,
+  spec: Pick<Request, "from" | "to">,
+  timeframe: ResearchTimeframe = "Day",
+) {
   const days: OsDataDay[] = [];
   for (const line of raw.trim().split(/\r?\n/)) {
     const [day, time, o, h, l, c, v, openInterest, ...rest] = line.split(",");
@@ -346,7 +413,9 @@ export function parseOsDataCandles(raw: string, spec: Pick<Request, "from" | "to
       !isoDate(date) ||
       date < spec.from ||
       date > spec.to ||
-      (previous && (previous.date > date || (previous.date === date && (timeframe === "Day" || previous.time >= (time ?? ""))))) ||
+      (previous &&
+        (previous.date > date ||
+          (previous.date === date && (timeframe === "Day" || previous.time >= (time ?? ""))))) ||
       !time ||
       !/^([01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(time) ||
       rest.length ||
@@ -365,10 +434,17 @@ export function parseOsDataCandles(raw: string, spec: Pick<Request, "from" | "to
   return days;
 }
 
-function describeCandles(days: readonly OsDataDay[]) {
+function describeCandles(days: readonly OsDataDay[], minimumCandles = 60) {
   const first = days[0]?.date;
   const last = days.at(-1)?.date;
-  if (!first || !last || days.length < 60) throw new Error("OsData candle file has insufficient coverage.");
+  if (
+    !Number.isSafeInteger(minimumCandles) ||
+    minimumCandles < 1 ||
+    !first ||
+    !last ||
+    days.length < minimumCandles
+  )
+    throw new Error("OsData candle file has insufficient coverage.");
   return { candles: days.length, first, last };
 }
 

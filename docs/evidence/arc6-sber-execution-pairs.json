@@ -1,0 +1,194 @@
+[
+  {
+    "label": "original",
+    "id": "workflow_7b2df666da8e1c99073682e55ee1e617",
+    "sqlite_body_sha256": "c41f4ef93a7c6aeeb6c1c9f8a18a76d63436cf307c5557082928a958109d166a",
+    "dataset_sha256": "56edebc26ac15c3691ea19d94c7aa9aae5cb592ef060cee6adea2a71d1f818fc",
+    "engine": "2.0.2.0+sha256:735e47772f4c5cdc3b3753064bd1c18a9c920161d297cc44c997069e0d332e96",
+    "conditional": {
+      "status": "OBSERVED_CONDITIONAL_PAIR",
+      "reason": null,
+      "trigger_identity_verified": false,
+      "matching_reference_verified": true,
+      "permits_admission": false,
+      "matched_fills": 75,
+      "exact_adverse_tick_count": 8,
+      "unchanged_count": 65,
+      "more_favorable_count": 2,
+      "baseline_gap_fallback_count": 8,
+      "stress_gap_fallback_count": 8,
+      "baseline_outside_ohlc_count": 15,
+      "stress_outside_ohlc_count": 15
+    },
+    "baseline": {
+      "run": "ta_4abef52a67d440b3a8ade5475a88ba5c",
+      "steps": 0,
+      "source_artifacts": {
+        "request.json": "ab2afaee7093074881e57010d4611fd086b55d0987032b19b2fc096d5b2505c9",
+        "dataset.json": "4c1db386ad65f1721c8cf784850b45859db5922beb047d373b2315389ff0420e",
+        "market-observations.json": "00e79f6a013e7075f33504d2ceea25fcbaebb2579a54eeb5998fccb5edad4a09",
+        "provenance.json": "e752c910ec58fe84a016bf53fb27c513b4628ae33c75c5024c3ba2114aa1ba03",
+        "tester-config.json": "70d7ae2e1f4c1601d7fbba852bf7ff6ce24a169aaebce2370a628494c34470f6",
+        "ostester-report.json": "73745780ed3896ee287b391690655387b611abbb2eea16b46c63f9c0c835d88c"
+      },
+      "market_sessions": 250,
+      "lot_coverage": "PARTIAL",
+      "confirmed_dates": [
+        "2023-07-31"
+      ],
+      "lot_mismatches_on_dated_fills": 1,
+      "native_lots": [
+        1
+      ],
+      "unit_issues": [
+        "POSITION_UNITS_NOT_STOCK",
+        "UNVERIFIED_SHARE_QUANTITY"
+      ],
+      "historical_units_verified": false,
+      "terminal": "COMPUTED",
+      "terminal_reason": null,
+      "market_currency_certified": false,
+      "orders": 151,
+      "fills": 150,
+      "cash": 99988.12135999998,
+      "net": -11.878640000024461,
+      "fees": 17.598639999999996,
+      "pending": 1,
+      "terminal_delta": 0
+    },
+    "stress": {
+      "run": "ta_106229457008498692607b2993c35679",
+      "steps": 3,
+      "source_artifacts": {
+        "request.json": "c7aefc6c3b05c31049d6eb66dfeac48adfc4b080034d44fbefd4d9d57517b88d",
+        "dataset.json": "4c1db386ad65f1721c8cf784850b45859db5922beb047d373b2315389ff0420e",
+        "market-observations.json": "00e79f6a013e7075f33504d2ceea25fcbaebb2579a54eeb5998fccb5edad4a09",
+        "provenance.json": "e752c910ec58fe84a016bf53fb27c513b4628ae33c75c5024c3ba2114aa1ba03",
+        "tester-config.json": "b6fc1d15a55cf46cf3d1f3847d1f0594a0afc92d730567a0ec802a776674ae76",
+        "ostester-report.json": "207fa29534518a37b0d4e62045422537768a635331263b2b3afe3c06a3ba3fd7"
+      },
+      "market_sessions": 250,
+      "lot_coverage": "PARTIAL",
+      "confirmed_dates": [
+        "2023-07-31"
+      ],
+      "lot_mismatches_on_dated_fills": 1,
+      "native_lots": [
+        1
+      ],
+      "unit_issues": [
+        "POSITION_UNITS_NOT_STOCK",
+        "UNVERIFIED_SHARE_QUANTITY"
+      ],
+      "historical_units_verified": false,
+      "terminal": "COMPUTED",
+      "terminal_reason": null,
+      "market_currency_certified": false,
+      "orders": 151,
+      "fills": 150,
+      "cash": 99985.65034500002,
+      "net": -14.349654999983613,
+      "fees": 17.599654999999995,
+      "pending": 1,
+      "terminal_delta": 0
+    },
+    "frozen_plain_market_check": {
+      "status": "NOT_APPLICABLE",
+      "reason": "NATIVE_SHARE_QUANTITY_UNVERIFIED;NATIVE_UNSUPPORTED_ORDER_BRANCH;NATIVE_UNSUPPORTED_ORDER_STATE"
+    }
+  },
+  {
+    "label": "assumed_lot10",
+    "id": "workflow_f9ac4949dbde39abd1a8696730688f42",
+    "sqlite_body_sha256": "538201d6c1d67edfb0c25c601f65f1ae14a00d9a95da86e3174cc7e7fadf2a21",
+    "dataset_sha256": "56edebc26ac15c3691ea19d94c7aa9aae5cb592ef060cee6adea2a71d1f818fc",
+    "engine": "2.0.2.0+sha256:a904ed475c0383ea08b931a083582cf93e242d100e966e0d4913a7a8b3e6caf1",
+    "conditional": {
+      "status": "OBSERVED_CONDITIONAL_PAIR",
+      "reason": null,
+      "trigger_identity_verified": true,
+      "matching_reference_verified": true,
+      "permits_admission": false,
+      "matched_fills": 75,
+      "exact_adverse_tick_count": 8,
+      "unchanged_count": 65,
+      "more_favorable_count": 2,
+      "baseline_gap_fallback_count": 8,
+      "stress_gap_fallback_count": 8,
+      "baseline_outside_ohlc_count": 15,
+      "stress_outside_ohlc_count": 15
+    },
+    "baseline": {
+      "run": "ta_0d6b459be751497385d08ce1eb3a6aa8",
+      "steps": 0,
+      "source_artifacts": {
+        "request.json": "ab2afaee7093074881e57010d4611fd086b55d0987032b19b2fc096d5b2505c9",
+        "dataset.json": "4c1db386ad65f1721c8cf784850b45859db5922beb047d373b2315389ff0420e",
+        "market-observations.json": "00e79f6a013e7075f33504d2ceea25fcbaebb2579a54eeb5998fccb5edad4a09",
+        "provenance.json": "e3e47ced2826b166e55f49e6b59b8889108b200db8ffd7282eabe70fea689fb9",
+        "tester-config.json": "0f5705d011223fca8ca3b1389dcfbd66c44139730034953d0c0d5edef1482b31",
+        "ostester-report.json": "a8510cb78005986420cf72e79c2c7aa65485e913d82a5a7b703f4ba6fdf298d0",
+        "native-conditional-trace.json": "51f272f9163a5bc5ce6fb9f5464f51dc48edf7e7fd1136cc12443c723d2ed49a"
+      },
+      "market_sessions": 250,
+      "lot_coverage": "PARTIAL",
+      "confirmed_dates": [
+        "2023-07-31"
+      ],
+      "lot_mismatches_on_dated_fills": 0,
+      "native_lots": [
+        10
+      ],
+      "unit_issues": [],
+      "historical_units_verified": false,
+      "terminal": "COMPUTED",
+      "terminal_reason": null,
+      "market_currency_certified": false,
+      "orders": 151,
+      "fills": 150,
+      "cash": 99881.21360000003,
+      "net": -118.78639999996813,
+      "fees": 175.98639999999997,
+      "pending": 1,
+      "terminal_delta": 0
+    },
+    "stress": {
+      "run": "ta_9db4f3c15f6b4d0a8bbf432ba7cc1395",
+      "steps": 3,
+      "source_artifacts": {
+        "request.json": "c7aefc6c3b05c31049d6eb66dfeac48adfc4b080034d44fbefd4d9d57517b88d",
+        "dataset.json": "4c1db386ad65f1721c8cf784850b45859db5922beb047d373b2315389ff0420e",
+        "market-observations.json": "00e79f6a013e7075f33504d2ceea25fcbaebb2579a54eeb5998fccb5edad4a09",
+        "provenance.json": "e3e47ced2826b166e55f49e6b59b8889108b200db8ffd7282eabe70fea689fb9",
+        "tester-config.json": "d068966441dff0aecf07df951ce1a78b23dd7acde963aec78cb6ecd7a91bff3d",
+        "ostester-report.json": "b27701d242a660eee7bcddb247f4882d82ccd3310add124dd54d79d3242c099c",
+        "native-conditional-trace.json": "65ba863135dc96825da320580592ef03ad8ca2d6867d2d9d5b1e01b0c55bdd8b"
+      },
+      "market_sessions": 250,
+      "lot_coverage": "PARTIAL",
+      "confirmed_dates": [
+        "2023-07-31"
+      ],
+      "lot_mismatches_on_dated_fills": 0,
+      "native_lots": [
+        10
+      ],
+      "unit_issues": [],
+      "historical_units_verified": false,
+      "terminal": "COMPUTED",
+      "terminal_reason": null,
+      "market_currency_certified": false,
+      "orders": 151,
+      "fills": 150,
+      "cash": 99856.50344999999,
+      "net": -143.49655000001076,
+      "fees": 175.9965500000001,
+      "pending": 1,
+      "terminal_delta": 0
+    },
+    "frozen_plain_market_check": {
+      "status": "NOT_APPLICABLE",
+      "reason": "ENGINE_NOT_VERIFIED_FOR_MARKET_STRESS"
+    }
+  }
+]

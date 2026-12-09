@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { allocationJournal } from "../../dist/integrations/osengine/allocation-native.js";
-import { computeAllocation } from "../../dist/integrations/osengine/allocation-math.js";
 import { createAllocationFixture, runAllocation } from "../../dist/integrations/osengine/allocation.js";
+import { computeAllocation } from "../../dist/integrations/osengine/allocation-math.js";
+import { allocationJournal } from "../../dist/integrations/osengine/allocation-native.js";
 import { replayPortfolio } from "../../dist/integrations/osengine/allocation-replay.js";
 import { archiveExperiment } from "../../dist/integrations/osengine/experiment-store.js";
 

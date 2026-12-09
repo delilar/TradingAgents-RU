@@ -1,0 +1,407 @@
+{
+  "tbank_url": "https://invest-public-api.tinkoff.ru/history-data?figi=BBG004730N88&year=2023",
+  "moex_daily_url_template": "https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/SBER.json?from=2023-01-01&till=2023-12-31&start={offset}",
+  "source_schema_docs": {
+    "moex_volume_value_units": "https://fs.moex.com/f/11743/netflow2-get-data-ru.html",
+    "tbank_volume_utc_and_uuid": "https://developer.tbank.ru/invest/services/history-md/head-history-md",
+    "moex_exact_sber_tqbr_endpoint": "https://docshub.moex.com/docs/protocols/ISS/trading_progress/iss_general",
+    "moex_regular_session_2022": "https://www.moex.com/n51095?nt=111",
+    "moex_july2023_unchanged_schedule": "https://www.moex.com/s3511",
+    "moex_msk_utc_plus3": "https://www.moex.com/ru/stock-market",
+    "figi_sber_identity": "https://www.openfigi.com/id/BBG004730N88",
+    "tinkoff_official_sdk_figi_sber": "https://github.com/Tinkoff/invest-python/blob/main/examples/wiseplat_create_take_profit_stop_order.py"
+  },
+  "regular_window_msk": "10:10:00\u201318:29:59, inclusive complete ten-minute bins (50 per day)",
+  "candidate_definition": "For a full positive 10-minute broker aggregate, exact integer q = MOEX shares / T-bank lots; require OHLC identity and independently unique compatible integer turnover bounds [MOEX RUB/(broker lots * MOEX high), MOEX RUB/(broker lots * MOEX low)]. Select earliest qualified witness only after candidate is determined.",
+  "moex_10min_url_template": "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/SBER/candles.json?from=2023-01-01&till=2023-12-31&interval=10&start={offset}",
+  "sources": [
+    {
+      "name": "tinvest-2023.zip",
+      "sha256": "3059706deab1772399212274e889ac0519c13b43b59fe1624df7cb12bc03a367",
+      "bytes": 3196663
+    },
+    {
+      "name": "iss-0.json",
+      "sha256": "b45be3b6449b143afee6307354d753170e80f47c1acdd691736426cf1b93aedd",
+      "bytes": 23074
+    },
+    {
+      "name": "iss-100.json",
+      "sha256": "904498d35a9c17c9954e875b1c24e192fe004b7f549980d380a82a9a95f06bc3",
+      "bytes": 22855
+    },
+    {
+      "name": "iss-200.json",
+      "sha256": "ad270f833501323b68d1667fbb36c3807e8e0d0f5cdf9ba2f1bebf0a702a2afa",
+      "bytes": 13104
+    },
+    {
+      "name": "iss-10m-0.json",
+      "sha256": "0ab6f8f7c3969407420b281e7aa6fc4969dc99df4c52fd2b0085857dfe41d36a",
+      "bytes": 53061
+    },
+    {
+      "name": "iss-10m-500.json",
+      "sha256": "0db11ee0a87e96735741c975610d7618dc46faaeea66de29347f4e56dcc660f4",
+      "bytes": 53534
+    },
+    {
+      "name": "iss-10m-1000.json",
+      "sha256": "093347fdbeb72b851171a6dc64a04c2978a6531afcfc04a77be7543790d44239",
+      "bytes": 53460
+    },
+    {
+      "name": "iss-10m-1500.json",
+      "sha256": "6b4156056aa484fb8e9f5ac7a6bfb6b7fa40710196486ca6548c21912ad4fbbf",
+      "bytes": 53412
+    },
+    {
+      "name": "iss-10m-2000.json",
+      "sha256": "a882dde72f6ce5c14700a926b852afac429647a1e74c0548a75cc31e3726b86a",
+      "bytes": 53591
+    },
+    {
+      "name": "iss-10m-2500.json",
+      "sha256": "15e31287933454fac3fb0172eb345fb002b360a9662d710dc50e2ebd256254a7",
+      "bytes": 53462
+    },
+    {
+      "name": "iss-10m-3000.json",
+      "sha256": "1d0dd1a57ca87f7a02085b4429a66e4edc0addad142c9109b41a538d729830c3",
+      "bytes": 53530
+    },
+    {
+      "name": "iss-10m-3500.json",
+      "sha256": "e557e7bfa5e852d7a3060f05cbab605fa7d4c5221714673a6e5514109d4761bf",
+      "bytes": 53534
+    },
+    {
+      "name": "iss-10m-4000.json",
+      "sha256": "d58fa1703691a5fb298944fbeb9c917a75954e52f19c05bc357705e619f7c671",
+      "bytes": 53754
+    },
+    {
+      "name": "iss-10m-4500.json",
+      "sha256": "1afa5bc03c46a4af4d4ba8051a62740ffa42fb7cab241330dce24762e1e13382",
+      "bytes": 53351
+    },
+    {
+      "name": "iss-10m-5000.json",
+      "sha256": "753ac40ddbf3ad8b4104966c4d15d5c024176dbfcbbcb60f7ec5bd6b73e8160a",
+      "bytes": 53581
+    },
+    {
+      "name": "iss-10m-5500.json",
+      "sha256": "1df370450834b7040381a83c1dabf93e063f45f2e69db4315b621ec9684f94a7",
+      "bytes": 53411
+    },
+    {
+      "name": "iss-10m-6000.json",
+      "sha256": "efbaf7bdf6d6481c77c4f6fa36290e1beffad7577dbfc8dd6ea227e923108924",
+      "bytes": 53561
+    },
+    {
+      "name": "iss-10m-6500.json",
+      "sha256": "878f6dcebe5986787a3c57cfc508a4a3b886479d3b88589a7a7afbb98471fa3c",
+      "bytes": 53461
+    },
+    {
+      "name": "iss-10m-7000.json",
+      "sha256": "6d99cdb01c173a1ec29759e19308461fdea21a022da75b9a810b5fb9d3b6fc92",
+      "bytes": 53562
+    },
+    {
+      "name": "iss-10m-7500.json",
+      "sha256": "ecd9c3a5d9a157be27280ff72570f67a2c076bd178146237998be7ff64a6613d",
+      "bytes": 53346
+    },
+    {
+      "name": "iss-10m-8000.json",
+      "sha256": "8fb4cc2efc009ab1801ffbacef1aff09c851229219857ebe8aad3b0163e5a2fe",
+      "bytes": 53570
+    },
+    {
+      "name": "iss-10m-8500.json",
+      "sha256": "242581d5cafd3bccb638bc4aae583ea3df28161cfd0e96bedfdc88b0c4adb5e3",
+      "bytes": 53702
+    },
+    {
+      "name": "iss-10m-9000.json",
+      "sha256": "cee9e3eecad7e2f76e704836ff8741812ea02cfc6b9673c7bf33b8685c521289",
+      "bytes": 53179
+    },
+    {
+      "name": "iss-10m-9500.json",
+      "sha256": "a88ac6897fd29c4266941ea85bead74f6fabb4e72ebd07ba4f683cfedcf5da75",
+      "bytes": 53361
+    },
+    {
+      "name": "iss-10m-10000.json",
+      "sha256": "efcb5e2fdb91dfc94b2d65a26510a6c3d1d9a0ad9d0cd79ecc03b1849f8d6d84",
+      "bytes": 53161
+    },
+    {
+      "name": "iss-10m-10500.json",
+      "sha256": "7044515ad8db5f4bb370652b1c5a4ea5c6dab87dc15dd0b4a0680911b347439b",
+      "bytes": 53429
+    },
+    {
+      "name": "iss-10m-11000.json",
+      "sha256": "c96b3de73e0698376b49f29826e41aa8b1bf3be1adfd089e584ac81de9fcdc88",
+      "bytes": 53263
+    },
+    {
+      "name": "iss-10m-11500.json",
+      "sha256": "004a2db719733f0d64992e837d2c695509171a20cb1b914b387455febc039d50",
+      "bytes": 53315
+    },
+    {
+      "name": "iss-10m-12000.json",
+      "sha256": "e87109a9b133d0746245f0bccc25b40a84c7918b825fe0f8b6ae3d3c71b6d968",
+      "bytes": 53746
+    },
+    {
+      "name": "iss-10m-12500.json",
+      "sha256": "8ea1c076dc21cd84d3135c25755cf5bf70dbd38e60c011ec3d51d4824deb6409",
+      "bytes": 53244
+    },
+    {
+      "name": "iss-10m-13000.json",
+      "sha256": "a78075600775277faee982118ee706ebae20150e753c958f1b2f2100057705c4",
+      "bytes": 53338
+    },
+    {
+      "name": "iss-10m-13500.json",
+      "sha256": "5139f897f0ac27b06d5218b4bd4cd2cc88da56825695ac5330e431b53ed90086",
+      "bytes": 53445
+    },
+    {
+      "name": "iss-10m-14000.json",
+      "sha256": "62260d99d01954f910b3aa86e4eb32f82e7c30f9a28c810c5598ff2971984a12",
+      "bytes": 53307
+    },
+    {
+      "name": "iss-10m-14500.json",
+      "sha256": "84afc233213f110733f09ca1a8e317a2fc05d1abe8b6dacc408b81bbf86b4973",
+      "bytes": 53370
+    },
+    {
+      "name": "iss-10m-15000.json",
+      "sha256": "9f56ad31d5146e39d64b881cd2cd49e213a3d6be903c902007e6185d8a594a1c",
+      "bytes": 53597
+    },
+    {
+      "name": "iss-10m-15500.json",
+      "sha256": "90f1c10e0796d4f8e221424ee85954de8684d9c8b92f4b184020acc71915e6e7",
+      "bytes": 53112
+    },
+    {
+      "name": "iss-10m-16000.json",
+      "sha256": "f604c68af0e44d0004420d5d9a85e102c0a70e409ff2c06afcfd126fbf656891",
+      "bytes": 53359
+    },
+    {
+      "name": "iss-10m-16500.json",
+      "sha256": "a2245827f5fed565eefb3398a59fc2fb8179063a3cf5725fed28f9fe75fd789b",
+      "bytes": 53299
+    },
+    {
+      "name": "iss-10m-17000.json",
+      "sha256": "bf1b7dbf67147d81724f3c4abdce60b0e1c2d8d6b10a15eee2d6191d3c575746",
+      "bytes": 53287
+    },
+    {
+      "name": "iss-10m-17500.json",
+      "sha256": "3774d94f8d2417f80584207f620714c5ec2ea91db97401d8294f7bbf562483da",
+      "bytes": 53185
+    },
+    {
+      "name": "iss-10m-18000.json",
+      "sha256": "ab79407a472120f5382e27a225a1b938c4816678427f2c54b6fd1c0846cbb3dc",
+      "bytes": 53432
+    },
+    {
+      "name": "iss-10m-18500.json",
+      "sha256": "c5fe14a6049fa40bbaf5beb4c3d2a1b585aa94570588c5813357fd43577e78c7",
+      "bytes": 53269
+    },
+    {
+      "name": "iss-10m-19000.json",
+      "sha256": "daaa65db9ba5e40dc2530bd02f8d1301c2f12c9377034684a7bfcd14d72f5094",
+      "bytes": 53415
+    },
+    {
+      "name": "iss-10m-19500.json",
+      "sha256": "46446f21fe105be97b36673dcbd6436fad82dc84494ff0bbe112539046a2b1fb",
+      "bytes": 53443
+    },
+    {
+      "name": "iss-10m-20000.json",
+      "sha256": "2a419f8f76e675be1ec99efc4d7ae9330aef75c8322a065d8ed414b52f2cdfc0",
+      "bytes": 53378
+    },
+    {
+      "name": "iss-10m-20500.json",
+      "sha256": "a907a24776275b29c864c2776f371095c1f666ed6baebe77ae112aa7aac505d4",
+      "bytes": 53119
+    },
+    {
+      "name": "iss-10m-21000.json",
+      "sha256": "db4f5719ffbfb33cfe7e446e5dbee2fe99fa5888fa0d3faf57ea3c942af554de",
+      "bytes": 9069
+    }
+  ],
+  "target": {
+    "name": "SBER.txt",
+    "sha256": "56edebc26ac15c3691ea19d94c7aa9aae5cb592ef060cee6adea2a71d1f818fc",
+    "bytes": 13327
+  },
+  "moex_rows": 21082,
+  "archive_1m_rows": 262295,
+  "moex_days": 254,
+  "extra_archive_days": [
+    "2023-01-01",
+    "2023-01-02",
+    "2023-01-07",
+    "2023-01-08",
+    "2023-01-14",
+    "2023-01-15",
+    "2023-01-21",
+    "2023-01-22",
+    "2023-01-28",
+    "2023-01-29",
+    "2023-02-04",
+    "2023-02-05",
+    "2023-02-11",
+    "2023-02-12",
+    "2023-02-18",
+    "2023-02-19",
+    "2023-02-23",
+    "2023-02-25",
+    "2023-02-26",
+    "2023-03-04",
+    "2023-03-05",
+    "2023-03-08",
+    "2023-03-11",
+    "2023-03-12",
+    "2023-03-18",
+    "2023-03-19",
+    "2023-03-25",
+    "2023-03-26",
+    "2023-04-02",
+    "2023-04-08",
+    "2023-04-09",
+    "2023-04-15",
+    "2023-04-16",
+    "2023-04-22",
+    "2023-04-23",
+    "2023-04-29",
+    "2023-04-30",
+    "2023-05-01",
+    "2023-05-06",
+    "2023-05-07",
+    "2023-05-13",
+    "2023-05-14",
+    "2023-05-20",
+    "2023-05-21",
+    "2023-05-27",
+    "2023-05-28",
+    "2023-06-03",
+    "2023-06-04",
+    "2023-06-10",
+    "2023-06-11",
+    "2023-06-12",
+    "2023-06-17",
+    "2023-06-18",
+    "2023-06-24",
+    "2023-07-01",
+    "2023-07-02",
+    "2023-07-08",
+    "2023-07-09",
+    "2023-07-15",
+    "2023-07-16",
+    "2023-07-22",
+    "2023-07-23",
+    "2023-07-29",
+    "2023-07-30",
+    "2023-08-05",
+    "2023-08-06",
+    "2023-08-12",
+    "2023-08-13",
+    "2023-08-19",
+    "2023-08-20",
+    "2023-08-26",
+    "2023-08-27",
+    "2023-09-02",
+    "2023-09-03",
+    "2023-09-09",
+    "2023-09-10",
+    "2023-09-16",
+    "2023-09-17",
+    "2023-09-23",
+    "2023-09-24",
+    "2023-09-30",
+    "2023-10-01",
+    "2023-10-07",
+    "2023-10-08",
+    "2023-10-14",
+    "2023-10-15",
+    "2023-10-21",
+    "2023-10-22",
+    "2023-10-28",
+    "2023-10-29",
+    "2023-11-04",
+    "2023-11-05",
+    "2023-11-11",
+    "2023-11-12",
+    "2023-11-18",
+    "2023-11-19",
+    "2023-11-25",
+    "2023-11-26",
+    "2023-12-02",
+    "2023-12-03",
+    "2023-12-09",
+    "2023-12-10",
+    "2023-12-16",
+    "2023-12-17",
+    "2023-12-23",
+    "2023-12-24",
+    "2023-12-30",
+    "2023-12-31"
+  ],
+  "excluded_moex_days": [
+    "2023-01-03",
+    "2023-01-04",
+    "2023-01-05",
+    "2023-01-06"
+  ],
+  "missing_target_dates": [],
+  "qualified_target_days": 250,
+  "min_qualified_bars_per_target_date": 8,
+  "max_qualified_bars_per_target_date": 50,
+  "target_gcd_histogram": {
+    "10": 250
+  },
+  "observed_exact_integers_ohlc_full": {
+    "10": 11594
+  },
+  "qualified_compatible_integers": {
+    "10": 11594
+  },
+  "target_summary": {
+    "bars": 12500,
+    "moex_missing_expected_regular_bars": 0,
+    "ohlc_full_eligible": 12450,
+    "exact_integer_ratio_eligible": 11594,
+    "ohlc_full_volume_disagreements": 856,
+    "candidate_bound_empty_eligible": 187,
+    "candidate_bound_multiple_eligible": 0,
+    "exact10": 11637,
+    "ohlc_exact": 12451,
+    "missing_or_nonpositive_minutes": 1,
+    "disagreeing_volume": 863,
+    "ambiguous_or_empty_candidate_among_ohlc_full": 187,
+    "unique_other_candidate_among_ohlc_full": 0,
+    "qualified_bars": 11594
+  }
+}

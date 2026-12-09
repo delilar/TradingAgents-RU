@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
 import { runPaperCommand } from "../../dist/integrations/osengine/paper.js";
 
 const configuration = {
@@ -153,6 +153,7 @@ test("paper quote polling records explicit delayed ISS provenance and rejects cl
       root,
       undefined,
       source,
+      () => Date.parse("2025-01-09T10:20:00+03:00"),
     );
     assert.equal(result.journal.find(({ kind }) => kind === "tick").event.source, "MOEX_ISS_DELAYED");
     const closeOnly = {

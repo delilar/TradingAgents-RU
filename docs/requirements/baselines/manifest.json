@@ -1,0 +1,18 @@
+[
+  {
+    "id": "ARC-1.0",
+    "file": "arc-v1.0.txt",
+    "sha256": "cd229088eb4ad54811cc0bc7b2d1c59856b040c9d9611f8378244c1fed8d1a52",
+    "source_attachment": "C:/Users/delil/.codex/attachments/a9f4b118-9351-4391-a4fa-87c70c9bafb7/Вставленный текст.txt",
+    "captured_on": "2026-12-06",
+    "mode": "unchanged byte copy"
+  },
+  {
+    "id": "OSENGINE-1.0",
+    "file": "osengine-v1.0.txt",
+    "sha256": "9851ea65467cde5e06bd5afe191dfe12f52ca0ba9458c2016a00ab0bc1abf0c5",
+    "source_attachment": "C:/Users/delil/.codex/attachments/95c62a7f-8927-48a3-800a-91285ab4d569/Вставленный текст.txt",
+    "captured_on": "2026-12-06",
+    "mode": "unchanged byte copy"
+  }
+]

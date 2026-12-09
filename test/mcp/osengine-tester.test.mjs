@@ -6,22 +6,38 @@ import { join } from "node:path";
 import test from "node:test";
 import { osEngineBacktestTool } from "../../dist/integrations/osengine/chat-tool.js";
 import { prepareTesterDataset } from "../../dist/integrations/osengine/dataset.js";
-import { parseOsDataCandles, readOsDataCandles, selectMoexTqbr } from "../../dist/integrations/osengine/osdata.js";
+import {
+  parseOsDataCandles,
+  readOsDataCandles,
+  selectMoexTqbr,
+} from "../../dist/integrations/osengine/osdata.js";
 
 test("intraday OsData accepts multiple times on one date and refuses repeated timestamps", () => {
   const bounds = { from: "2025-09-08", to: "2025-09-09" };
   const first = "20250908,100000,100,102,99,101,10";
   const second = "20250908,103000,101,102,100,101,20";
-  assert.deepEqual(parseOsDataCandles(`${first}\n${second}`, bounds, "Min30").map((bar) => bar.time), ["100000", "103000"]);
+  assert.deepEqual(
+    parseOsDataCandles(`${first}\n${second}`, bounds, "Min30").map((bar) => bar.time),
+    ["100000", "103000"],
+  );
   assert.throws(() => parseOsDataCandles(`${first}\n${first}`, bounds, "Min30"), /duplicate/);
 });
 
 test("TQBR selection deduplicates identical connector IDs without accepting unrelated instruments", () => {
-  const stock = { name: "LKOH", nameClass: "Акции#TQBR", nameId: "LKOH#stock#shares#TQBR#Акции", exchange: "MOEX" };
+  const stock = {
+    name: "LKOH",
+    nameClass: "Акции#TQBR",
+    nameId: "LKOH#stock#shares#TQBR#Акции",
+    exchange: "MOEX",
+  };
   const unrelated = { ...stock, nameId: "LKOH#stock#index#TQBR#Индексы" };
   assert.deepEqual(selectMoexTqbr([stock, { ...stock }, unrelated], "LKOH"), stock);
-  assert.throws(() => selectMoexTqbr([stock, { ...stock, nameId: `${stock.nameId}-other` }], "LKOH"), /Ambiguous/);
+  assert.throws(
+    () => selectMoexTqbr([stock, { ...stock, nameId: `${stock.nameId}-other` }], "LKOH"),
+    /Ambiguous/,
+  );
 });
+
 import { checkOsDataQuality } from "../../dist/integrations/osengine/osdata-quality.js";
 import { verifySingleRobotReport } from "../../dist/integrations/osengine/tester.js";
 
@@ -113,7 +129,10 @@ test("OsData candlestick verification rejects duplicate dates and out-of-range d
   assert.deepEqual(readOsDataCandles(rows.join("\n"), bounds), expected);
   const nativeRows = rows.map((row) => `${row},0`);
   assert.deepEqual(readOsDataCandles(nativeRows.join("\n"), bounds), expected);
-  assert.throws(() => readOsDataCandles([`${rows[0]},bad`, ...nativeRows.slice(1)].join("\n"), bounds), /Invalid/);
+  assert.throws(
+    () => readOsDataCandles([`${rows[0]},bad`, ...nativeRows.slice(1)].join("\n"), bounds),
+    /Invalid/,
+  );
   assert.throws(() => readOsDataCandles([rows[0], ...rows].join("\n"), bounds), /duplicate/);
   assert.throws(() => readOsDataCandles(rows.join("\n"), { ...bounds, to: "2026-02-27" }), /out-of-range/);
 });
@@ -123,11 +142,16 @@ test("OsData quality keeps weekend calendar dates, flags chart discrepancies and
   const columns = ["open", "close", "high", "low", "value", "volume", "begin", "end"];
   const rows = ["17", "18", "20"].map((day) => [10, 11, 12, 9, 2000, 100, `2026-07-${day} 00:00:00`]);
   const fakeIss = async (_, query) => ({ candles: { columns, data: query.start === "0" ? rows : [] } });
-  const result = await checkOsDataQuality(spec, [
-    { date: "2026-07-17", time: "000000", prices: [10, 12, 9, 11, 100] },
-    { date: "2026-07-18", time: "000000", prices: [10, 12, 9, 11, 100] },
-    { date: "2026-07-20", time: "030000", prices: [10, 12, 9, 11, 101] },
-  ], undefined, fakeIss);
+  const result = await checkOsDataQuality(
+    spec,
+    [
+      { date: "2026-07-17", time: "000000", prices: [10, 12, 9, 11, 100] },
+      { date: "2026-07-18", time: "000000", prices: [10, 12, 9, 11, 100] },
+      { date: "2026-07-20", time: "030000", prices: [10, 12, 9, 11, 101] },
+    ],
+    undefined,
+    fakeIss,
+  );
   assert.deepEqual(result.calendar.missing, ["2026-07-19"]);
   assert.deepEqual(result.calendar.unexpected, []);
   assert.deepEqual(result.iss_chart.different_ohlcv, ["2026-07-20"]);
@@ -135,7 +159,12 @@ test("OsData quality keeps weekend calendar dates, flags chart discrepancies and
   assert.equal(result.corporate_actions.known_events[0].amount, 37.64);
   assert.equal(result.corporate_actions.dividends_in_tester, false);
 
-  const unavailable = await checkOsDataQuality({ ...spec, from: "2026-04-01" }, [], undefined, async () => ({}));
+  const unavailable = await checkOsDataQuality(
+    { ...spec, from: "2026-04-01" },
+    [],
+    undefined,
+    async () => ({}),
+  );
   assert.equal(unavailable.calendar.status, "not_covered");
   assert.equal(unavailable.iss_chart.status, "unavailable");
 });

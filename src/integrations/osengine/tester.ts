@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -10,12 +10,31 @@ import { LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/type
 import { z } from "zod";
 import { isRecord } from "../../config/json.js";
 import { prepareTesterDataset } from "./dataset.js";
-import { prepareOsDataSet } from "./osdata.js";
-import { archiveExperiment } from "./experiment-store.js";
+import {
+  CONDITIONAL_TRACE_ENGINE_SHA256,
+  conditionalExecutionModel,
+  NATIVE_MARKET_STRESS_MODEL,
+  nativeExecutionPolicySchema,
+  verifyConditionalExecutionMode,
+  verifyResearchMarketStressMode,
+} from "./execution-model.js";
 import { saveExperimentProvenance } from "./experiment-provenance.js";
-import { researchPeriodsValid, researchRobot, researchStrategies, researchTimeframes, type ResearchTimeframe } from "./research-strategies.js";
-import { registeredProfile } from "./generated-profile.js";
+import { archiveExperiment } from "./experiment-store.js";
+import { assertFinalDataAccess, claimHistoricalDataAccess } from "./final-registry.js";
+import { generatedWarmup, registeredProfile } from "./generated-profile.js";
 import { generatedId } from "./generation.js";
+import { auditNativeEquity } from "./native-equity.js";
+import { auditNativeFillCoverage } from "./native-slippage-evidence.js";
+import { parseOsDataCandles, prepareOsDataSet } from "./osdata.js";
+import {
+  type ResearchTimeframe,
+  researchPeriodsValid,
+  researchRobot,
+  researchStrategies,
+  researchTimeframes,
+} from "./research-strategies.js";
+import { sizingNativeParameters, sizingPolicySchema } from "./sizing-template.js";
+import { auditTerminalReconciliation } from "./terminal-reconciliation.js";
 
 export const testerInput = z
   .object({
@@ -32,6 +51,10 @@ export const testerInput = z
     generated_id: generatedId.optional(),
     hypothesis: z.string().min(20).max(4000).optional(),
     timeframe: z.enum(researchTimeframes).optional(),
+    position_sizing: sizingPolicySchema.optional(),
+    execution_model: nativeExecutionPolicySchema.optional(),
+    native_slippage_policy: z.literal(NATIVE_MARKET_STRESS_MODEL).optional(),
+    conditional_execution_model: conditionalExecutionModel.optional(),
   })
   .strict();
 
@@ -82,16 +105,49 @@ export async function runTesterExperiment(
   signal?: AbortSignal,
 ) {
   const spec = testerInput.parse(input);
-  const generated = spec.generated_id ? await registeredProfile(root, spec.generated_id) : undefined;
+  if (spec.conditional_execution_model && !spec.native_slippage_policy)
+    throw new Error("The conditional execution model requires a declared native slippage policy");
+  await assertFinalDataAccess(root, spec.ticker, spec.from, spec.to);
+  const generated = spec.generated_id ? await registeredProfile(root, spec.generated_id, env) : undefined;
   if (generated && spec.strategy) throw new Error("Choose either a generated robot or an existing strategy.");
   const strategy = generated?.strategy ?? spec.strategy ?? "IntersectionOfTwoEma";
   const timeframe = spec.timeframe ?? "Day";
-  const profile = generated ? { warmup: Math.max(spec.fast, spec.slow), parameters: {
-    Regime: "OnlyLong", "Volume type": "Contracts", Volume: 1, "Order type": "Market", "Slippage %": 0,
-    [generated.axes[0]]: spec.fast, [generated.axes[1]]: spec.slow,
-  } } : researchRobot(spec.strategy ?? "IntersectionOfTwoEma", spec.fast, spec.slow);
-  if (timeframe !== "Day" && spec.source !== "osdata") throw new Error("Intraday backtests require a native OsData set.");
-  if (!researchPeriodsValid(spec.strategy ?? "IntersectionOfTwoEma", spec.fast, spec.fast, spec.slow, spec.slow))
+  if (spec.position_sizing) {
+    if (spec.native_slippage_policy) throw new Error("The Market stress policy requires plain Market orders");
+    if (!generated?.positionSizingEnabled || !spec.execution_model || spec.slippage_steps !== 0)
+      throw new Error(
+        "Audited sizing requires its reviewed generated Tester-only template and native zero-slippage Limit execution policy",
+      );
+    if (spec.position_sizing.limits.commission_fraction !== spec.commission_percent / 100)
+      throw new Error("Sizing commission must equal the actual native percent commission");
+  } else if (generated?.positionSizingEnabled || spec.execution_model)
+    throw new Error("Sizing policy and execution model must be supplied together for the sized template");
+  const riskWarmup =
+    spec.position_sizing?.model.mode === "atr_risk"
+      ? spec.position_sizing.model.atr_period + 1
+      : spec.position_sizing?.model.mode === "volatility_normalized"
+        ? spec.position_sizing.model.vol_period + 1
+        : 0;
+  const profile = generated
+    ? {
+        warmup: Math.max(spec.fast, generatedWarmup(generated.model, spec.slow), riskWarmup),
+        parameters: {
+          Regime: "OnlyLong",
+          "Volume type": "Contracts",
+          Volume: 1,
+          "Order type": spec.position_sizing ? "Limit" : "Market",
+          "Slippage %": 0,
+          [generated.axes[0]]: spec.fast,
+          [generated.axes[1]]: spec.slow,
+          ...(spec.position_sizing ? sizingNativeParameters(spec.position_sizing) : {}),
+        },
+      }
+    : researchRobot(spec.strategy ?? "IntersectionOfTwoEma", spec.fast, spec.slow);
+  if (timeframe !== "Day" && spec.source !== "osdata")
+    throw new Error("Intraday backtests require a native OsData set.");
+  if (
+    !researchPeriodsValid(spec.strategy ?? "IntersectionOfTwoEma", spec.fast, spec.fast, spec.slow, spec.slow)
+  )
     throw new Error("Robot parameters are outside the supported research bounds.");
   signal?.throwIfAborted();
   if (!hasIsolatedOsTester(env))
@@ -107,6 +163,13 @@ export async function runTesterExperiment(
       throw new Error(`OsTester is locked for another run: ${lockPath}`);
     throw error;
   });
+  try {
+    await claimHistoricalDataAccess(root, spec.ticker, spec.from, spec.to, "native-tester");
+  } catch (error) {
+    await lock.close();
+    await unlink(lockPath);
+    throw error;
+  }
   const id = `ta_${randomUUID().replaceAll("-", "")}`;
   const out = join(root, id);
   const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/api/v2/mcp`), {
@@ -132,7 +195,8 @@ export async function runTesterExperiment(
     await mkdir(out);
     await save(out, "submitted-request.json", { spec, strategy });
     phase.last = "OsData preparation";
-    const dataSet = spec.source === "osdata" ? await prepareOsDataSet(env, { ...spec, timeframe }, signal) : undefined;
+    const dataSet =
+      spec.source === "osdata" ? await prepareOsDataSet(env, { ...spec, timeframe }, signal) : undefined;
     phase.last = "initialize";
     await client.connect(transport, { timeout: 8000, ...cancel });
     if (!transport.sessionId) throw new Error("MCP V2 session ID missing.");
@@ -176,6 +240,31 @@ export async function runTesterExperiment(
     };
     const terminal = await mode();
     if (terminal.mode !== "IsTester") throw new Error("Open OsTester first in the isolated OsEngine window.");
+    const initialExecution = await read("tester_execution_get_config");
+    let conditionalBinaryHash: string | undefined;
+    if (
+      spec.conditional_execution_model ||
+      (initialExecution.engine_sha256 === CONDITIONAL_TRACE_ENGINE_SHA256 && spec.native_slippage_policy)
+    ) {
+      if (!env.OSENGINE_BINARY_FILE || !isAbsolute(env.OSENGINE_BINARY_FILE))
+        throw new Error("Conditional execution requires an absolute pinned native DLL path");
+      conditionalBinaryHash = createHash("sha256")
+        .update(await readFile(env.OSENGINE_BINARY_FILE))
+        .digest("hex");
+    }
+    verifyConditionalExecutionMode(
+      spec.conditional_execution_model,
+      initialExecution,
+      conditionalBinaryHash,
+      false,
+    );
+    if (spec.native_slippage_policy && !spec.conditional_execution_model)
+      verifyResearchMarketStressMode(initialExecution, false, conditionalBinaryHash);
+    else if (
+      !spec.native_slippage_policy &&
+      initialExecution.candle_market_slippage_model === NATIVE_MARKET_STRESS_MODEL
+    )
+      throw new Error("Explicit native_slippage_policy is required for this opt-in research tester");
     const bots = await invoke("bot_get_list");
     if (
       !(Array.isArray(bots) && bots.length === 0) &&
@@ -206,6 +295,7 @@ export async function runTesterExperiment(
       ).length !== 1
     )
       throw new Error("No unique MOEX TQBR share in OsEngine's data directory.");
+    if (spec.generated_id) await registeredProfile(root, spec.generated_id, env);
     const robot = await read("wiki_robot_info", { class_name: strategy });
     if (robot.class_name !== strategy) throw new Error("The requested bundled strategy is unavailable.");
     phase.last = "MOEX ISS dataset";
@@ -213,9 +303,40 @@ export async function runTesterExperiment(
     const data = dataSet
       ? { ...dataSet, name: `${spec.ticker}.txt` }
       : await prepareTesterDataset(folder, spec);
-    if (data.candles < profile.warmup + 20) throw new Error("Insufficient candles after the strategy warmup.");
+    // Preserve immutable observation bytes before the tester can change its selected set.
+    const candleRoot = dataSet ? env.OSENGINE_LOCAL_DATA_DIR : folder;
+    if (!candleRoot || !isAbsolute(candleRoot))
+      throw new Error("Absolute historical candle directory required");
+    const candlePath = dataSet
+      ? join(candleRoot, dataSet.setName, spec.ticker, timeframe, `${spec.ticker}.txt`)
+      : join(candleRoot, `${spec.ticker}.txt`);
+    const confined = relative(candleRoot, candlePath);
+    if (confined.startsWith("..") || isAbsolute(confined))
+      throw new Error("Historical candle path escaped its directory");
+    const candleBytes = await readFile(candlePath);
+    if (createHash("sha256").update(candleBytes).digest("hex") !== data.sha256)
+      throw new Error("Historical candle bytes changed after data preparation");
+    const observations = parseOsDataCandles(candleBytes.toString("utf8"), spec, timeframe);
+    await save(out, "dataset.json", data);
+    await save(out, "market-observations.json", {
+      ticker: spec.ticker,
+      timeframe,
+      sha256: data.sha256,
+      time_zone: "Europe/Moscow",
+      timestamp_basis: "bar_start",
+      candles: observations,
+    });
+    if (data.candles < profile.warmup + 20)
+      throw new Error("Insufficient candles after the strategy warmup.");
     await save(out, "request.json", { spec, data, strategy, osengine_version: terminal.version });
-    await saveExperimentProvenance(out, generated ? { ...env, OSENGINE_STRATEGY_DIR: undefined, OSENGINE_STRATEGY_FILE: generated.source } : env, terminal.version, generated ? "IntersectionOfTwoEma" : strategy);
+    await saveExperimentProvenance(
+      out,
+      generated
+        ? { ...env, OSENGINE_STRATEGY_DIR: undefined, OSENGINE_STRATEGY_FILE: generated.source }
+        : env,
+      terminal.version,
+      generated ? "IntersectionOfTwoEma" : strategy,
+    );
     await write("tester_data_set_config", {
       ...(dataSet
         ? { source_type: "Set", set_name: dataSet.setName.replace(/^Set_/, "") }
@@ -247,6 +368,7 @@ export async function runTesterExperiment(
       taxes_is_on: false,
       margin_regime: "Off",
     });
+    if (spec.generated_id) await registeredProfile(root, spec.generated_id, env);
     await write("bot_create", { strategy_name: strategy, name: id });
     const source = await read("bot_get_sources", { bot_id: id });
     const tabs = source.sources;
@@ -267,9 +389,18 @@ export async function runTesterExperiment(
     });
     const parameters = profile.parameters;
     await write("bot_set_params", { bot_id: id, parameters });
+    const executionConfig = await read("tester_execution_get_config");
+    verifyConditionalExecutionMode(
+      spec.conditional_execution_model,
+      executionConfig,
+      conditionalBinaryHash,
+      true,
+    );
+    if (spec.native_slippage_policy && !spec.conditional_execution_model)
+      verifyResearchMarketStressMode(executionConfig, true, conditionalBinaryHash);
     await save(out, "tester-config.json", {
       data: await read("tester_data_get_config"),
-      execution: await read("tester_execution_get_config"),
+      execution: executionConfig,
       portfolio: await read("tester_portfolio_get_config"),
       charges: await read("tester_charges_get_config"),
       tab: await read("bot_get_config_tab_simple", { bot_id: id, tab_name: tab }),
@@ -289,6 +420,9 @@ export async function runTesterExperiment(
     const journal = await read("bot_journal_get_statistics", { bot_name: id, side: "All" });
     await save(out, "ostester-report.json", report);
     await save(out, "robot-journal.json", journal);
+    const reportedSettings = record(report.tester_settings);
+    if ((reportedSettings.conditional_execution_model ?? undefined) !== spec.conditional_execution_model)
+      throw new Error("Reported conditional execution model differs from the experiment request");
     if (dataSet) {
       const actualSet = record(report.data_set).name;
       if (
@@ -304,8 +438,42 @@ export async function runTesterExperiment(
       security: data.name,
       timeframe,
     });
+    const independentEquity = auditNativeEquity(report, {
+      capital: spec.capital,
+      ticker: spec.ticker,
+      timeframe,
+      candles: observations,
+      moexRubleSharesVerified: true,
+    });
+    await save(out, "independent-equity.json", independentEquity);
+    const terminalReconciliation = auditTerminalReconciliation(report, independentEquity, {
+      ticker: spec.ticker,
+      timeframe,
+      time_zone: "Europe/Moscow",
+      timestamp_basis: "bar_start",
+      candles: observations,
+    });
+    await save(out, "terminal-reconciliation.json", terminalReconciliation);
+    const executionCoverage = auditNativeFillCoverage({
+      run: id,
+      request: { spec, strategy, data },
+      report,
+      dataset: data,
+      provenance: JSON.parse(await readFile(join(out, "provenance.json"), "utf8").catch(() => "null")),
+      market: {
+        ticker: spec.ticker,
+        timeframe,
+        sha256: data.sha256,
+        time_zone: "Europe/Moscow",
+        timestamp_basis: "bar_start",
+        candles: observations,
+      },
+    });
     const summary = {
       status: "completed",
+      ...(spec.conditional_execution_model
+        ? { conditional_execution_model: spec.conditional_execution_model }
+        : {}),
       run: id,
       folder: out,
       strategy,
@@ -313,6 +481,9 @@ export async function runTesterExperiment(
       tester: status,
       events: [...events],
       metrics,
+      independent_equity: independentEquity,
+      terminal_reconciliation: terminalReconciliation,
+      execution_coverage: executionCoverage,
     };
     await save(out, "summary.json", summary);
     await write("bot_delete", { bot_id: id });
@@ -339,7 +510,13 @@ export function verifySingleRobotReport(
   report: Row,
   journal: Row,
   id: string,
-  expected: { capital: number; slippage: number; commission: number; security: string; timeframe?: ResearchTimeframe },
+  expected: {
+    capital: number;
+    slippage: number;
+    commission: number;
+    security: string;
+    timeframe?: ResearchTimeframe;
+  },
 ) {
   const settings = record(report.tester_settings);
   const [robot] = Array.isArray(report.robots) ? report.robots : [];

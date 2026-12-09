@@ -1,0 +1,43 @@
+# Event Research. Proposed methodology before implementation
+
+OSENGINE-1.0 stage 5 and ADR-0011. Existing exchange ledger accepts TEST_ONLY through the operator and has a private DEVELOPMENT_ONLY branch. Its strict L2 replay requires verified order acceptance, continuous phases, visible liquidity identifiers and completeness. The existing SBER 2023 print archive contains none of those guarantees. EXEC-SBER-50S remains WAITING_FOR_DATA.
+
+Proposed development workflow: register before reading historical price rows; reserve the interval through the existing exposure registry; reconstruct a bounded source from pinned bytes and independently archived MOEX daily count and share volume; refuse inconsistent or unknown coverage. Record planned and failed/modeled results in the existing SQLite archive with immutable method identity. Native execution remains separate. A source assertion/hash alone does not grant admission.
+
+For testing the development entry point with available real observations, use the first chronological 2023 development date whose archived observed row count and share volume both equal the published MOEX daily aggregates (2023-02-01). This selection uses only existing coverage metadata before any prices from the control windows are read. Register a new intraday scheduled observation protocol, NOT the former daily EMA/50-second order. Under `OBSERVED_PRINT_PARTICIPATION_V1`, model one fixed-lot buy then a sell using a predeclared pair of complete minute observation buckets. Buy at the highest observed price plus one adverse tick, sell at the lowest minus one tick, only if one lot is at most 1% of observed bucket volume. Execution is timestamped after the whole bucket; no order-book or actual order acceptance is inferred. Prior completed buckets provide mark/reference and observed volume for fixed-volume sizing; entry and exit are scheduled, not optimized from prices. All assumptions are part of a separately fingerprinted protocol. Strict L2 v3 remains unchanged.
+
+The model is an explicit print participation sensitivity, not a bound on actual fills, spread, queue, or impact. Raw price results remain provisional for the intraday interval until authoritative all-event coverage exists; no overnight inventory or corporate-return/admission claim is permitted. The existing corporate ledger is used for verified scoped cases and must fail closed for unknown coverage.
+
+## Implementation and evidence
+
+The operator commands `research {"operation":"event-plan","input":{"protocol":"SBER-INTRADAY-PRINT-PARTICIPATION-01"}}` and `research {"operation":"event-run","input":{"plan_id":"workflow_98316a30f4e7273da1bc83f03ca5e481","source_directory":"<absolute work/arc>"}}` use the same experiment database and native-independent engine. A second profile `GAZP-INTRADAY-L2-DEVELOPMENT-01` uses strict visible L2 v3. It requires an implementation-reviewed binding between source and independently reviewed phase, clock, acknowledgement, sequence and corporate coverage. User-supplied coverage and hash fields are not accepted by the public command. Registered L2 source corpus is currently empty. The L2 profile returns archived `UNDETERMINED` with zero source reads. A synthetic oracle exercises the full reviewed-binding parser and existing ledger, with no production certificate.
+
+Before reading a source file, the development scope is atomically entered in the exposure registry. Source file names and content SHA-256 are pinned by the protocol; path containment, file type and size are checked. The raw gzip is independently parsed and reconciled to a separately archived MOEX daily count, share volume, high/low and membership of open/close in timestamp-tied price sets. Timestamp fractions with 1–6 digits are normalized without allowing a fractional print to cross a minute boundary. Anonymous duplicate rows are retained to match observed aggregates; exact exchange print identity, continuous session status, receipt and queue remain unknown. No BOOK records are constructed from prints.
+
+Results are stored as backtest records with explicit `engine_version=arc-exchange-event-v3`, `source=EVENT_RESEARCH`, a protocol-specific execution variant and `NEEDS_MORE_TESTING`. Source compressed bytes and aggregate bytes, plan, reconstructed coverage and ledger are archived. Standard `experiments replay` recognises this engine; it reconstructs from the verified archived bytes using the same protocol and compares the resulting ledger, without invoking OsTester. Archive exposure and sealed guards are checked on replay.
+
+### Pre-registered historical sensitivity control
+
+| Field                      | Result                                                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Plan                       | `workflow_98316a30f4e7273da1bc83f03ca5e481`                                                              |
+| Protocol hash              | `17b45657e0db67686cd3e3990628b1996c4e650039665082f45383e3076d65dd`                                       |
+| Source                     | SBER/TQBR 2023-02-01, 116,145 EXCHANGE print rows, 66,332,200 shares                                     |
+| Buy                        | 10 shares, modeled at 10:17 MSK after the completed 10:16 minute window, 157.74 ₽ including adverse tick |
+| Sell                       | 10 shares, modeled at 10:21 MSK after the completed 10:20 minute window, 156.92 ₽ including adverse tick |
+| Commission                 | 1.5733 ₽ total                                                                                           |
+| Realized price-only result | −9.7733 ₽; terminal cash and equity 99,990.2267 ₽; no remaining inventory                                |
+| Corporate status           | UNVERIFIED_EXCLUDED_FROM_PRICE_ONLY_LEDGER; no total-return claim                                        |
+| Engine/admission           | V3 ledger with OBSERVED_PRINT_PARTICIPATION_V1, permits_admission=false                                  |
+| Archived run               | `ta_2ad51e44eab74f3180e4a45425481eec`                                                                    |
+| Archived replay            | `ta_4d8e3ec6694f4236b6ddaebab752c14d`, same_inputs                                                       |
+
+Window choices were fixed before reading any execution-bucket prices. This is a deterministic scheduled execution sensitivity over real historical trade observations, not a predictive strategy result. Maximum price from the buy bucket and minimum price from the sell bucket are explicit pessimistic _model inputs_; they do not represent quotes or guaranteed execution costs. The amount is at most 1% of the observed window volume. Sizing uses the previous completed minute and fixed lot size. Portfolio valuation is from the prior observed low and a stipulated one-second availability delay; actual delivery is unobserved. The first parser run `ta_958130688dfe4a20b8d30900295e8530` failed on valid shortened timestamp fractions and was archived. The next modeled run `ta_08e9994485b240d69963ac3e4738da98` succeeded before removal of unnecessary placeholder phase metadata. Both remain in the isolated archive. The final two runs have equal reconstructed ledgers.
+
+The separate strict L2 plan `workflow_adeb250627f3ba059617f81d87ee0747` and run `ta_0df2b49a6bd749549b897995736441ba` report `NO_REGISTERED_REVIEWED_L2_SOURCE`. It does not reopen EXEC-SBER-50S. The latter stays WAITING_FOR_DATA.
+
+### Reproducibility
+
+Build succeeded and the new event workflow, existing exchange-ledger and independently written exchange-clock suites gave 29/29 tests. Tests include sealed pre-read refusal, plan tamper refusal, malformed source archival, exact price/size and signal chronology, reviewed L2 source mismatches, real source reconstruction and archive-only replay. The three direct operator smoke outcomes are stored in the local `work/arc/event-research-v3-integration` (plan/result/replay JSON and separate SQLite copy). Archive comparison confirms all 100 original experiments and 626 original artifact rows remain unchanged. No primary archive mutation by this direction; the parent controls merge of append-only records and plan/exposure tracking.
+
+Files: [workflow](../src/integrations/osengine/event-research-workflow.ts), [L2 reviewed source binding](../src/integrations/osengine/exchange-l2-source.ts), [print participation model](../src/integrations/osengine/exchange-print-model.ts), [ledger](../src/integrations/osengine/exchange-ledger.ts), [tests](../test/mcp/osengine-event-research.test.mjs).

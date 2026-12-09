@@ -1,0 +1,161 @@
+{
+  "native_dll_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+  "native_probe": {
+    "endpoint": "http://localhost:16522/api/v2/mcp",
+    "discovered": 183,
+    "checks": [
+      {
+        "tool": "ping",
+        "status": "ok"
+      },
+      {
+        "tool": "terminal_get_status",
+        "status": "ok"
+      },
+      {
+        "tool": "wiki_robots_list",
+        "status": "ok"
+      }
+    ],
+    "terminalMode": "IsMainWindow",
+    "sseOpened": true,
+    "eventCount": 2
+  },
+  "native_probe_sha256": "b092bc2a703a318bd64aa971d0c84a61ffe3be8734f4653d7565f169f202e403",
+  "commands": {
+    "status": {
+      "sha256": "613ab01521a7d37857448e19a79f1f86c3ae3069dfd1e584ac7162f7abd79452",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 0,
+      "class_name": null,
+      "native_metadata_available": null,
+      "parameters": 0,
+      "scope": null
+    },
+    "capabilities": {
+      "sha256": "15ba3b37bc805f72116f2fbc17edddbba43bb9b084781cc1f16e0d6bae36face",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 0,
+      "class_name": null,
+      "native_metadata_available": null,
+      "parameters": 0,
+      "scope": null
+    },
+    "list": {
+      "sha256": "3b575075eee93791909649af6d6a94cff595ded74d099672c97d34af93eedcd0",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 2,
+      "class_name": null,
+      "native_metadata_available": null,
+      "parameters": 0,
+      "scope": "bundled native catalog; adapter_reviewed is the supported historical adapter subset"
+    },
+    "info-included": {
+      "sha256": "2c4c79664f27422fea34ad536aec2aa64034681451f1c92c5b2d3b986c18402d",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 0,
+      "class_name": "HhfSpreadBot",
+      "native_metadata_available": null,
+      "parameters": 3,
+      "scope": null
+    },
+    "instrument": {
+      "sha256": "1523de68cd824f701f8d44731307f9331df244c927493e1f76c27ddcc4329442",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 1,
+      "class_name": null,
+      "native_metadata_available": null,
+      "parameters": 0,
+      "scope": "native wiki exact-name mapping; historical lot/ISIN/board coverage requires dated market evidence"
+    },
+    "indicators": {
+      "sha256": "3c0ff9bf008d7545f2f89c34b62a402d6d8ced173a9d5f9b13797f71368acfc8",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 8,
+      "class_name": null,
+      "native_metadata_available": null,
+      "parameters": 0,
+      "scope": null
+    },
+    "indicator-info": {
+      "sha256": "a06e50b1567391087292fe3cfd286b6ee68fc1aeb5b2123b3a61c8801b10701d",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 0,
+      "class_name": "Ema",
+      "native_metadata_available": null,
+      "parameters": 2,
+      "scope": null
+    },
+    "info-reviewed": {
+      "sha256": "62c96739ccc6fbf402ef546a2e4da647d1431c54e1d0695bb1064430fad22493",
+      "terminal": {
+        "mode": "IsTester",
+        "version": "2.0.2.0"
+      },
+      "count": 0,
+      "class_name": "IntersectionOfTwoEma",
+      "native_metadata_available": false,
+      "parameters": 0,
+      "scope": "local reviewed adapter configuration only; bundled wiki metadata unavailable; installation, native indicator details and readiness unverified"
+    }
+  },
+  "dataset": {
+    "first_attempt": {
+      "status": "FAILED_OR_UNCERTAIN",
+      "sha256": "ac5b5c21e7d8af15353ec73403e4c64f1caf17b0895dec07ec105ac52092c142",
+      "cause": "legacy tester minimum 60 bars incorrectly imposed on standalone preparation"
+    },
+    "retry": {
+      "status": "PREPARED",
+      "id": "workflow_8b0913e7bb4348cc90dd9346074f70b7",
+      "scope": {
+        "ticker": "GAZP",
+        "from": "2024-09-02",
+        "to": "2024-09-06",
+        "timeframe": "Day"
+      },
+      "candles": 5,
+      "data_sha256": "0d7ebae64d44c965dde54743986a5366727a3e5cef152698a6c39b1e9ded4c00",
+      "settings_sha256": "1622893d3c2b7e128ee2ac54aeeee16effe7693755ab2291dfe63312572567b1",
+      "quality_sha256": "22dd1d2ffde8957e8d16f9d07efbc1ed673ba8760792c3b99f8914dac0361c31",
+      "iss_chart": {
+        "status": "matched",
+        "source": "MOEX ISS TQBR daily chart",
+        "date_basis": "Europe/Moscow calendar date encoded at 00:00",
+        "bars": 5,
+        "missing_from_osdata": [],
+        "extra_in_osdata": [],
+        "different_ohlcv": [],
+        "different_time": []
+      },
+      "calendar_status": "not_covered",
+      "historical_lot_verified": false,
+      "result_sha256": "31087d1741a860e18ba575f4270872daea117270523ecfab5d75c000460c35fc",
+      "status_report_sha256": "11775a9f6ef0788c650fef1291ed672728f5e93420ab93ae03e19093246c31e6"
+    }
+  },
+  "isolated_clone_stopped": true,
+  "primary_archive_changed_by_native_smoke": false,
+  "permits_admission": false
+}

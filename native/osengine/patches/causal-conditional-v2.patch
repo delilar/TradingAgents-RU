@@ -1,0 +1,420 @@
+--- a/project/OsEngine/Entity/Trade.cs
++++ b/project/OsEngine/Entity/Trade.cs
+@@ -13,6 +13,9 @@
+     /// </summary>
+     public class Trade
+     {
++        internal bool ArcOpen;
++        internal Candle ArcRange;
++
+         // standard part
+         
+         /// <summary>
+--- a/project/OsEngine/Entity/Order.cs
++++ b/project/OsEngine/Entity/Order.cs
+@@ -18,6 +18,9 @@
+     /// </summary>
+     public class Order
+     {
++        internal ArcConditionalHit ArcConditionalHit;
++        internal DateTime ArcLastAttempt;
++
+         public Order()
+         {
+             State = OrderStateType.None;
+--- a/project/OsEngine/Entity/Position.cs
++++ b/project/OsEngine/Entity/Position.cs
+@@ -18,6 +18,9 @@
+     /// </summary>
+     public class Position
+     {
++        internal DateTime ArcStopArmed, ArcProfitArmed;
++        internal OsEngine.Market.Servers.Tester.ArcConditionalHit ArcConditionalHit;
++
+         #region Constructor
+ 
+         /// <summary>
+--- a/project/OsEngine/MCP/Modules/TesterApi.cs
++++ b/project/OsEngine/MCP/Modules/TesterApi.cs
+@@ -573,6 +573,7 @@
+             return new
+             {
+                 candle_market_slippage_model = server.CandleMarketSlippageModel,
++                conditional_execution_model = server.ConditionalExecutionModel,
+                 engine_sha256 = EngineSha256.Value,
+                 tester_data_type = server.TypeTesterData.ToString(),
+                 slippage_to_simple_order = server.SlippageToSimpleOrder,
+@@ -1159,6 +1160,7 @@
+                 time_end = server.TimeEnd.ToString("O"),
+                 order_execution_type = server.OrderExecutionType.ToString(),
+                 candle_market_slippage_model = server.CandleMarketSlippageModel,
++                conditional_execution_model = server.ConditionalExecutionModel,
+                 engine_sha256 = EngineSha256.Value,
+                 tester_data_type = server.TypeTesterData.ToString(),
+                 slippage_to_simple_order = server.SlippageToSimpleOrder,
+@@ -1459,6 +1461,7 @@
+                 schema_version = 1,
+                 provenance = "OSENGINE_MYTRADES",
+                 candle_market_slippage_model = server.CandleMarketSlippageModel,
++                conditional_execution_model = server.ConditionalExecutionModel,
+                 engine_sha256 = EngineSha256.Value,
+                 tester_data_type = server.TypeTesterData.ToString(),
+                 cutoff_native = cutoff.ToString("O", CultureInfo.InvariantCulture),
+--- a/project/OsEngine/Market/Servers/Tester/TesterServer.cs
++++ b/project/OsEngine/Market/Servers/Tester/TesterServer.cs
+@@ -38,6 +38,9 @@
+         private static readonly bool ArcCandleMarketSlippage = string.Equals(
+             Environment.GetEnvironmentVariable("OSENGINE_ARC_CANDLE_MARKET_SLIPPAGE_V1"), "1", StringComparison.Ordinal);
+ 
++        public string ConditionalExecutionModel => ArcConditionalV2.Enabled && TypeTesterData == TesterDataType.Candle
++            ? ArcConditionalV2.Model : null;
++
+         public string CandleMarketSlippageModel => ArcCandleMarketSlippage
+             ? "ARC_CANDLE_MARKET_ADVERSE_TICKS_V1" : "LEGACY_CANDLE_MARKET_NO_SLIPPAGE";
+ 
+@@ -1650,8 +1653,45 @@
+             }
+             catch { /* diagnostics are not a trading decision */ }
+         }
++        private bool MatchArcConditional(Order order, Candle candle)
++        {
++            if (candle == null || order.State != OrderStateType.Active || order.VolumeExecute != 0
++                || !OrdersActive.Contains(order) || candle.TimeStart != ServerTime
++                || candle.TimeStart < order.TimeCreate || candle.TimeStart <= order.ArcLastAttempt) return false;
++            if (order.OrderTypeTime == OrderTypeTime.Specified && candle.TimeStart > order.TimeCallBack
++                && candle.TimeStart - order.TimeCallBack >= order.LifeTime)
++            {
++                CancelOnBoardOrder(order);
++                return true;
++            }
++            order.ArcLastAttempt = candle.TimeStart;
++            var hit = order.ArcConditionalHit;
++            decimal step = GetSecurityForName(order.SecurityNameCode, "")?.PriceStep ?? 0;
++            int steps = Math.Max(0, _slippageToStopOrder);
++            bool executable = ArcConditionalV2.TryPrice(order, candle, step, steps, out decimal reference,
++                out decimal fill, out string phase);
++            ArcConditionalTrace(new {
++                event_type = executable ? "CONDITIONAL_CANDLE_MATCH" : "CONDITIONAL_WAIT_V2",
++                model = ArcConditionalV2.Model, order_user = order.NumberUser, order_market = order.NumberMarket,
++                symbol = order.SecurityNameCode, side = order.Side.ToString(), type = order.TypeOrder.ToString(),
++                candle_time = candle.TimeStart.ToString("O"), quantity = order.Volume, submitted_reference = order.Price,
++                matching_reference = reference, stop_steps = steps, price_step = step, modeled_fill = fill,
++                phase, kind = hit == null ? null : hit.Stop ? "Stop" : "Profit", ambiguous = hit?.Ambiguous,
++                armed_time = hit?.ArmedTime.ToString("O"), trigger_time = hit?.Time.ToString("O"),
++                candle_open = candle.Open, candle_high = candle.High, candle_low = candle.Low,
++                outside_ohlc = executable && (fill < candle.Low || fill > candle.High),
++                liquidity = "OHLC_FULL_QUANTITY_ASSUMPTION_NO_DEPTH"
++            });
++            if (!executable) return false;
++            ExecuteOnBoardOrder(order, fill, candle.TimeStart, 0);
++            OrdersActive.Remove(order);
++            return true;
++        }
++
+         private bool CheckOrdersInCandleTest(Order order, Candle lastCandle)
+         {
++            if (ArcConditionalV2.Enabled && order.IsStopOrProfit) return MatchArcConditional(order, lastCandle);
++
+             decimal minPrice = decimal.MaxValue;
+             decimal maxPrice = 0;
+             decimal openPrice = 0;
+@@ -2432,6 +2472,14 @@
+         public void ExecuteOrder(Order order)
+         {
+             order.TimeCreate = ServerTime;
++            if (ConditionalExecutionModel != null && order.IsStopOrProfit && order.ArcConditionalHit == null)
++            {
++                ArcConditionalTrace(new { event_type = "CONDITIONAL_UNSUPPORTED_V2", model = ArcConditionalV2.Model,
++                    reason = "MISSING_POSITION_EXIT_TRIGGER", order_user = order.NumberUser,
++                    symbol = order.SecurityNameCode, time = ServerTime.ToString("O") });
++                FailedOperationOrder(order);
++                return;
++            }
+ 
+             if (order.PositionConditionType == OrderPositionConditionType.Open
+                 && OrderCanExecuteByNonTradePeriods(order) == false)
+@@ -2508,6 +2556,7 @@
+                     orderOnBoard.Comment = order.Comment;
+                     orderOnBoard.LifeTime = order.LifeTime;
+                     orderOnBoard.IsStopOrProfit = order.IsStopOrProfit;
++                    orderOnBoard.ArcConditionalHit = order.ArcConditionalHit;
+                     orderOnBoard.TimeFrameInTester = order.TimeFrameInTester;
+                     orderOnBoard.OrderTypeTime = order.OrderTypeTime;
+ 
+@@ -2765,6 +2814,10 @@
+             }
+ 
+             orderToClose.State = OrderStateType.Cancel;
++            if (orderToClose.ArcConditionalHit != null)
++                ArcConditionalTrace(new { event_type = "CONDITIONAL_CANCEL_V2", model = ArcConditionalV2.Model,
++                    order_user = orderToClose.NumberUser, order_market = orderToClose.NumberMarket,
++                    symbol = orderToClose.SecurityNameCode, time = ServerTime.ToString("O") });
+ 
+             EmitOrderEventDelayed(() =>
+             {
+@@ -7051,6 +7104,11 @@
+ 
+                 if (NewTradesEvent != null)
+                 {
++                    if (ArcConditionalV2.Enabled)
++                    {
++                        lastTradesSeries[0].ArcOpen = true;
++                        lastTradesSeries[3].ArcRange = LastCandle;
++                    }
+                     NewTradesEvent(lastTradesSeries);
+                 }
+ 
+@@ -7129,6 +7187,11 @@
+ 
+                 if (NewTradesEvent != null)
+                 {
++                    if (ArcConditionalV2.Enabled)
++                    {
++                        lastTradesSeries[0].ArcOpen = true;
++                        lastTradesSeries[3].ArcRange = LastCandle;
++                    }
+                     NewTradesEvent(lastTradesSeries);
+                 }
+ 
+--- a/project/OsEngine/OsTrader/Panels/Tab/BotTabSimple.cs
++++ b/project/OsEngine/OsTrader/Panels/Tab/BotTabSimple.cs
+@@ -4885,6 +4885,7 @@
+                 position.StopOrderPrice = priceActivation;
+                 position.StopOrderRedLine = priceActivation;
+                 position.StopOrderIsActive = true;
++                RecordConditionalArm(position, true);
+ 
+                 _chartMaster.SetPosition(_journal.AllPosition);
+                 _journal.PaintPosition(position);
+@@ -4995,6 +4996,7 @@
+             if (position.Direction == Side.Buy &&
+                 position.StopOrderRedLine > priceActivation)
+             {
++                if (!position.StopOrderIsActive) RecordConditionalArm(position, true);
+                 position.StopOrderIsActive = true;
+                 return;
+             }
+@@ -5003,6 +5005,7 @@
+                 position.StopOrderRedLine != 0 &&
+                 position.StopOrderRedLine < priceActivation)
+             {
++                if (!position.StopOrderIsActive) RecordConditionalArm(position, true);
+                 position.StopOrderIsActive = true;
+                 return;
+             }
+@@ -5041,6 +5044,7 @@
+             if (position.Direction == Side.Buy &&
+                 position.StopOrderRedLine > priceActivation)
+             {
++                if (!position.StopOrderIsActive) RecordConditionalArm(position, true);
+                 position.StopOrderIsActive = true;
+                 return;
+             }
+@@ -5049,6 +5053,7 @@
+                 position.StopOrderRedLine != 0 &&
+                 position.StopOrderRedLine < priceActivation)
+             {
++                if (!position.StopOrderIsActive) RecordConditionalArm(position, true);
+                 position.StopOrderIsActive = true;
+                 return;
+             }
+@@ -5066,6 +5071,7 @@
+             position.StopOrderPrice = priceActivation;
+             position.StopOrderRedLine = priceActivation;
+             position.StopOrderIsActive = true;
++            RecordConditionalArm(position, true);
+ 
+             _chartMaster.SetPosition(_journal.AllPosition);
+             _journal.PaintPosition(position);
+@@ -5159,6 +5165,7 @@
+                 position.ProfitIsMarket = true;
+ 
+                 position.ProfitOrderIsActive = true;
++                RecordConditionalArm(position, false);
+ 
+                 _chartMaster.SetPosition(_journal.AllPosition);
+                 _journal.PaintPosition(position);
+@@ -6588,6 +6595,12 @@
+                 if (isStopOrProfit)
+                 {
+                     closeOrder.IsStopOrProfit = true;
++                    closeOrder.ArcConditionalHit = position.ArcConditionalHit;
++                    if (closeOrder.ArcConditionalHit != null && closeOrder.TypeOrder == OrderPriceType.Limit)
++                    {
++                        decimal requested = closeOrder.ArcConditionalHit.Stop ? position.StopOrderPrice : position.ProfitOrderPrice;
++                        closeOrder.Price = ArcConditionalV2.LimitPrice(requested, Security.PriceStep, sideCloseOrder);
++                    }
+                 }
+                 if (isStopOrProfit && StartProgram == StartProgram.IsTester)
+                     TesterServer.ArcConditionalTrace(new {
+@@ -6729,7 +6742,7 @@
+                     return;
+                 }
+ 
+-                if (position.StopOrderIsActive &&
++                if (position.StopOrderIsActive && (!UseArcConditional || !position.StopIsMarket) &&
+                     position.StopOrderPrice == priceOrder &&
+                     position.StopOrderRedLine == priceActivate)
+                 {
+@@ -6771,7 +6784,7 @@
+                         }
+                     }
+ 
+-                    priceOrder = priceActivate;
++                    if (!UseArcConditional) priceOrder = priceActivate;
+                 }
+ 
+                 position.StopOrderIsActive = false;
+@@ -6779,14 +6792,16 @@
+                 if (StartProgram == StartProgram.IsOsOptimizer ||
+                     StartProgram == StartProgram.IsTester)
+                 {
+-                    position.StopOrderPrice = priceActivate;
++                    position.StopOrderPrice = UseArcConditional ? priceOrder : priceActivate;
+                 }
+                 else
+                 {
+                     position.StopOrderPrice = priceOrder;
+                 }
++                if (UseArcConditional) position.StopIsMarket = false;
+                 position.StopOrderRedLine = priceActivate;
+                 position.StopOrderIsActive = true;
++                RecordConditionalArm(position, true);
+ 
+                 _chartMaster.SetPosition(_journal.AllPosition);
+                 _journal.PaintPosition(position);
+@@ -6819,7 +6834,7 @@
+                     return;
+                 }
+ 
+-                if (position.ProfitOrderIsActive &&
++                if (position.ProfitOrderIsActive && (!UseArcConditional || !position.ProfitIsMarket) &&
+                     position.ProfitOrderPrice == priceOrder &&
+                     position.ProfitOrderRedLine == priceActivate)
+                 {
+@@ -6861,7 +6876,7 @@
+                         }
+                     }
+ 
+-                    priceOrder = priceActivate;
++                    if (!UseArcConditional) priceOrder = priceActivate;
+                 }
+ 
+ 
+@@ -6870,15 +6885,17 @@
+                 if (StartProgram == StartProgram.IsOsOptimizer ||
+                     StartProgram == StartProgram.IsTester)
+                 {
+-                    position.ProfitOrderPrice = priceActivate;
++                    position.ProfitOrderPrice = UseArcConditional ? priceOrder : priceActivate;
+                 }
+                 else
+                 {
+                     position.ProfitOrderPrice = priceOrder;
+                 }
+ 
++                if (UseArcConditional) position.ProfitIsMarket = false;
+                 position.ProfitOrderRedLine = priceActivate;
+                 position.ProfitOrderIsActive = true;
++                RecordConditionalArm(position, false);
+ 
+                 _chartMaster.SetPosition(_journal.AllPosition);
+                 _journal.PaintPosition(position);
+@@ -7138,7 +7155,48 @@
+         /// <summary>
+         /// Check if the trade has a stop or profit
+         /// </summary>
+-        private bool CheckStop(Position position, decimal lastTrade)
++        private bool UseArcConditional => StartProgram == StartProgram.IsTester
++            && ArcConditionalV2.Enabled && Connector?.MyServer is TesterServer tester
++            && tester.ConditionalExecutionModel != null;
++
++        private void RecordConditionalArm(Position position, bool stop)
++        {
++            if (!UseArcConditional) return;
++            DateTime time = TimeServerCurrent;
++            if (stop) position.ArcStopArmed = time;
++            else position.ArcProfitArmed = time;
++            TesterServer.ArcConditionalTrace(new {
++                event_type = "CONDITIONAL_ARM_V2", model = ArcConditionalV2.Model,
++                tab = TabName, position = position.Number, symbol = position.SecurityName,
++                direction = position.Direction.ToString(), kind = stop ? "Stop" : "Profit",
++                type = (stop ? position.StopIsMarket : position.ProfitIsMarket) ? "Market" : "Limit",
++                eligibility = "STRICTLY_SUBSEQUENT_CANDLE",
++                armed_time = time.ToString("O"), threshold = stop ? position.StopOrderRedLine : position.ProfitOrderRedLine,
++                requested_reference = stop ? position.StopOrderPrice : position.ProfitOrderPrice
++            });
++        }
++
++        private bool CheckArcStop(Position position, Trade trade)
++        {
++            if (position.State != PositionStateType.Open) return false;
++            var hit = ArcConditionalV2.Select(position, trade, Security?.PriceStep ?? 0);
++            if (hit == null) return false;
++            position.ArcConditionalHit = hit;
++            try
++            {
++                TesterServer.ArcConditionalTrace(new {
++                    event_type = "CONDITIONAL_TRIGGER_V2", model = ArcConditionalV2.Model,
++                    tab = TabName, position = position.Number, symbol = position.SecurityName,
++                    kind = hit.Stop ? "Stop" : "Profit", armed_time = hit.ArmedTime.ToString("O"),
++                    trigger_time = hit.Time.ToString("O"), phase = hit.AtOpen ? "Open" : "Range",
++                    threshold = hit.Threshold, matching_reference = hit.Reference, ambiguous = hit.Ambiguous
++                });
++                return CheckStop(position, hit.Reference, hit);
++            }
++            finally { position.ArcConditionalHit = null; }
++        }
++
++        private bool CheckStop(Position position, decimal lastTrade, ArcConditionalHit arcHit = null)
+         {
+             try
+             {
+@@ -7159,7 +7217,7 @@
+                     return false;
+                 }
+ 
+-                if (position.StopOrderIsActive)
++                if (position.StopOrderIsActive && (arcHit == null || arcHit.Stop))
+                 {
+ 
+                     if (position.Direction == Side.Buy &&
+@@ -7253,7 +7311,7 @@
+                     }
+                 }
+ 
+-                if (position.ProfitOrderIsActive)
++                if (position.ProfitOrderIsActive && (arcHit == null || !arcHit.Stop))
+                 {
+                     if (position.Direction == Side.Buy &&
+                         position.ProfitOrderRedLine <= lastTrade)
+@@ -7946,7 +8004,7 @@
+                 MarketDepthUpdateEvent(marketDepth);
+             }
+ 
+-            if (StartProgram != StartProgram.IsOsTrader)
++            if (StartProgram != StartProgram.IsOsTrader && !UseArcConditional)
+             {
+                 if ((marketDepth.Asks == null || marketDepth.Asks.Count == 0)
+                     &&
+@@ -8456,6 +8514,7 @@
+             }
+ 
+             List<Position> openPositions = _journal.OpenPositions;
++            if (UseArcConditional && openPositions != null) openPositions = new List<Position>(openPositions);
+ 
+             if (openPositions != null)
+             {
+@@ -8474,6 +8533,12 @@
+                         continue;
+                     }
+ 
++                    if (UseArcConditional)
++                    {
++                        // OCO is position-local. Process a snapshot so an earlier close cannot skip another position.
++                        CheckArcStop(pos, trade);
++                        continue;
++                    }
+                     if (CheckStop(pos, trade.Price))
+                     {
+                         if (StartProgram != StartProgram.IsOsTrader)

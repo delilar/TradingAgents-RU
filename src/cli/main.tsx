@@ -46,18 +46,46 @@ import {
   tauricSessions,
 } from "../engine/index.js";
 import { EXIT, runHeadless } from "../headless/run.js";
-import { osEngineGenerationTool, osEnginePaperTool, osEngineAllocationTool, osEngineBacktestTool, osEngineExperimentsTool, osEngineOptimizeTool, osEngineValidationTool } from "../integrations/osengine/chat-tool.js";
-import { runOsEngineOptimization } from "../integrations/osengine/optimizer.js";
-import { runOsEngineValidation } from "../integrations/osengine/validation.js";
-import { compareExperiments, getExperiment, getExperimentArtifact, importExperiments, listExperiments, setExperimentArchiveHook } from "../integrations/osengine/experiment-store.js";
-import { replayExperiment } from "../integrations/osengine/experiment-replay.js";
 import { createAllocationFixture, runOsEngineAllocation } from "../integrations/osengine/allocation.js";
+import {
+  configureDeferredAllocation,
+  deferredAllocationStatus,
+  resumeDeferredAllocation,
+} from "../integrations/osengine/allocation-deferred.js";
+import { arcTools } from "../integrations/osengine/arc-chat.js";
+import { runArcCommand } from "../integrations/osengine/arc-command.js";
+import {
+  osEngineAllocationTool,
+  osEngineBacktestTool,
+  osEngineDatasetTools,
+  osEngineExperimentsTool,
+  osEngineGenerationTool,
+  osEngineOptimizeTool,
+  osEnginePaperTool,
+  osEngineRegistryTools,
+  osEngineValidationTool,
+} from "../integrations/osengine/chat-tool.js";
+import { replayExperiment } from "../integrations/osengine/experiment-replay.js";
+import {
+  compareExperiments,
+  getExperiment,
+  getExperimentArtifact,
+  importExperiments,
+  listExperiments,
+  setExperimentArchiveHook,
+} from "../integrations/osengine/experiment-store.js";
 import { runGeneration } from "../integrations/osengine/generation.js";
 import { runGenerationWorkflow } from "../integrations/osengine/generation-workflow.js";
+import { runOsEngineOptimization } from "../integrations/osengine/optimizer.js";
+import {
+  getOsDataResearchStatus,
+  prepareOsDataForResearch,
+} from "../integrations/osengine/osdata-workflow.js";
 import { runPaperCommand } from "../integrations/osengine/paper.js";
-import { configureDeferredAllocation, deferredAllocationStatus, resumeDeferredAllocation } from "../integrations/osengine/allocation-deferred.js";
 import { probeOsEngine } from "../integrations/osengine/probe.js";
+import { runRegistryCommand } from "../integrations/osengine/strategy-registry.js";
 import { hasIsolatedOsTester, runOsEngineBacktest } from "../integrations/osengine/tester.js";
+import { runOsEngineValidation } from "../integrations/osengine/validation.js";
 import { resolveMoexConfiguration } from "../markets/moex/configuration.js";
 import { setupMoexProviders } from "../markets/moex/setup.js";
 import { setupRuResearch } from "../markets/ru/setup.js";
@@ -128,33 +156,68 @@ async function main(argv: string[]): Promise<number> {
   const paths = resolvePaths();
   const researchHome = process.env.OSENGINE_EXPERIMENT_HOME;
   setExperimentArchiveHook((root) => resumeDeferredAllocation(process.env, root));
-  const researchRuns = join(researchHome && isAbsolute(researchHome) ? researchHome : paths.home, "osengine-runs");
+  const researchRuns = join(
+    researchHome && isAbsolute(researchHome) ? researchHome : paths.home,
+    "osengine-runs",
+  );
+  if (command === "research") {
+    if (!rest[0]) throw new Error("Usage: tradingagents research command.json");
+    return print(
+      JSON.stringify(
+        await runArcCommand(process.env, researchRuns, JSON.parse(await readFile(rest[0], "utf8"))),
+        null,
+        2,
+      ),
+    );
+  }
   if (command === "experiments") {
     const runs = researchRuns;
-    const result = rest[0] === "import" ? await importExperiments(runs, rest[1] as string)
-      : rest[0] === "get" ? await getExperiment(runs, rest[1] as string)
-      : rest[0] === "report" ? await getExperimentArtifact(runs, rest[1] as string, rest[2] as string)
-      : rest[0] === "compare" ? await compareExperiments(runs, rest[1] as string, rest[2] as string)
-      : rest[0] === "replay" ? await replayExperiment(process.env, runs, rest[1] as string)
-      : await listExperiments(runs, rest[1] ? JSON.parse(await readFile(rest[1], "utf8")) : {});
+    const result =
+      rest[0] === "import"
+        ? await importExperiments(runs, rest[1] as string)
+        : rest[0] === "get"
+          ? await getExperiment(runs, rest[1] as string)
+          : rest[0] === "report"
+            ? await getExperimentArtifact(runs, rest[1] as string, rest[2] as string)
+            : rest[0] === "compare"
+              ? await compareExperiments(runs, rest[1] as string, rest[2] as string)
+              : rest[0] === "replay"
+                ? await replayExperiment(process.env, runs, rest[1] as string)
+                : await listExperiments(runs, rest[1] ? JSON.parse(await readFile(rest[1], "utf8")) : {});
     return print(JSON.stringify(result, null, 2));
   }
   if (command === "osengine") {
-    if (rest[0] === "allocation-status") return print(JSON.stringify(await deferredAllocationStatus(researchRuns), null, 2));
+    if (["registry", "prepare-dataset", "dataset-status"].includes(rest[0] ?? "") && rest[1]) {
+      const request: unknown = JSON.parse(await readFile(rest[1], "utf8"));
+      const result =
+        rest[0] === "registry"
+          ? await runRegistryCommand(process.env, request)
+          : rest[0] === "prepare-dataset"
+            ? await prepareOsDataForResearch(process.env, researchRuns, request)
+            : await getOsDataResearchStatus(researchRuns, request);
+      return print(JSON.stringify(result, null, 2));
+    }
+    if (rest[0] === "allocation-status")
+      return print(JSON.stringify(await deferredAllocationStatus(researchRuns), null, 2));
     if (rest[0] === "allocation-resume") {
       await resumeDeferredAllocation(process.env, researchRuns);
       return print(JSON.stringify(await deferredAllocationStatus(researchRuns), null, 2));
     }
     if (["generate", "generation-cycle", "paper", "allocation-plan"].includes(rest[0] ?? "") && rest[1]) {
       const request: unknown = JSON.parse(await readFile(rest[1], "utf8"));
-      const result = rest[0] === "generate" ? await runGeneration(process.env, request, researchRuns)
-        : rest[0] === "generation-cycle" ? await runGenerationWorkflow(process.env, request, researchRuns)
-        : rest[0] === "paper" ? await runPaperCommand(process.env, request, researchRuns)
-        : await configureDeferredAllocation(researchRuns, request);
+      const result =
+        rest[0] === "generate"
+          ? await runGeneration(process.env, request, researchRuns)
+          : rest[0] === "generation-cycle"
+            ? await runGenerationWorkflow(process.env, request, researchRuns)
+            : rest[0] === "paper"
+              ? await runPaperCommand(process.env, request, researchRuns)
+              : await configureDeferredAllocation(researchRuns, request);
       return print(JSON.stringify(result, null, 2));
     }
     if (rest[0] === "allocation-fixture") return print(JSON.stringify(createAllocationFixture(), null, 2));
-    if (rest[0] === "allocate" && rest[1]) return print(JSON.stringify(await runOsEngineAllocation(process.env, rest[1], researchRuns), null, 2));
+    if (rest[0] === "allocate" && rest[1])
+      return print(JSON.stringify(await runOsEngineAllocation(process.env, rest[1], researchRuns), null, 2));
     if (rest[0] === "validate" && rest[1]) {
       const result = await runOsEngineValidation(process.env, rest[1], researchRuns);
       return print(JSON.stringify(result, null, 2));
@@ -204,16 +267,27 @@ async function main(argv: string[]): Promise<number> {
   const osEngineEnabled = hasIsolatedOsTester(process.env);
   const experimentRoot = researchRuns;
   const experimentTools = osEngineEnabled
-    ? [osEngineBacktestTool(process.env, experimentRoot), osEngineOptimizeTool(process.env, experimentRoot), osEngineValidationTool(process.env, experimentRoot), osEngineExperimentsTool(experimentRoot), osEngineAllocationTool(process.env, experimentRoot), osEngineGenerationTool(process.env, experimentRoot), osEnginePaperTool(process.env, experimentRoot)]
+    ? [
+        ...arcTools(process.env, experimentRoot),
+        ...osEngineRegistryTools(process.env),
+        ...osEngineDatasetTools(process.env, experimentRoot),
+        osEngineBacktestTool(process.env, experimentRoot),
+        osEngineOptimizeTool(process.env, experimentRoot),
+        osEngineValidationTool(process.env, experimentRoot),
+        osEngineExperimentsTool(experimentRoot),
+        osEngineAllocationTool(process.env, experimentRoot),
+        osEngineGenerationTool(process.env, experimentRoot),
+        osEnginePaperTool(process.env, experimentRoot),
+      ]
     : [];
   const experimentNames = experimentTools.map((tool) => tool.name);
   // The user's agents and skills beside the built-in ones.
   let catalog: Catalog | undefined = await (async () => {
     try {
-      return await loadCatalog(
-        { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
-        [...dataToolNames(), ...experimentNames],
-      );
+      return await loadCatalog({ agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills }, [
+        ...dataToolNames(),
+        ...experimentNames,
+      ]);
     } catch {
       return undefined;
     }
@@ -380,11 +454,7 @@ async function main(argv: string[]): Promise<number> {
       // /mcp enable or reconnect may make previously unavailable custom agent patterns resolvable.
       catalog = await loadCatalog(
         { agents: paths.agents, skills: paths.skills, shared: paths.sharedSkills },
-        [
-          ...dataToolNames(),
-          ...mcp.tools().map((tool) => tool.name),
-          ...experimentNames,
-        ],
+        [...dataToolNames(), ...mcp.tools().map((tool) => tool.name), ...experimentNames],
       ).catch(() => catalog);
     }
     const context = await resolveContextWindow(model, { chatgptAuthPath: paths.chatgptAuth });
@@ -400,6 +470,7 @@ async function main(argv: string[]): Promise<number> {
           ...(context.output ? { output: context.output } : {}),
         },
         dataDir: paths.home,
+        researchRoot: researchRuns,
         chatgptAuthPath: paths.chatgptAuth,
         secrets: liveKeys,
         // A question the agent asks needs a person to answer it: none is there in a headless run.

@@ -1,0 +1,215 @@
+--- a/project/OsEngine/Mcp/Modules/TesterApi.cs
++++ b/project/OsEngine/Mcp/Modules/TesterApi.cs
+@@ -1,6 +1,6 @@
+ /*
+  * Your rights to use code governed by this license https://github.com/AlexWan/OsEngine/blob/master/LICENSE
+- * Ваши права на использование кода регулируются данной лицензией http://o-s-a.net/doc/license_simple_engine.pdf
++ * Р’Р°С€Рё РїСЂР°РІР° РЅР° РёСЃРїРѕР»СЊР·РѕРІР°РЅРёРµ РєРѕРґР° СЂРµРіСѓР»РёСЂСѓСЋС‚СЃСЏ РґР°РЅРЅРѕР№ Р»РёС†РµРЅР·РёРµР№ http://o-s-a.net/doc/license_simple_engine.pdf
+ */
+ 
+ using System;
+@@ -354,10 +354,10 @@
+         }
+ 
+         /// <summary>
+-        /// bug-0679 (BUG-0677): одиночное имя enum на MCP-границе. Enum.TryParse сворачивает списки
+-        /// через запятую побитово и принимает числовые строки независимо от [Flags] — отвергаем;
+-        /// остаётся только определённое имя. Обрамляющие пробелы допустимы. Копии хелпера по MCP-
+-        /// модулям текстово идентичны (R2).
++        /// bug-0679 (BUG-0677): РѕРґРёРЅРѕС‡РЅРѕРµ РёРјСЏ enum РЅР° MCP-РіСЂР°РЅРёС†Рµ. Enum.TryParse СЃРІРѕСЂР°С‡РёРІР°РµС‚ СЃРїРёСЃРєРё
++        /// С‡РµСЂРµР· Р·Р°РїСЏС‚СѓСЋ РїРѕР±РёС‚РѕРІРѕ Рё РїСЂРёРЅРёРјР°РµС‚ С‡РёСЃР»РѕРІС‹Рµ СЃС‚СЂРѕРєРё РЅРµР·Р°РІРёСЃРёРјРѕ РѕС‚ [Flags] вЂ” РѕС‚РІРµСЂРіР°РµРј;
++        /// РѕСЃС‚Р°С‘С‚СЃСЏ С‚РѕР»СЊРєРѕ РѕРїСЂРµРґРµР»С‘РЅРЅРѕРµ РёРјСЏ. РћР±СЂР°РјР»СЏСЋС‰РёРµ РїСЂРѕР±РµР»С‹ РґРѕРїСѓСЃС‚РёРјС‹. РљРѕРїРёРё С…РµР»РїРµСЂР° РїРѕ MCP-
++        /// РјРѕРґСѓР»СЏРј С‚РµРєСЃС‚РѕРІРѕ РёРґРµРЅС‚РёС‡РЅС‹ (R2).
+         /// </summary>
+         private static bool TryParseSingleEnumName<T>(string s, bool ignoreCase, out T value) where T : struct, Enum
+         {
+@@ -667,8 +667,8 @@
+ 
+             if (enableFastForward && server.TesterRegime == TesterRegime.Play)
+             {
+-                // TestingFastOnOff не срабатывает, пока тестер не получил первый бар
+-                // (DataIsActive == false). Ждём начала потока данных и только потом включаем fast-forward.
++                // TestingFastOnOff РЅРµ СЃСЂР°Р±Р°С‚С‹РІР°РµС‚, РїРѕРєР° С‚РµСЃС‚РµСЂ РЅРµ РїРѕР»СѓС‡РёР» РїРµСЂРІС‹Р№ Р±Р°СЂ
++                // (DataIsActive == false). Р–РґС‘Рј РЅР°С‡Р°Р»Р° РїРѕС‚РѕРєР° РґР°РЅРЅС‹С… Рё С‚РѕР»СЊРєРѕ РїРѕС‚РѕРј РІРєР»СЋС‡Р°РµРј fast-forward.
+                 DateTime deadline = DateTime.Now.AddSeconds(10);
+ 
+                 while (DateTime.Now < deadline && server.DataIsActive == false)
+@@ -991,6 +991,7 @@
+                 statistics_full = ComputeStats(CollectAllPositions(bots)),
+                 robot_results = BuildRobotResults(bots),
+                 positions = BuildPositions(bots),
++                execution_export = BuildExecutionExport(server, bots),
+                 cash_flows = BuildCashFlows(server)
+             };
+         }
+@@ -1292,6 +1293,170 @@
+                 profit_percent = pos.ProfitPortfolioPercent,
+                 commission = pos.CommissionTotal()
+             };
++        }
++
++        // Additive raw journal export. No orders are created or modified here.
++        // MyTrade has no native per-fill commission; position commission remains a cumulative observation.
++        private object BuildExecutionExport(TesterServer server, List<BotPanel> bots)
++        {
++            DateTime cutoff = server.TimeNow;
++            List<Position> positions = CollectAllPositions(bots);
++            List<object> rows = new List<object>();
++            List<object> commissions = new List<object>();
++            List<string> issues = new List<string>();
++            if (server.TesterRegime != TesterRegime.Pause && server.TesterRegime != TesterRegime.NotActive)
++                issues.Add("TESTER_RUNNING_SNAPSHOT_NOT_ATOMIC");
++
++            for (int p = 0; p < positions.Count; p++)
++            {
++                Position position = positions[p];
++                if (position == null) { issues.Add("NULL_POSITION"); continue; }
++                string positionRef = p.ToString(CultureInfo.InvariantCulture) + ":" + position.Number.ToString(CultureInfo.InvariantCulture);
++                decimal? lot = position.Lots > 0 ? position.Lots : (decimal?)null;
++                List<Security> matching = server.Securities == null ? new List<Security>() :
++                    server.Securities.Where(x => x != null && x.Name == position.SecurityName).ToList();
++                Security security = matching.Count == 1 ? matching[0] : null;
++                if (matching.Count > 1) issues.Add("AMBIGUOUS_SECURITY:" + positionRef);
++                if (security != null && lot.HasValue && security.Lot != lot.Value)
++                    issues.Add("LOT_METADATA_MISMATCH:" + positionRef);
++                bool isShareInstrument = security != null && (security.SecurityType == SecurityType.Stock || security.SecurityType == SecurityType.Fund);
++                decimal? monetaryMultiplier = position.PriceStep > 0 && position.PriceStepCost > 0 ?
++                    position.PriceStepCost / position.PriceStep : (decimal?)null;
++                commissions.Add(new
++                {
++                    position_ref = positionRef,
++                    number = position.Number,
++                    bot_name = position.NameBot,
++                    symbol = position.SecurityName,
++                    position_state = position.State.ToString(),
++                    open_native_quantity = position.OpenVolume,
++                    max_native_quantity = position.MaxVolume,
++                    lot_size = lot,
++                    security_lot_size = security == null ? (decimal?)null : security.Lot,
++                    security_type = security == null ? null : security.SecurityType.ToString(),
++                    price_step = position.PriceStep,
++                    price_step_cost = position.PriceStepCost,
++                    money_per_price_unit = monetaryMultiplier,
++                    position_commission_total = position.CommissionTotal(),
++                    commission_type = position.CommissionType.ToString(),
++                    commission_value = position.CommissionValue,
++                    commission_provenance = "NATIVE_POSITION_COMMISSION_TOTAL_NOT_PER_FILL"
++                });
++                for (int leg = 0; leg < 2; leg++)
++                {
++                    List<Order> orders = leg == 0 ? position.OpenOrders : position.CloseOrders;
++                    if (orders == null) continue;
++                    for (int o = 0; o < orders.Count; o++)
++                    {
++                        Order order = orders[o];
++                        if (order == null) { issues.Add("NULL_ORDER:" + positionRef); continue; }
++                        string orderRef = positionRef + ":" + leg + ":" + o;
++                        List<MyTrade> trades = order.MyTrades;
++                        decimal exportedVolume = 0;
++                        if (trades != null)
++                        {
++                            for (int t = 0; t < trades.Count; t++)
++                            {
++                                MyTrade trade = trades[t];
++                                if (trade == null) { issues.Add("NULL_TRADE:" + orderRef); continue; }
++                                exportedVolume += trade.Volume;
++                                decimal? signedQuantity = trade.Side == Side.Buy ? trade.Volume : trade.Side == Side.Sell ? -trade.Volume : (decimal?)null;
++                                if (trade.Volume <= 0 || trade.Price <= 0 || !signedQuantity.HasValue || trade.Time == DateTime.MinValue)
++                                    issues.Add("INVALID_EXECUTION:" + orderRef + ":" + t);
++                                if (trade.Time > cutoff) issues.Add("EXECUTION_AFTER_CUTOFF:" + orderRef + ":" + t);
++                                rows.Add(new
++                                {
++                                    execution_id = orderRef + ":" + t,
++                                    position_ref = positionRef,
++                                    order_ref = orderRef,
++                                    position_number_native = position.Number,
++                                    order_number_user_native = order.NumberUser,
++                                    order_number_market_native = order.NumberMarket,
++                                    trade_number_native = trade.NumberTrade,
++                                    trade_parent_order_native = trade.NumberOrderParent,
++                                    trade_position_native = trade.NumberPosition,
++                                    bot_name = position.NameBot,
++                                    symbol = trade.SecurityNameCode,
++                                    position_symbol = position.SecurityName,
++                                    leg = leg == 0 ? "open" : "close",
++                                    side = trade.Side.ToString(),
++                                    time_native = trade.Time.ToString("O", CultureInfo.InvariantCulture),
++                                    date_time_kind = trade.Time.Kind.ToString(),
++                                    microseconds = trade.MicroSeconds,
++                                    native_quantity = trade.Volume,
++                                    signed_native_quantity = signedQuantity,
++                                    quantity_unit = "NATIVE_TESTER_LOTS",
++                                    lot_size = lot,
++                                    instrument_quantity = lot.HasValue ? trade.Volume * lot.Value : (decimal?)null,
++                                    shares_quantity = isShareInstrument && lot.HasValue ? trade.Volume * lot.Value : (decimal?)null,
++                                    signed_shares_quantity = isShareInstrument && lot.HasValue && signedQuantity.HasValue ? signedQuantity.Value * lot.Value : (decimal?)null,
++                                    price = trade.Price,
++                                    price_step = position.PriceStep,
++                                    price_step_cost = position.PriceStepCost,
++                                    money_per_price_unit = monetaryMultiplier,
++                                    commission = (decimal?)null,
++                                    fee_provenance = "POSITION_CUMULATIVE_ONLY"
++                                });
++                            }
++                        }
++                        if (exportedVolume != order.VolumeExecute)
++                            issues.Add("ORDER_VOLUME_NOT_COVERED_BY_MYTRADES:" + orderRef);
++                    }
++                }
++            }
++            return new
++            {
++                schema_version = 1,
++                provenance = "OSENGINE_MYTRADES",
++                cutoff_native = cutoff.ToString("O", CultureInfo.InvariantCulture),
++                cutoff_date_time_kind = cutoff.Kind.ToString(),
++                requested_end_native = server.TimeEnd.ToString("O", CultureInfo.InvariantCulture),
++                candle_snapshots = BuildCandleSnapshots(bots),
++                source_time_zone = (string)null,
++                time_basis = "NATIVE_DATASET_WALL_CLOCK_OFFSET_NOT_ASSERTED",
++                timeframe_semantics = "Candle.TimeStart is an opening label; execution Time is native tester event time",
++                regime = server.TesterRegime.ToString(),
++                complete = issues.Count == 0,
++                issues = issues,
++                rows = rows,
++                position_commissions = commissions,
++                cash_flows = BuildCashFlows(server),
++                cash_flow_provenance = "NATIVE_TESTER_DIVIDEND_MARGIN_TAX_PAYMENTS",
++                commission_currency = (string)null,
++                commission_currency_reason = "No currency field on Position or MyTrade; establish from dataset provenance"
++            };
++        }
++
++        private List<object> BuildCandleSnapshots(List<BotPanel> bots)
++        {
++            List<object> result = new List<object>();
++            foreach (BotPanel bot in bots)
++            {
++                if (bot == null || bot.TabsSimple == null) continue;
++                foreach (BotTabSimple tab in bot.TabsSimple)
++                {
++                    if (tab == null) continue;
++                    List<Candle> candles = tab.CandlesFinishedOnly;
++                    Candle last = candles == null || candles.Count == 0 ? null : candles[candles.Count - 1];
++                    result.Add(new
++                    {
++                        bot_name = bot.NameStrategyUniq,
++                        tab_name = tab.TabName,
++                        symbol = tab.Security == null ? null : tab.Security.Name,
++                        timeframe = tab.TimeFrameBuilder == null ? null : tab.TimeFrameBuilder.TimeFrame.ToString(),
++                        completed_candles = candles == null ? 0 : candles.Count,
++                        last_candle_open_label_native = last == null ? null : last.TimeStart.ToString("O", CultureInfo.InvariantCulture),
++                        date_time_kind = last == null ? null : last.TimeStart.Kind.ToString(),
++                        open = last == null ? (decimal?)null : last.Open,
++                        high = last == null ? (decimal?)null : last.High,
++                        low = last == null ? (decimal?)null : last.Low,
++                        close = last == null ? (decimal?)null : last.Close,
++                        volume = last == null ? (decimal?)null : last.Volume,
++                        state = last == null ? null : last.State.ToString()
++                    });
++                }
++            }
++            return result;
+         }
+ 
+         private List<object> BuildCashFlows(TesterServer server)

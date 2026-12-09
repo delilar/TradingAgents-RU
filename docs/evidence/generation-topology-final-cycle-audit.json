@@ -1,0 +1,880 @@
+{
+  "classification": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+  "permits_admission": false,
+  "protocol_sha256": "71b21077dd2dc9b88ca2d35cc1b0eed94d02826ec57a950d646259fdd0a476c5",
+  "results": [
+    {
+      "model": "ema_cross",
+      "workflow": "workflow_7599dc0cca7d4b8e87fa38e4b766acee",
+      "report_contract": "native-filtered-v1",
+      "prior_workflow": null,
+      "plan_sha256": "ad7a209f69abcf0467272db2c66b2fe5d4959769624717eb22036c662005104f",
+      "generated_id": "gen_63c602f54bf1995f",
+      "source_sha256": "f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "status": "COMPLETED_DEVELOPMENT_SCREENING",
+      "initial": {
+        "id": "ta_6bdfb53191e34d5f9e9f23402cf833a1",
+        "fast": 5,
+        "slow": 15,
+        "from": "2024-01-09",
+        "to": "2024-05-31",
+        "bars": 101,
+        "execution_export_complete": true,
+        "order_count": 6,
+        "matching_order_labels": 6,
+        "fill_count": 5,
+        "net_profit_native": 15.60139,
+        "mismatches": [],
+        "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+        "artifact_hashes": {
+          "dataset.json": "060d54acccaf5ee8283bf69a3ba3b7b3ca38c3b1647db621eb620bb8318c90e9",
+          "independent-equity.json": "6094fb88294aa877b509e710e364675a6e88f38ffc347b79b083cbcd144a56b9",
+          "market-observations.json": "6e133b1b93c7399cb0ef7b3d475f99c891058fb4dcde91812f4f800fe492b973",
+          "ostester-report.json": "0cfa22a729966b1d4250d7b0e9cf5bf447b74b455de77d9c1b042613c95fbbe2",
+          "provenance.json": "1a46c4e8ee2043fb00b1687f749d208f30b8a6d4fb69bd9b52f6e4c17b4869af",
+          "request.json": "19718380cc0a113605f25459335ffcbb4fdccf0f290e0e04c320dd400727b7e2",
+          "robot-journal.json": "f0795e7b894e567dc8d40d66a71e4edc786a1c5dd16eb9bcaff50a7294b340e0",
+          "submitted-request.json": "fcec0eacf51a2ba31d4bdde75c10519fe73bb53b74fae8fdd17c6ce880a9de04",
+          "summary.json": "77d5b1478e2e19c27a8f9310085e0b8d3b1589319077277f0afa5b96f8f00015",
+          "terminal-reconciliation.json": "f4d935d6832fd2b7c471da1f194b6cb07ca8c98c95ae8df51b096ea3efbaab46",
+          "tester-config.json": "112d3f387a31248e56f66c88bebc1a4f97d078b9488192e6639bc6de890281ea"
+        }
+      },
+      "optimizer": {
+        "id": "opt_3b7235dffd9a45258efac6c4cf87e93c",
+        "artifact_hashes": {
+          "dataset.json": "c996b0cdba2eb635ddff45568b8c0db48d710bfc8c9a85563e26423bbdbaf676",
+          "optimizer-config.json": "21f54776e299523869cea43ea0ada5746c38ca4038fec3b5d600e1edce57294e",
+          "osoptimizer-report.json": "f3e26cbb84f2244da16ad6ae61eadd6d322aaacd8c29c9b8a1de9e14a25c81e0",
+          "provenance.json": "1a46c4e8ee2043fb00b1687f749d208f30b8a6d4fb69bd9b52f6e4c17b4869af",
+          "request.json": "5057b201b97e72486f9455ca0263239f6e58d6e7c8fb904adffa3b6156892a42",
+          "summary.json": "7120a943905cb63cdf9720b1ae893e247530a4a58e5f4d5f6317bad62e96e440"
+        }
+      },
+      "validation": {
+        "id": "val_0691919aaa46452f9ac8e8f9859c2176",
+        "verdict": "REJECT",
+        "frozen": {
+          "fast": 6,
+          "slow": 15,
+          "eligible": true,
+          "trades": 2,
+          "net_profit": 17.73111,
+          "net_profit_percent": 0.01773111,
+          "max_drawdown_percent": 0,
+          "profit_factor": 0,
+          "sharpe": -47.8794
+        },
+        "scenarios": [
+          {
+            "name": "base",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_f7dd94536b6b4101b678cc43e4cc2fd4",
+              "fast": 6,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 7,
+              "matching_order_labels": 7,
+              "fill_count": 6,
+              "net_profit_native": -15.012365,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "0275a33f3313eafa92a2b8d60c4b73852c23cffd09efd21b66d564b893fd6243",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "bd31643a836238cfc657a4a4779f40d75f58e2189f45d6ef7ea86a2b4c8bc3d0",
+                "provenance.json": "1a46c4e8ee2043fb00b1687f749d208f30b8a6d4fb69bd9b52f6e4c17b4869af",
+                "request.json": "9e206c262058c809051847a056f13f2f5f318865bac48ef576d4e69de8036184",
+                "robot-journal.json": "2ec8e313d40566959e7ac36cb2a2c2eb78156c70ae7baf4ccda27a03521845e3",
+                "submitted-request.json": "521fa14c26df484de22e1bba00cae46869cdc0ab2a4ae25d300b9cf71850f5e6",
+                "summary.json": "0c86f45a7d0585a4bc602fd25f5a99f26041d9a77d0a79040b7ee972e99feafb",
+                "terminal-reconciliation.json": "f4d935d6832fd2b7c471da1f194b6cb07ca8c98c95ae8df51b096ea3efbaab46",
+                "tester-config.json": "d610d4cb186023d89a4ef98111524bd3d65d94dbfa8362fa68f5f1a9124002e4"
+              }
+            }
+          },
+          {
+            "name": "higher_commission",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_a15fae327d1743968922d3c383af6de7",
+              "fast": 6,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 7,
+              "matching_order_labels": 7,
+              "fill_count": 6,
+              "net_profit_native": -15.93473,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "719d4a6535d77ac96e7a0fb6e3fa559c5045ef0e4ecd3d9a30c07535990e3911",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "afe03ca611e9bcce7f70be83f6850c6c69c4252ec201be23cbbd542b76e96ebc",
+                "provenance.json": "1a46c4e8ee2043fb00b1687f749d208f30b8a6d4fb69bd9b52f6e4c17b4869af",
+                "request.json": "25c2723a8f9f7c88ca9c249b9d6d4e1b6e968b4d1575265e993e4a627f84283c",
+                "robot-journal.json": "94c58f1764f04891abdb269ae9023d1b7ca7395d2fe9301b908ebe12f1d26d8d",
+                "submitted-request.json": "ca508a21cb107af16c55444de1361d2fe0195495922c648538a44a5388a8410d",
+                "summary.json": "8f342f4751ee863ae74bff8283bd5fcce161a359fccd809c4d34de4b0ec719f4",
+                "terminal-reconciliation.json": "f4d935d6832fd2b7c471da1f194b6cb07ca8c98c95ae8df51b096ea3efbaab46",
+                "tester-config.json": "c7891b3c4920bc21f854fd8425a82fbcaad3fa3622400178ca41b92a2ac8aacb"
+              }
+            }
+          },
+          {
+            "name": "higher_slippage",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_ab154cca1f5f4561b55fdfcd4d5b435d",
+              "fast": 6,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 7,
+              "matching_order_labels": 7,
+              "fill_count": 6,
+              "net_profit_native": -15.012365,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "0275a33f3313eafa92a2b8d60c4b73852c23cffd09efd21b66d564b893fd6243",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "a054cbc86c0e67bb63f47616f7069ea1137b90ece829009e4b30d2725055f08d",
+                "provenance.json": "1a46c4e8ee2043fb00b1687f749d208f30b8a6d4fb69bd9b52f6e4c17b4869af",
+                "request.json": "e2c6e0cbdde9a8826a5d8bb4ec6dd46c93911cbfb4a6b4179918d315b056554d",
+                "robot-journal.json": "2ec8e313d40566959e7ac36cb2a2c2eb78156c70ae7baf4ccda27a03521845e3",
+                "submitted-request.json": "b83d8644dd4103573b11d579489830c5de656fccd20503a108022c222688a20c",
+                "summary.json": "4c8ab745c89fd72000c0c2b4fda7de5779034c484f5b4580e298bb13c794ed4e",
+                "terminal-reconciliation.json": "f4d935d6832fd2b7c471da1f194b6cb07ca8c98c95ae8df51b096ea3efbaab46",
+                "tester-config.json": "c0e4e0f64ea7eb811a632bef89b797699208fbc88b5a40241cc880cbcca70e60"
+              }
+            }
+          }
+        ],
+        "artifact_hashes": {
+          "plan.json": "d26af8be92ff9913fcf67fee7ac77228eefba766df416b5d18b6c88334ad8e1f",
+          "provenance.json": "1a46c4e8ee2043fb00b1687f749d208f30b8a6d4fb69bd9b52f6e4c17b4869af",
+          "summary.json": "5850db110ebfaefd63eca37bc27f5372d52ea0867f6ede576f0ff23a18022940"
+        }
+      },
+      "workflow_sha256": "6fecfe6a9dfa890059cb56ae10c02b8076f739d52f453fb09211e2d7cb8934c0"
+    },
+    {
+      "model": "rsi_mean_reversion",
+      "workflow": "workflow_7f7a42b40fab9ad21260cadd407ff3cb",
+      "report_contract": "full-grid-local-filter-v2",
+      "prior_workflow": "workflow_022307161e4b4f1292a5ef7362e9fef7",
+      "plan_sha256": "363856c2d9479ee15b6b38ad3ea64009397eb1dde57d4cda1a0f4a57d7b6e64d",
+      "generated_id": "gen_9f59e246aa1d8ec9",
+      "source_sha256": "de7ebddd3404db6d43bc388aa0022d6c45b46e795b275cb0321abf987c0443a3",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "status": "COMPLETED_DEVELOPMENT_SCREENING",
+      "initial": {
+        "id": "ta_b0456e59888548c4b38fa0bfcd09e751",
+        "fast": 5,
+        "slow": 15,
+        "from": "2024-01-09",
+        "to": "2024-05-31",
+        "bars": 101,
+        "execution_export_complete": true,
+        "order_count": 5,
+        "matching_order_labels": 5,
+        "fill_count": 4,
+        "net_profit_native": 6.95599,
+        "mismatches": [],
+        "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+        "artifact_hashes": {
+          "dataset.json": "060d54acccaf5ee8283bf69a3ba3b7b3ca38c3b1647db621eb620bb8318c90e9",
+          "independent-equity.json": "5616b6f3e9c403311fab0b9e50635f5007f169fc879f42c4fd678ff82712f0eb",
+          "market-observations.json": "6e133b1b93c7399cb0ef7b3d475f99c891058fb4dcde91812f4f800fe492b973",
+          "ostester-report.json": "89382ce7cdacbafb3685232b90dcdbb1621d974737e1bc334ad63d77eb943444",
+          "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+          "request.json": "5fa4c9b614caf9f718a8a8f07b6ee1b4b4bd2a617d9758ff5519220ffa2ebd35",
+          "robot-journal.json": "07e2e636c2930b191278e889751b0e277a59db8abed57bfc9b4bf5f1dca3b16b",
+          "submitted-request.json": "a07e1a9917a9d98e8df2aa92c9323310cfbe8a972bdd125fa9c867e8d24f0579",
+          "summary.json": "1e853481afac57c8f47ab0f6ba7f4b22efc3f3d2ae46c98b996ffb4dcf629015",
+          "terminal-reconciliation.json": "f4d935d6832fd2b7c471da1f194b6cb07ca8c98c95ae8df51b096ea3efbaab46",
+          "tester-config.json": "112d3f387a31248e56f66c88bebc1a4f97d078b9488192e6639bc6de890281ea"
+        }
+      },
+      "optimizer": {
+        "id": "opt_30aa5f9fec4a4e85a5043ff8cb076e33",
+        "artifact_hashes": {
+          "dataset.json": "c996b0cdba2eb635ddff45568b8c0db48d710bfc8c9a85563e26423bbdbaf676",
+          "optimizer-config.json": "43ae5a042c06999d30a8f56e544f311831571e0c4077ff9a0a74246918ba0d72",
+          "osoptimizer-report.json": "3f9af9647f129e35fe75ebabdcf058be8d3c6d35dccc44f08cea7209eb222fb6",
+          "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+          "request.json": "52eb91c078d84c91d71e8ea1ca181046aa70585bf05cd59c14ece0e89513f9bd",
+          "summary.json": "8a950615b4be1b53f3da328cfa13c706f790d9993d17c7e001313c277680a697"
+        }
+      },
+      "validation": {
+        "id": "val_f8d241b5c52e4b21950eb941faa9f05a",
+        "verdict": "REJECT",
+        "frozen": {
+          "fast": 5,
+          "slow": 15,
+          "eligible": true,
+          "trades": 1,
+          "net_profit": 5.08331,
+          "net_profit_percent": 0.00508331,
+          "max_drawdown_percent": 0,
+          "profit_factor": 0,
+          "sharpe": 0
+        },
+        "scenarios": [
+          {
+            "name": "base",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_0c561f90cf1b4aedb3b60473296a2da9",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 6,
+              "matching_order_labels": 6,
+              "fill_count": 6,
+              "net_profit_native": -3.821685,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "56b3a910663c658cb8a50127193ab265f953b4d706f8ab6d08708c5e38a1b912",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "fefe48ff4fea45b7b92f9dee0dcbe2c83263c4ace9c5353a74e1119a857450f1",
+                "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+                "request.json": "638763a4d19363be566b6ce267bb37764b1cf45d9d303760e0b36d6cf7b3a639",
+                "robot-journal.json": "3238b65322566002a3be80bdc7ab3dd2a1383661f644ca44087442aa84b95f50",
+                "submitted-request.json": "7058bd3bdf21a0fa6f53994d4397d76cad91f9ef4a61ad0f43937a2431a35a73",
+                "summary.json": "77dbe5637371a91bab3b87eae700eb9a06b6d41c274037998ea849d17e28c7a2",
+                "terminal-reconciliation.json": "5661ee151d281112a9287a18c75bb586bbdd463f8be35028dbbe1ca241aad44f",
+                "tester-config.json": "828a843527221febdb622baa70ada9fe3bb6c15ae406c0f8ca96ea7632a4bfc5"
+              }
+            }
+          },
+          {
+            "name": "higher_commission",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_10186dc12c2544a98d3b7d52179c6df8",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 6,
+              "matching_order_labels": 6,
+              "fill_count": 6,
+              "net_profit_native": -4.73337,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "c1a5b5facaa0e580d1055f0fb8bac1bd758ce4d92834c7ef491980cbbce7d3c7",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "adb287a4ac8ca3da80b933f9aacaade1ec54958a7ad972b17cb1af979896bd3b",
+                "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+                "request.json": "d3ed715e21419f0449dc5d5eebd481c9a1d742eeff0afbed9cc55c71b39c17f2",
+                "robot-journal.json": "a509a4977a8447c94425f6ca57bbc19ed96dd8542f6baf3437d77f56b918d79b",
+                "submitted-request.json": "feb466ab943a6858f3e046c9938d61a1470955ef3e4501e004079d5cd8d1a33e",
+                "summary.json": "84bacc23ca0146e37df9e62463aedeaa11f117b9b8378d21736bfdb9f2eeb01e",
+                "terminal-reconciliation.json": "5661ee151d281112a9287a18c75bb586bbdd463f8be35028dbbe1ca241aad44f",
+                "tester-config.json": "fe2cc6dd9cda4bf722284fe02a2bbe4a95598985dfdb212ab5e81b0c72fc2ef4"
+              }
+            }
+          },
+          {
+            "name": "higher_slippage",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_2feada19b65c4a5e8e7764170dd5004f",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 6,
+              "matching_order_labels": 6,
+              "fill_count": 6,
+              "net_profit_native": -3.821685,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "56b3a910663c658cb8a50127193ab265f953b4d706f8ab6d08708c5e38a1b912",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "d966d6a05d1f6fa8ed0ab09cd6dc28d792f296c7099d99969dd7d23f7d349b3a",
+                "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+                "request.json": "8a99a152b0d10cb9684fa887698ed3db2b1e0da0ee142248d37a09577dfee4cc",
+                "robot-journal.json": "3238b65322566002a3be80bdc7ab3dd2a1383661f644ca44087442aa84b95f50",
+                "submitted-request.json": "f7d1d42447c56466dcbc7f2dafbe294b0af29cfc219eed5e1603d0d70b9dd6c8",
+                "summary.json": "5bea7349fa3936134a26dfe61149d5535d1449e036aa10a909b3aebf2e706192",
+                "terminal-reconciliation.json": "5661ee151d281112a9287a18c75bb586bbdd463f8be35028dbbe1ca241aad44f",
+                "tester-config.json": "1f7ec75b692df22b548ef292cddddcc77f16c84af0083852406ebd5ac80ff5e8"
+              }
+            }
+          }
+        ],
+        "artifact_hashes": {
+          "plan.json": "d504dd42f1eec7f12659d1f819d76595aabcaf15b8630ef25c22e0a2036ee4a1",
+          "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+          "summary.json": "8dca7dfa2985f54a6bd347adec85f4c9f55b91ecaa4f68581952cdddd2b1480b"
+        }
+      },
+      "workflow_sha256": "ce17359b82f175c0a306432853caa8fc3c5b3bad137a8f11ae2b365939d4d243"
+    },
+    {
+      "model": "rsi_mean_reversion",
+      "workflow": "workflow_022307161e4b4f1292a5ef7362e9fef7",
+      "report_contract": "native-filtered-v1",
+      "prior_workflow": null,
+      "plan_sha256": "275cb9eb03eae93454a8e2225c98cecf8bf0c9558e3d003bb6f94412b486c124",
+      "generated_id": "gen_9f59e246aa1d8ec9",
+      "source_sha256": "de7ebddd3404db6d43bc388aa0022d6c45b46e795b275cb0321abf987c0443a3",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "status": "FAILED_ARCHIVED",
+      "initial": {
+        "id": "ta_b0456e59888548c4b38fa0bfcd09e751",
+        "fast": 5,
+        "slow": 15,
+        "from": "2024-01-09",
+        "to": "2024-05-31",
+        "bars": 101,
+        "execution_export_complete": true,
+        "order_count": 5,
+        "matching_order_labels": 5,
+        "fill_count": 4,
+        "net_profit_native": 6.95599,
+        "mismatches": [],
+        "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+        "artifact_hashes": {
+          "dataset.json": "060d54acccaf5ee8283bf69a3ba3b7b3ca38c3b1647db621eb620bb8318c90e9",
+          "independent-equity.json": "5616b6f3e9c403311fab0b9e50635f5007f169fc879f42c4fd678ff82712f0eb",
+          "market-observations.json": "6e133b1b93c7399cb0ef7b3d475f99c891058fb4dcde91812f4f800fe492b973",
+          "ostester-report.json": "89382ce7cdacbafb3685232b90dcdbb1621d974737e1bc334ad63d77eb943444",
+          "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+          "request.json": "5fa4c9b614caf9f718a8a8f07b6ee1b4b4bd2a617d9758ff5519220ffa2ebd35",
+          "robot-journal.json": "07e2e636c2930b191278e889751b0e277a59db8abed57bfc9b4bf5f1dca3b16b",
+          "submitted-request.json": "a07e1a9917a9d98e8df2aa92c9323310cfbe8a972bdd125fa9c867e8d24f0579",
+          "summary.json": "1e853481afac57c8f47ab0f6ba7f4b22efc3f3d2ae46c98b996ffb4dcf629015",
+          "terminal-reconciliation.json": "f4d935d6832fd2b7c471da1f194b6cb07ca8c98c95ae8df51b096ea3efbaab46",
+          "tester-config.json": "112d3f387a31248e56f66c88bebc1a4f97d078b9488192e6639bc6de890281ea"
+        }
+      },
+      "optimizer": {
+        "id": "opt_79094ff40f72423eb1a667c96e30a3ed",
+        "status": "failed",
+        "phase_rows": [
+          {
+            "phase": "InSample",
+            "rows": 1,
+            "trades": [
+              1
+            ]
+          },
+          {
+            "phase": "OutOfSample",
+            "rows": 1,
+            "trades": [
+              0
+            ]
+          }
+        ],
+        "artifact_hashes": {
+          "dataset.json": "c996b0cdba2eb635ddff45568b8c0db48d710bfc8c9a85563e26423bbdbaf676",
+          "failure.json": "39966b86d3518b11c6f5da58a0d0f9e20ebccf108a89a028467217e197184707",
+          "optimizer-config.json": "3f7be82ba334b7530985ae26cda8b1ca9cf7353ae9db66131965e6cdbb5bad60",
+          "osoptimizer-report.json": "49e1dccc4d9f6acd5a42693087e2d8b432790333c454aabf21387be095b485ef",
+          "provenance.json": "8a240c3ecbcfd027cdf86c0c92e3445c6d740aae7fcf5e3e55f1c3f3a1624924",
+          "request.json": "79ff0256c96d79f37065fb9781d49bcef3e4f3623f6db8252b263c04617cf3db"
+        }
+      },
+      "reason": "OsOptimizer (verify OsOptimizer report): OsOptimizer did not report the complete training grid.. Check C:\\Users\\delil\\Documents\\Codex\\2026-12-03\\referenced-chatgpt-conversation-this-is-an\\work\\arc\\generation-topology-acceptance\\profile\\osengine-runs\\opt_79094ff40f72423eb1a667c96e30a3ed"
+    },
+    {
+      "model": "bollinger_bands",
+      "workflow": "workflow_3d878e138e5d591db5343161baaac902",
+      "report_contract": "full-grid-local-filter-v2",
+      "prior_workflow": "workflow_50dbcef9464349ca9c22949996d27888",
+      "plan_sha256": "69464e236c615f05fe4bd2f347c8d30d4be8d56494ee67a8b0aa03f67404c767",
+      "generated_id": "gen_d30e9587011f0557",
+      "source_sha256": "a7532bbe8cf4981abe6394ab15489aca8ccb3d071d72b37695d6823bab4a015c",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "status": "COMPLETED_DEVELOPMENT_SCREENING",
+      "initial": {
+        "id": "ta_e48ac166a2fa4c94bc9fd4c6ae96aa55",
+        "fast": 5,
+        "slow": 15,
+        "from": "2024-01-09",
+        "to": "2024-05-31",
+        "bars": 101,
+        "execution_export_complete": true,
+        "order_count": 0,
+        "matching_order_labels": 0,
+        "fill_count": 0,
+        "net_profit_native": 0,
+        "mismatches": [],
+        "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+        "artifact_hashes": {
+          "dataset.json": "0fe7b6f3efcfe370a94395e2f7454b96535230efbd612cf239273008c747326c",
+          "independent-equity.json": "9b6939e5e4e1f96639585258a89dd3b406d41b055c072561320e386e985f9eaa",
+          "market-observations.json": "6e133b1b93c7399cb0ef7b3d475f99c891058fb4dcde91812f4f800fe492b973",
+          "ostester-report.json": "4757d7b2f108fa4a76521ec99124bd4489b35f24e84dc7404761b60921a38b95",
+          "provenance.json": "f983d49fd7c18d311d763da5d44f871f6e0800ac0d99f5966d43deec8756a16f",
+          "request.json": "ab22e1962e83bb80f72123950c72378e42d072b322e209c638d71af70d5c9667",
+          "robot-journal.json": "d02219e66b7ee03b7742a1c292f7da831a3070540d44e2463fea2b7eb8442f11",
+          "submitted-request.json": "737ea057b5e0d901f204b3448ad2cfc720383ce8747391124d6dd92e3d7b39cd",
+          "summary.json": "1c6c36e764f89b132844a326bc8a7199a09941baa4e71f65cedf4c1c94e90d58",
+          "terminal-reconciliation.json": "5661ee151d281112a9287a18c75bb586bbdd463f8be35028dbbe1ca241aad44f",
+          "tester-config.json": "112d3f387a31248e56f66c88bebc1a4f97d078b9488192e6639bc6de890281ea"
+        }
+      },
+      "optimizer": {
+        "id": "opt_d81c9c84d91b4d04b8803b5897862ab1",
+        "artifact_hashes": {
+          "dataset.json": "c996b0cdba2eb635ddff45568b8c0db48d710bfc8c9a85563e26423bbdbaf676",
+          "optimizer-config.json": "2e0dd49172af7229816de17a7b35d50cb525e52c93385797a0e048328f4d7534",
+          "osoptimizer-report.json": "0716a969c224f209da324699f0957963053b17939d2a61bba04ba8dc03b61d2a",
+          "provenance.json": "f983d49fd7c18d311d763da5d44f871f6e0800ac0d99f5966d43deec8756a16f",
+          "request.json": "5f6b0e02fb61754b9880ab05c87e5277340f40684ec7d266b1ae80b54e116717",
+          "summary.json": "1a93317da6e9d433e2311ce1926d423d419cde93ad9d463964ee5695b60af317"
+        }
+      },
+      "validation": {
+        "id": "val_47e20e0172dd43948eca6570f6b0153a",
+        "verdict": "NEEDS_MORE_TESTING",
+        "scenarios": [],
+        "artifact_hashes": {
+          "plan.json": "bfd1d563db7fb9166c9149ae0036721fb97d5b8472c0cd03cd328a853c0ea959",
+          "summary.json": "7706ba3c8a20ee7566cdcd79c049c1d83e8206271072db66cc31f5b28701f0e9"
+        }
+      },
+      "workflow_sha256": "5442d55c35a7f519f222158696adbab5be8590539c4fecbb1ceff841e025ed63"
+    },
+    {
+      "model": "bollinger_bands",
+      "workflow": "workflow_50dbcef9464349ca9c22949996d27888",
+      "report_contract": "native-filtered-v1",
+      "prior_workflow": null,
+      "plan_sha256": "37e0889d5ab404d92fb0f518527725462001327d7f56c949b1686a7cd6527c5e",
+      "generated_id": "gen_d30e9587011f0557",
+      "source_sha256": "a7532bbe8cf4981abe6394ab15489aca8ccb3d071d72b37695d6823bab4a015c",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "status": "FAILED_ARCHIVED",
+      "initial": {
+        "id": "ta_e48ac166a2fa4c94bc9fd4c6ae96aa55",
+        "fast": 5,
+        "slow": 15,
+        "from": "2024-01-09",
+        "to": "2024-05-31",
+        "bars": 101,
+        "execution_export_complete": true,
+        "order_count": 0,
+        "matching_order_labels": 0,
+        "fill_count": 0,
+        "net_profit_native": 0,
+        "mismatches": [],
+        "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+        "artifact_hashes": {
+          "dataset.json": "0fe7b6f3efcfe370a94395e2f7454b96535230efbd612cf239273008c747326c",
+          "independent-equity.json": "9b6939e5e4e1f96639585258a89dd3b406d41b055c072561320e386e985f9eaa",
+          "market-observations.json": "6e133b1b93c7399cb0ef7b3d475f99c891058fb4dcde91812f4f800fe492b973",
+          "ostester-report.json": "4757d7b2f108fa4a76521ec99124bd4489b35f24e84dc7404761b60921a38b95",
+          "provenance.json": "f983d49fd7c18d311d763da5d44f871f6e0800ac0d99f5966d43deec8756a16f",
+          "request.json": "ab22e1962e83bb80f72123950c72378e42d072b322e209c638d71af70d5c9667",
+          "robot-journal.json": "d02219e66b7ee03b7742a1c292f7da831a3070540d44e2463fea2b7eb8442f11",
+          "submitted-request.json": "737ea057b5e0d901f204b3448ad2cfc720383ce8747391124d6dd92e3d7b39cd",
+          "summary.json": "1c6c36e764f89b132844a326bc8a7199a09941baa4e71f65cedf4c1c94e90d58",
+          "terminal-reconciliation.json": "5661ee151d281112a9287a18c75bb586bbdd463f8be35028dbbe1ca241aad44f",
+          "tester-config.json": "112d3f387a31248e56f66c88bebc1a4f97d078b9488192e6639bc6de890281ea"
+        }
+      },
+      "optimizer": {
+        "id": "opt_9fb077de4f054d9eb00e800319e8c617",
+        "status": "failed",
+        "phase_rows": [
+          {
+            "phase": "InSample",
+            "rows": 0,
+            "trades": []
+          },
+          {
+            "phase": "OutOfSample",
+            "rows": 0,
+            "trades": []
+          }
+        ],
+        "artifact_hashes": {
+          "dataset.json": "c996b0cdba2eb635ddff45568b8c0db48d710bfc8c9a85563e26423bbdbaf676",
+          "failure.json": "39966b86d3518b11c6f5da58a0d0f9e20ebccf108a89a028467217e197184707",
+          "optimizer-config.json": "e0de9c51d0f138d713008f2254a959895873fd1ba19a60f99ee3a2b3ef6426dc",
+          "osoptimizer-report.json": "e9005cf8f01238d469e3aaf1c7024d656719ccd56fcfa21dce5f3ab6a0f18e96",
+          "provenance.json": "f983d49fd7c18d311d763da5d44f871f6e0800ac0d99f5966d43deec8756a16f",
+          "request.json": "5091ef033f5cdc3095d16be607c8d1f68af5138675315de6ae213b6ad2fe4fc3"
+        }
+      },
+      "reason": "OsOptimizer (verify OsOptimizer report): OsOptimizer did not report the complete training grid.. Check C:\\Users\\delil\\Documents\\Codex\\2026-12-03\\referenced-chatgpt-conversation-this-is-an\\work\\arc\\generation-topology-acceptance\\profile\\osengine-runs\\opt_9fb077de4f054d9eb00e800319e8c617"
+    },
+    {
+      "model": "macd_momentum",
+      "workflow": "workflow_c69405eff4ea46918be3b6e355740e31",
+      "report_contract": "native-filtered-v1",
+      "prior_workflow": null,
+      "plan_sha256": "02397fb28cf7ab34a3fb85e4c60e4c2b26050de5d97c337ba2e75b9398ebeb93",
+      "generated_id": "gen_f6831565a4c60cd8",
+      "source_sha256": "871deaff39ad839d4b965fea808d684c34f131fcd37fd591751eeae52b3ab522",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "status": "COMPLETED_DEVELOPMENT_SCREENING",
+      "initial": {
+        "id": "ta_8204b49bed5f458fb67e78922ca679f9",
+        "fast": 5,
+        "slow": 15,
+        "from": "2024-01-09",
+        "to": "2024-05-31",
+        "bars": 101,
+        "execution_export_complete": true,
+        "order_count": 10,
+        "matching_order_labels": 10,
+        "fill_count": 10,
+        "net_profit_native": 8.7062,
+        "mismatches": [],
+        "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+        "artifact_hashes": {
+          "dataset.json": "0fe7b6f3efcfe370a94395e2f7454b96535230efbd612cf239273008c747326c",
+          "independent-equity.json": "d6d6065216f371aa7cc6be7531c87b712d37be9858e3433b6c81cc5eaa328669",
+          "market-observations.json": "6e133b1b93c7399cb0ef7b3d475f99c891058fb4dcde91812f4f800fe492b973",
+          "ostester-report.json": "a935c11dccd75c54462c5149e8eb6efc3135695b2d94e6b8786266a007bcac27",
+          "provenance.json": "b6c79202c0edd77e5629a5a04b16d1351e93a3a0b366bcf351d6e78a19028725",
+          "request.json": "39c69cd7059369d9c3d3d10917a9645ed9757bcb009340c66144879b59c0b09b",
+          "robot-journal.json": "1c6cfd48b4ad5819124500768fa9914d34e97d3be8b76aa0421bcfe9ac737f77",
+          "submitted-request.json": "fa099f9e6454cc4fcc9ff904862587d5ef4c67ce5b80df939ebac3ad76fda8eb",
+          "summary.json": "d58aac3ec58a167977e368dc73f6141e843d32fc480c0318d84748eb6c76b480",
+          "terminal-reconciliation.json": "5661ee151d281112a9287a18c75bb586bbdd463f8be35028dbbe1ca241aad44f",
+          "tester-config.json": "112d3f387a31248e56f66c88bebc1a4f97d078b9488192e6639bc6de890281ea"
+        }
+      },
+      "optimizer": {
+        "id": "opt_577bee7dc5444dffb855ce9c349da3ab",
+        "artifact_hashes": {
+          "dataset.json": "c996b0cdba2eb635ddff45568b8c0db48d710bfc8c9a85563e26423bbdbaf676",
+          "optimizer-config.json": "b0dbdff3884ff08f7925c49681633b0ae2060b4cd40027177dc9aba1e5c6924a",
+          "osoptimizer-report.json": "ec24d951bb0125ef4cc6e00ae29ee15c20dcadf2863efee7ee754e2cd0d2065b",
+          "provenance.json": "b6c79202c0edd77e5629a5a04b16d1351e93a3a0b366bcf351d6e78a19028725",
+          "request.json": "3df1dc290810ffe61fe0518e498c0aa7b406d9d434759276cd092c1d0ff765f9",
+          "summary.json": "c4132e06facae4c99145bbc3466d26d679b53b1eae42115d98cc0a19d5040ef0"
+        }
+      },
+      "validation": {
+        "id": "val_23a772f8d7a64fdf9db8e7d6b479d4a8",
+        "verdict": "NEEDS_MORE_TESTING",
+        "frozen": {
+          "fast": 5,
+          "slow": 15,
+          "eligible": true,
+          "trades": 2,
+          "net_profit": 12.40445,
+          "net_profit_percent": 0.01240445,
+          "max_drawdown_percent": 0,
+          "profit_factor": 0,
+          "sharpe": -103.7579
+        },
+        "scenarios": [
+          {
+            "name": "base",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_b6bee9eb0bf74bef9887739b41dcc27c",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 11,
+              "matching_order_labels": 11,
+              "fill_count": 11,
+              "net_profit_native": 13.92356,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "9272715b4420e7e74013549ac83ebd72db733345045f22a27356b79efd2e4eaa",
+                "independent-equity.json": "eadface00d4a713fd9d4b83c6341bd093dc103ffbf482ce440c2a8ea5240e238",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "fd20b342fc16c2790c05127e839c4f143844a0dec28876848a19393d568ed589",
+                "provenance.json": "b6c79202c0edd77e5629a5a04b16d1351e93a3a0b366bcf351d6e78a19028725",
+                "request.json": "01ac7cba021e820649f0fe16abd76d0b3606cf350578ac7ab79600f61572bc51",
+                "robot-journal.json": "89761c538d8590ee2e481391ee2e49c824bf7a5f52cd00f522c240af518ce90b",
+                "submitted-request.json": "0b88d00c9fb3815dc51b55c04fc51ac2d0c6f6157b3685a15220e45cf457f013",
+                "summary.json": "02142e21434caf804157a061ef3fb7ff1c3e7c2bcec8127ce82f2661ef6feaa2",
+                "terminal-reconciliation.json": "51a782772304a46d3b6b56a03d43e95a7cb173bbea6cdb4ef4588ef3d30afed5",
+                "tester-config.json": "828a843527221febdb622baa70ada9fe3bb6c15ae406c0f8ca96ea7632a4bfc5"
+              }
+            }
+          },
+          {
+            "name": "higher_commission",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_f05f7beade9843fd9631857ee63ad7e7",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 11,
+              "matching_order_labels": 11,
+              "fill_count": 11,
+              "net_profit_native": 12.20712,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "bf88c5eeeaabf349a287d7cf718b7438739cc34af4f2eb452d0af0fc588455d7",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "b5e330098655ed985d0ac9838227f069a384603a38be8cc67317bc5963d56f17",
+                "provenance.json": "b6c79202c0edd77e5629a5a04b16d1351e93a3a0b366bcf351d6e78a19028725",
+                "request.json": "25fa6d153ca5b962121ee6ef80f62d3fbedecc67383365704a8248e9b11980a4",
+                "robot-journal.json": "a385191a4abca9a7103970e63ec5878263fae9d0c7cb75ba0b282d8e016065d9",
+                "submitted-request.json": "5edf8f052a0d87361158967e6b124913568e785d282327f5640f22daaacebc4c",
+                "summary.json": "be4a89c7d948dfca40d2c26e81f1b70527784adc26d36e4b483f6104be0e0e5d",
+                "terminal-reconciliation.json": "6ca2d958f3345be723dec9b10c1cc3ff8d4bf6c6027da18397faa75f027efb67",
+                "tester-config.json": "fe2cc6dd9cda4bf722284fe02a2bbe4a95598985dfdb212ab5e81b0c72fc2ef4"
+              }
+            }
+          },
+          {
+            "name": "higher_slippage",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_b1224c19c30543079e47ccb5d6185513",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 11,
+              "matching_order_labels": 11,
+              "fill_count": 11,
+              "net_profit_native": 13.92356,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "eadface00d4a713fd9d4b83c6341bd093dc103ffbf482ce440c2a8ea5240e238",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "680ad53d7a5831cc432b6ee44f4c0767657345877812a5ea0fc0e8c8656ab6fd",
+                "provenance.json": "b6c79202c0edd77e5629a5a04b16d1351e93a3a0b366bcf351d6e78a19028725",
+                "request.json": "3172d1d14f7a4f94d8a3b9d0bb93eac4d7cbaf2d101d58a36a2abad1124d04d2",
+                "robot-journal.json": "89761c538d8590ee2e481391ee2e49c824bf7a5f52cd00f522c240af518ce90b",
+                "submitted-request.json": "b2b365ae807e3dfad39973ac8806594c79e79488efa8685f16bfdaa50aaae5f6",
+                "summary.json": "3223bd6b1db1275436188a37685f25683a399757e477c28fb0ba8cf32b4594ad",
+                "terminal-reconciliation.json": "51a782772304a46d3b6b56a03d43e95a7cb173bbea6cdb4ef4588ef3d30afed5",
+                "tester-config.json": "1f7ec75b692df22b548ef292cddddcc77f16c84af0083852406ebd5ac80ff5e8"
+              }
+            }
+          }
+        ],
+        "artifact_hashes": {
+          "plan.json": "4a6f2e4498cd023c6a2ae4b3c6e204eab23f8ecdbc18e161e26c71d43b3b7b65",
+          "provenance.json": "b6c79202c0edd77e5629a5a04b16d1351e93a3a0b366bcf351d6e78a19028725",
+          "summary.json": "138e75eeba8bdd7bb30d103de340f29dfaca2276a304db2388bc0cf18706c7a2"
+        }
+      },
+      "workflow_sha256": "562a46d5b9f75850d8833580acf395d7b99fd216b93c75880174a5a75b359284"
+    },
+    {
+      "model": "donchian_breakout",
+      "workflow": "workflow_5d786ead402c4229a1d593370825e411",
+      "report_contract": "native-filtered-v1",
+      "prior_workflow": null,
+      "plan_sha256": "9f866b30b14acea02bad630bb259bde2e04453e08f127bb7310c4f3b9cf64c51",
+      "generated_id": "gen_b147f96860ede702",
+      "source_sha256": "f00581a682ca180fcae7c92b125c45ba32410bcc63b3562d5e81b25388c1d574",
+      "engine_sha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "status": "COMPLETED_DEVELOPMENT_SCREENING",
+      "initial": {
+        "id": "ta_415927ec9a6c4a2abb67d3113cd1a52a",
+        "fast": 5,
+        "slow": 15,
+        "from": "2024-01-09",
+        "to": "2024-05-31",
+        "bars": 101,
+        "execution_export_complete": true,
+        "order_count": 1,
+        "matching_order_labels": 1,
+        "fill_count": 1,
+        "net_profit_native": 20.3637,
+        "mismatches": [],
+        "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+        "artifact_hashes": {
+          "dataset.json": "060d54acccaf5ee8283bf69a3ba3b7b3ca38c3b1647db621eb620bb8318c90e9",
+          "independent-equity.json": "dc2a7b5c36246c5421cff7d236f52a514abc24fc8e9830454551a95b38bd17fc",
+          "market-observations.json": "6e133b1b93c7399cb0ef7b3d475f99c891058fb4dcde91812f4f800fe492b973",
+          "ostester-report.json": "52b455486331f4ddb9ac18b7a5886cc04ef4d250d956b0b48a1ae56efa0636fe",
+          "provenance.json": "bb162686c40e970247b2d6a6e35b0f88de41555c2ada94d0625af0e21ea8e1d5",
+          "request.json": "a8bdfdd47b7cf7fac85fa2ab70860f5c7072b960a1e12159a5d6868a6b7e9d2d",
+          "robot-journal.json": "8c2de7e89079f956d5ae967eab6b4f64417b8948fa258886faef2f947b9be2fc",
+          "submitted-request.json": "fd851546dc316768a73abdb34eaec4f4e6566c289e07f862a9bed2b1795259d0",
+          "summary.json": "cb0991dfb773367c6b4864c6c9aa19e5ba2412764b9487fa29ea2b7149703f45",
+          "terminal-reconciliation.json": "617ac53d3ef28db70df7df13d20c397ed8ceac081cbff14ba5181e7088a65d64",
+          "tester-config.json": "112d3f387a31248e56f66c88bebc1a4f97d078b9488192e6639bc6de890281ea"
+        }
+      },
+      "optimizer": {
+        "id": "opt_70a902040ff648fd8d00bdbceda221e7",
+        "artifact_hashes": {
+          "dataset.json": "c996b0cdba2eb635ddff45568b8c0db48d710bfc8c9a85563e26423bbdbaf676",
+          "optimizer-config.json": "b87d9a07bd6097b5ae228b3a9db3ee543ca8f8b5411305c91c0fd4d5630347d3",
+          "osoptimizer-report.json": "f00d7d143d668d48195d364c6a4d62d3008ed70d7d41d4f104b9c1539e2425a9",
+          "provenance.json": "bb162686c40e970247b2d6a6e35b0f88de41555c2ada94d0625af0e21ea8e1d5",
+          "request.json": "ec3eb32f19f54f110ac8c76192bb85b24b1602d16999805cb195ad6fee1b2647",
+          "summary.json": "dcd59737d365b3fcdc4b4a2494c6e15dae46b3bdefd31b950e4772db440b9a79"
+        }
+      },
+      "validation": {
+        "id": "val_a04e80cc79264ff0ad4d8dddc8c65f33",
+        "verdict": "NEEDS_MORE_TESTING",
+        "frozen": {
+          "fast": 5,
+          "slow": 15,
+          "eligible": true,
+          "trades": 1,
+          "net_profit": 14.2037,
+          "net_profit_percent": 0.0142037,
+          "max_drawdown_percent": 0,
+          "profit_factor": 0,
+          "sharpe": 0
+        },
+        "scenarios": [
+          {
+            "name": "base",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_0daa213e1e944e6dbedfb23fca012df1",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 5,
+              "matching_order_labels": 5,
+              "fill_count": 5,
+              "net_profit_native": -12.236995,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "89c14690644160cfa737961e03e5e273cacd72517d6e3d88721f719a8e1a2dab",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "7caf3552bc0709edd7b03588b895f19d5cc800aa549edaa91ae418de932caeea",
+                "provenance.json": "bb162686c40e970247b2d6a6e35b0f88de41555c2ada94d0625af0e21ea8e1d5",
+                "request.json": "855534e66e361fc83e93a589c6e2181691b8d77c62e163e84800e1b6b3245a32",
+                "robot-journal.json": "94c13a741367da874167354141e68f41df9ac6ac524de5362280dfdb4378b726",
+                "submitted-request.json": "65cbef59c8547566c472d027cc243fa2c6f4f6ebf31052af1341a0f2a08d08f6",
+                "summary.json": "645a01d40432c9e21caca4c8650b2517c15828db732ae8e8b17444c1ec4065b7",
+                "terminal-reconciliation.json": "4cf68a80d8e15e6f475fd32b41f59060d6123bb1888d19a6b7b512a30df17c61",
+                "tester-config.json": "828a843527221febdb622baa70ada9fe3bb6c15ae406c0f8ca96ea7632a4bfc5"
+              }
+            }
+          },
+          {
+            "name": "higher_commission",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_641e9d9a1ab44c5badf804407240f673",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 5,
+              "matching_order_labels": 5,
+              "fill_count": 5,
+              "net_profit_native": -13.00399,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "9a6aae0b214912fa461f1f58fe6cb587dc86c776887c77baf3ee9ae0e8bf9f1a",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "21fa1af04349f06119ae4e5e5a702d543d97fdbe643bb270a5bc63118819d06b",
+                "provenance.json": "bb162686c40e970247b2d6a6e35b0f88de41555c2ada94d0625af0e21ea8e1d5",
+                "request.json": "48b6c9601cade710b0f8b3f4cee9a1c3f4dcf7373bb8fac71d45ba21dba60383",
+                "robot-journal.json": "aa93c8f0ee1980751d02c853ee3855d5d04c7a5c7fbf68e0930d43d1c54b7a1f",
+                "submitted-request.json": "ac763682daa320036c30744c95b8bef7e46d1d5dea9b1162bcd724d379a00b42",
+                "summary.json": "9d74d87777bb6f21869b93d8f505c46d03e938adc30f22a2d72423605cfe75e7",
+                "terminal-reconciliation.json": "ec0bd71c448b9d922cefb944456ba60ccad448b7d43c83049f8743af45145bfc",
+                "tester-config.json": "fe2cc6dd9cda4bf722284fe02a2bbe4a95598985dfdb212ab5e81b0c72fc2ef4"
+              }
+            }
+          },
+          {
+            "name": "higher_slippage",
+            "status": "completed",
+            "signal_check": {
+              "id": "ta_b6816222bd5c4ef3ad9835e9bc04c623",
+              "fast": 5,
+              "slow": 15,
+              "from": "2025-01-09",
+              "to": "2025-05-30",
+              "bars": 118,
+              "execution_export_complete": true,
+              "order_count": 5,
+              "matching_order_labels": 5,
+              "fill_count": 5,
+              "net_profit_native": -12.236995,
+              "mismatches": [],
+              "signal_clock_basis": "NATIVE_BAR_LABEL_ONLY",
+              "artifact_hashes": {
+                "dataset.json": "e7ba57855ebebac46f1ecc69b2a503fb840847b8e164adc2bc5a76af9476f4f8",
+                "independent-equity.json": "89c14690644160cfa737961e03e5e273cacd72517d6e3d88721f719a8e1a2dab",
+                "market-observations.json": "ac05d6a3f79e67fc6814142e1a3e60179461678020ca4a5f9cb5baa0483a9cd1",
+                "ostester-report.json": "d437ae9155fd87bdb56013ef0700eaa05f648bc31adedffbbe344e669d97c4d3",
+                "provenance.json": "bb162686c40e970247b2d6a6e35b0f88de41555c2ada94d0625af0e21ea8e1d5",
+                "request.json": "4b015b0a7aef04e3b1a9680d5c3cb03b7910ff8a288b174d27f8affba20ff1f9",
+                "robot-journal.json": "94c13a741367da874167354141e68f41df9ac6ac524de5362280dfdb4378b726",
+                "submitted-request.json": "6fc612aa2291767227a0431a916f18bdb50b4900fbbf3728ca3d3231a60d1146",
+                "summary.json": "0d8c25d7246e55edd223c81eb80c7d23a5edfc795f937014b8690722ecbbf801",
+                "terminal-reconciliation.json": "4cf68a80d8e15e6f475fd32b41f59060d6123bb1888d19a6b7b512a30df17c61",
+                "tester-config.json": "1f7ec75b692df22b548ef292cddddcc77f16c84af0083852406ebd5ac80ff5e8"
+              }
+            }
+          }
+        ],
+        "artifact_hashes": {
+          "plan.json": "bf6113effaafeae3cce80138ab90ecc4454b8e8412b7e52f37f08314758c4d66",
+          "provenance.json": "bb162686c40e970247b2d6a6e35b0f88de41555c2ada94d0625af0e21ea8e1d5",
+          "summary.json": "7bb585d12ce72e33da2b021bbe7eda4387361b8c5851e1bd06fb9e0e7c06b855"
+        }
+      },
+      "workflow_sha256": "ef41fb17b1561a16ebc9f19f2adf7b6563e8748ea9ee5f9319bf613450e976e6"
+    }
+  ],
+  "notes": [
+    "An order label is the native candle time, not observed exchange signal publication or actual execution.",
+    "The TS predicate checks decisions; it does not reproduce exchange queue, costs or account-level corporate events.",
+    "Development screening reuses previously seen data, so it is not an independent sealed holdout."
+  ]
+}

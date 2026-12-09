@@ -6,14 +6,22 @@ import { z } from "zod";
 import { allocationSettings, computeAllocation, type ReturnSeries } from "./allocation-math.js";
 import { nativeAllocation } from "./allocation-native.js";
 import {
+  type ReplayQuote,
+  type ReplayTrade,
   replayLimits,
   replayPortfolio,
   replayQuote,
   replayTrade,
-  type ReplayQuote,
-  type ReplayTrade,
 } from "./allocation-replay.js";
 import { archiveExperiment, getExperiment, getExperimentArtifact } from "./experiment-store.js";
+import {
+  requireFinalAdmission,
+  requireFinalAllocationCompatibility,
+  verifyTestOnlyAdmissionPath,
+  withFinalAdmissionAccess,
+} from "./final-admission.js";
+import { loadFinalEvidence } from "./final-evidence.js";
+import { replaySyntheticStatisticalTrial } from "./final-statistical-evidence.js";
 import { parseOsDataCandles } from "./osdata.js";
 
 const day = z.iso.date();
@@ -69,6 +77,77 @@ function between(start: string, end: string, period: "week" | "month") {
     if (result.length > 520) throw new Error("Allocation supports up to 520 return periods.");
   }
   return result;
+}
+
+/** Isolated technical handoff: uses exactly the production assessment binding
+ * and shared HRP math. Reference series is deterministic test-only data, not
+ * an accepted strategy. No certificate, archive promotion, or live action. */
+export async function previewTestOnlyFinalAllocation(root: string, raw: unknown) {
+  const input = z
+    .strictObject({ cohort_id: z.string(), candidate_id: z.string(), settings: allocationSettings })
+    .parse(raw);
+  const binding = await verifyTestOnlyAdmissionPath(root, {
+    cohort_id: input.cohort_id,
+    candidate_id: input.candidate_id,
+  });
+  const actual = await loadFinalEvidence(root, input.cohort_id, input.candidate_id);
+  if (actual.evidence.scope !== "TEST_ONLY" || actual.evidence_hash !== binding.binding_preview.evidence_hash)
+    throw Error("TEST_ONLY allocation binding changed");
+  const rawPoints = z
+    .object({
+      raw_corporate: z.object({
+        strategy: z.object({
+          points: z.array(
+            z.object({ time: z.iso.datetime({ offset: true }), equity: z.number().positive() }),
+          ),
+        }),
+      }),
+    })
+    .parse(actual.bindings);
+  const points = rawPoints.raw_corporate.strategy.points,
+    returns = actual.evidence.returns;
+  if (
+    !returns ||
+    returns.length !== points.length ||
+    points.length < 64 ||
+    points.length > 4096 ||
+    points.some((p, i) => i > 0 && Date.parse(p.time) - Date.parse(points[i - 1]!.time) !== 86400000)
+  )
+    throw Error("TEST_ONLY allocator preview requires exact daily synthetic grid");
+  const design = {
+    generator: "TEST_ONLY_SHA256_COUNTER_UNIFORM_V1",
+    seed: "4".repeat(64),
+    first_period_end: points[0]!.time,
+    observations_per_trial: points.length,
+    trial_count: 2,
+  };
+  const reference = replaySyntheticStatisticalTrial(design, 0);
+  const buckets = new Map<string, { candidate: number[]; reference: number[] }>();
+  for (let i = 0; i < points.length; i++) {
+    const key = periodKey(points[i]!.time.slice(0, 10), input.settings.period);
+    const bucket = buckets.get(key) ?? { candidate: [], reference: [] };
+    bucket.candidate.push(returns[i]!);
+    bucket.reference.push(reference[i]!.return);
+    buckets.set(key, bucket);
+  }
+  const keys = between(points[0]!.time.slice(0, 10), points.at(-1)!.time.slice(0, 10), input.settings.period);
+  const compound = (xs: number[]) => xs.reduce((v, r) => v * (1 + r), 1) - 1;
+  const id = binding.binding_preview.validation_run;
+  const allocation = computeAllocation(
+    [
+      { id, returns: keys.map((k) => compound(buckets.get(k)!.candidate)) },
+      { id: "TEST_ONLY_reference", returns: keys.map((k) => compound(buckets.get(k)!.reference)) },
+    ],
+    input.settings,
+  );
+  return {
+    classification: "TEST_ONLY" as const,
+    permits_allocation: false,
+    binding_preview: binding,
+    periods: keys,
+    reference_design: design,
+    allocation,
+  };
 }
 
 const dataRecord = z.object({
@@ -130,7 +209,14 @@ async function checkedQuotes(data: z.infer<typeof dataRecord>, dataDirectory: st
   return [...dates.values()];
 }
 
-async function archivedInputs(env: NodeJS.ProcessEnv, root: string, input: z.infer<typeof archivedAllocationInput>) {
+async function archivedInputs(
+  env: NodeJS.ProcessEnv,
+  root: string,
+  input: z.infer<typeof archivedAllocationInput>,
+) {
+  // Raw/development ACCEPT is never sufficient for real portfolio admission.
+  for (const candidate of input.candidates)
+    await requireFinalAllocationCompatibility(root, candidate.validation_run, candidate.test_run);
   const dataDirectory = env.OSENGINE_LOCAL_DATA_DIR;
   if (!dataDirectory || !isAbsolute(dataDirectory))
     throw new Error("Real Allocation requires the isolated OsData directory.");
@@ -140,131 +226,144 @@ async function archivedInputs(env: NodeJS.ProcessEnv, root: string, input: z.inf
     new Set(input.candidates.map((item) => item.test_run)).size !== candidateIds.length
   )
     throw new Error("Each validation and evaluation run may be selected only once.");
-  const prepared = [];
+  const prepared: {
+    id: string;
+    first: z.infer<typeof dataRecord>;
+    second: z.infer<typeof dataRecord>;
+    trades: ReplayTrade[];
+    quotes: ReplayQuote[];
+    capital: number;
+    closed: z.infer<typeof positionRecord>[];
+    trainingId: string;
+  }[] = [];
   for (const candidate of input.candidates) {
-    const verdict = z
-      .object({ kind: z.string(), status: z.string(), verdict: z.string().nullable() })
-      .parse(await getExperiment(root, candidate.validation_run));
-    if (verdict.kind !== "validation" || verdict.status !== "completed" || verdict.verdict !== "ACCEPT")
-      throw new Error(
-        `Portfolio candidate lacks an independent ACCEPT verdict: ${candidate.validation_run}.`,
+    await withFinalAdmissionAccess(root, candidate.validation_run, async () => {
+      const verdict = z
+        .object({ kind: z.string(), status: z.string(), verdict: z.string().nullable() })
+        .parse(await getExperiment(root, candidate.validation_run));
+      if (verdict.kind !== "validation" || verdict.status !== "completed")
+        throw new Error(
+          `Portfolio candidate lacks an independent ACCEPT verdict: ${candidate.validation_run}.`,
+        );
+      const validation = z
+        .object({
+          scenarios: z.array(
+            z.object({
+              name: z.string(),
+              status: z.string(),
+              run: z.string().optional(),
+              data: z.unknown().optional(),
+            }),
+          ),
+        })
+        .parse(await artifact(root, candidate.validation_run, "summary.json"));
+      const accepted = validation.scenarios.find(
+        ({ name, status }) => name === "base" && status === "completed",
       );
-    const validation = z
-      .object({
-        scenarios: z.array(
-          z.object({
-            name: z.string(),
-            status: z.string(),
-            run: z.string().optional(),
-            data: z.unknown().optional(),
-          }),
-        ),
-      })
-      .parse(await artifact(root, candidate.validation_run, "summary.json"));
-    const accepted = validation.scenarios.find(
-      ({ name, status }) => name === "base" && status === "completed",
-    );
-    const trainingId = accepted?.run;
-    if (!trainingId || !/^ta_[0-9a-f]{32}$/.test(trainingId))
-      throw new Error("ACCEPT validation has no archived portfolio calibration run.");
-    const identity = z.object({ strategy_id: z.string().nullable() }).passthrough();
-    const trainingRaw = await getExperiment(root, trainingId);
-    const testingRaw = await getExperiment(root, candidate.test_run);
-    const training = { ...trainingRaw, strategy_id: identity.parse(trainingRaw).strategy_id };
-    const replay = { ...testingRaw, strategy_id: identity.parse(testingRaw).strategy_id };
-    if (
-      training.kind !== "backtest" ||
-      replay.kind !== "backtest" ||
-      training.status !== "completed" ||
-      replay.status !== "completed" ||
-      !training.strategy_version ||
-      training.strategy_version !== replay.strategy_version ||
-      !String(training.engine_version).includes("+sha256:") ||
-      training.engine_version !== replay.engine_version ||
-      !training.mcp_api_version ||
-      training.mcp_api_version !== replay.mcp_api_version ||
-      !training.strategy_id ||
-      training.strategy_id !== replay.strategy_id ||
-      training.instrument !== replay.instrument ||
-      training.timeframe !== replay.timeframe
-    )
-      throw new Error(
-        "Portfolio calibration and evaluation must use matching verified strategy and engine versions, instrument and timeframe.",
-      );
-    const a = configuration.parse(training.parameters),
-      b = configuration.parse(replay.parameters);
-    const parameters = ({ from: _from, to: _to, ...spec }: typeof a) =>
-      JSON.stringify(Object.entries(spec).sort(([x], [y]) => x.localeCompare(y)));
-    if (parameters(a) !== parameters(b))
-      throw new Error("Portfolio evaluation uses different strategy settings or transaction costs.");
-    const first = dataRecord.parse(
-      z.object({ data: z.unknown() }).parse(await artifact(root, trainingId, "summary.json")).data,
-    );
-    const second = dataRecord.parse(
-      z.object({ data: z.unknown() }).parse(await artifact(root, candidate.test_run, "summary.json")).data,
-    );
-    const candidateData = dataRecord.parse(accepted?.data);
-    if (
-      candidateData.sha256 !== first.sha256 ||
-      candidateData.ticker !== first.ticker ||
-      candidateData.first !== first.first ||
-      candidateData.last !== first.last ||
-      candidateData.timeframe !== first.timeframe
-    )
-      throw new Error("Archived calibration evidence does not match the accepted validation candidate.");
-    if (first.last >= second.first)
-      throw new Error("Portfolio evaluation must take place after allocation calibration.");
-    const trainingPositions = positionReport.parse(await artifact(root, trainingId, "ostester-report.json"));
-    const testingPositions = positionReport.parse(
-      await artifact(root, candidate.test_run, "ostester-report.json"),
-    );
-    for (const [stage, positions] of [
-      [first, trainingPositions.positions],
-      [second, testingPositions.positions],
-    ] as const) {
+      const trainingId = accepted?.run;
+      if (!trainingId || !/^ta_[0-9a-f]{32}$/.test(trainingId))
+        throw new Error("ACCEPT validation has no archived portfolio calibration run.");
+      const identity = z.object({ strategy_id: z.string().nullable() }).passthrough();
+      const trainingRaw = await getExperiment(root, trainingId);
+      const testingRaw = await getExperiment(root, candidate.test_run);
+      const training = { ...trainingRaw, strategy_id: identity.parse(trainingRaw).strategy_id };
+      const replay = { ...testingRaw, strategy_id: identity.parse(testingRaw).strategy_id };
       if (
-        positions.some((p) =>
-          p.state === "Done"
-            ? p.direction !== "Long" ||
-              p.security_name !== `${stage.ticker}.txt` ||
-              p.open_time.slice(0, 10) < stage.first ||
-              p.close_time.slice(0, 10) > stage.last ||
-              p.volume <= 0 ||
-              Math.abs((p.close_price - p.entry_price) * p.volume - p.commission - p.profit_abs) > 0.001
-            : p.volume !== 0 || p.profit_abs !== 0 || p.commission !== 0,
-        )
+        training.kind !== "backtest" ||
+        replay.kind !== "backtest" ||
+        training.status !== "completed" ||
+        replay.status !== "completed" ||
+        !training.strategy_version ||
+        training.strategy_version !== replay.strategy_version ||
+        !String(training.engine_version).includes("+sha256:") ||
+        training.engine_version !== replay.engine_version ||
+        !training.mcp_api_version ||
+        training.mcp_api_version !== replay.mcp_api_version ||
+        !training.strategy_id ||
+        training.strategy_id !== replay.strategy_id ||
+        training.instrument !== replay.instrument ||
+        training.timeframe !== replay.timeframe
       )
         throw new Error(
-          "Portfolio replay requires reconciled long-only positions without unresolved funded trades or cash flows.",
+          "Portfolio calibration and evaluation must use matching verified strategy and engine versions, instrument and timeframe.",
         );
-    }
-    await checkedQuotes(first, dataDirectory);
-    const quotes = await checkedQuotes(second, dataDirectory);
-    const id = candidate.validation_run;
-    const trades = testingPositions.positions
-      .filter(({ state }) => state === "Done")
-      .map((p) =>
-        replayTrade.parse({
-          id,
-          instrument: second.ticker,
-          open: normalizeTime(p.open_time),
-          close: normalizeTime(p.close_time),
-          entry_price: p.entry_price,
-          exit_price: p.close_price,
-          cost_per_share: p.commission / p.volume,
-          lot_size: candidate.lot_size,
-          ...(candidate.sector ? { sector: candidate.sector } : {}),
-        }),
+      const a = configuration.parse(training.parameters),
+        b = configuration.parse(replay.parameters);
+      const parameters = ({ from: _from, to: _to, ...spec }: typeof a) =>
+        JSON.stringify(Object.entries(spec).sort(([x], [y]) => x.localeCompare(y)));
+      if (parameters(a) !== parameters(b))
+        throw new Error("Portfolio evaluation uses different strategy settings or transaction costs.");
+      const first = dataRecord.parse(
+        z.object({ data: z.unknown() }).parse(await artifact(root, trainingId, "summary.json")).data,
       );
-    prepared.push({
-      id,
-      first,
-      second,
-      trades,
-      quotes,
-      capital: a.capital,
-      closed: trainingPositions.positions.filter(({ state }) => state === "Done"),
-      trainingId,
+      const second = dataRecord.parse(
+        z.object({ data: z.unknown() }).parse(await artifact(root, candidate.test_run, "summary.json")).data,
+      );
+      const candidateData = dataRecord.parse(accepted?.data);
+      if (
+        candidateData.sha256 !== first.sha256 ||
+        candidateData.ticker !== first.ticker ||
+        candidateData.first !== first.first ||
+        candidateData.last !== first.last ||
+        candidateData.timeframe !== first.timeframe
+      )
+        throw new Error("Archived calibration evidence does not match the accepted validation candidate.");
+      if (first.last >= second.first)
+        throw new Error("Portfolio evaluation must take place after allocation calibration.");
+      const trainingPositions = positionReport.parse(
+        await artifact(root, trainingId, "ostester-report.json"),
+      );
+      const testingPositions = positionReport.parse(
+        await artifact(root, candidate.test_run, "ostester-report.json"),
+      );
+      for (const [stage, positions] of [
+        [first, trainingPositions.positions],
+        [second, testingPositions.positions],
+      ] as const) {
+        if (
+          positions.some((p) =>
+            p.state === "Done"
+              ? p.direction !== "Long" ||
+                p.security_name !== `${stage.ticker}.txt` ||
+                p.open_time.slice(0, 10) < stage.first ||
+                p.close_time.slice(0, 10) > stage.last ||
+                p.volume <= 0 ||
+                Math.abs((p.close_price - p.entry_price) * p.volume - p.commission - p.profit_abs) > 0.001
+              : p.volume !== 0 || p.profit_abs !== 0 || p.commission !== 0,
+          )
+        )
+          throw new Error(
+            "Portfolio replay requires reconciled long-only positions without unresolved funded trades or cash flows.",
+          );
+      }
+      await checkedQuotes(first, dataDirectory);
+      const quotes = await checkedQuotes(second, dataDirectory);
+      const id = candidate.validation_run;
+      const trades = testingPositions.positions
+        .filter(({ state }) => state === "Done")
+        .map((p) =>
+          replayTrade.parse({
+            id,
+            instrument: second.ticker,
+            open: normalizeTime(p.open_time),
+            close: normalizeTime(p.close_time),
+            entry_price: p.entry_price,
+            exit_price: p.close_price,
+            cost_per_share: p.commission / p.volume,
+            lot_size: candidate.lot_size,
+            ...(candidate.sector ? { sector: candidate.sector } : {}),
+          }),
+        );
+      prepared.push({
+        id,
+        first,
+        second,
+        trades,
+        quotes,
+        capital: a.capital,
+        closed: trainingPositions.positions.filter(({ state }) => state === "Done"),
+        trainingId,
+      });
     });
   }
   const selected = prepared[0];
@@ -313,7 +412,7 @@ async function archivedInputs(env: NodeJS.ProcessEnv, root: string, input: z.inf
   };
 }
 
-export async function runAllocation(
+async function runAllocationInternal(
   env: NodeJS.ProcessEnv,
   raw: unknown,
   root: string,
@@ -387,6 +486,20 @@ export async function runAllocation(
   } finally {
     if (input.source === "archived") await archiveExperiment(archiveRoot, run);
   }
+}
+
+export async function runAllocation(
+  env: NodeJS.ProcessEnv,
+  raw: unknown,
+  root: string,
+  signal?: AbortSignal,
+) {
+  const input = allocationInput.parse(raw);
+  if (input.source === "synthetic") return runAllocationInternal(env, input, root, signal);
+  for (const candidate of input.candidates) await requireFinalAdmission(root, candidate.validation_run);
+  return withFinalAdmissionAccess(root, input.candidates[0]!.validation_run, () =>
+    runAllocationInternal(env, input, root, signal),
+  );
 }
 
 export async function runOsEngineAllocation(env: NodeJS.ProcessEnv, specFile: string, root: string) {
