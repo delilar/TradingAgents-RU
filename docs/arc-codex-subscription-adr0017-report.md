@@ -34,3 +34,9 @@ Independent review verified the baseline copies, exact usage receipts and idempo
 ## Physical-pass budget discrepancy
 
 Validated [unactivated shared-budget template](evidence/arc-benchmark-subscription-budget-template-adr0017.json) using existing arcBudgetSchema: maxBacktestPasses=480, maxExperimentRuns=480, maxApiCost=0, subscription-only tariff, 12 proposed role turns and a conservative local token budget. The earlier illustrative 12×4×(8+2)=480 assumes two validation passes. The existing native validation adapter actually executes base, higher commission, and higher slippage (three), hence an exhaustive 12×4×(8+3)=528 would violate the user ceiling. Before any native dispatch register a balanced physical plan without deleting required stress scenarios; e.g. 10 paired tasks ×4 arms ×(8+3)=440 plus at most 40 explicitly separate diagnostics, if chosen and frozen before results. No candidate-task plan or benchmark group activated yet. No change to the original ACCEPT criteria.
+
+## Final local verification
+
+Windows amended source: 799 passed, 6 skipped, 0 failed (805 total). TS typecheck, lint 0 errors, build, standalone executable compile and smoke passed. Previous warnings remain unchanged. Focused budget/role suite 48/48. Source 6ae2ba08ec96df2450052c9f3ad52470a3036f3d; later budget-envelope documentation does not change program code.
+
+GitHub [CI 48367928349](https://github.com/delilar/TradingAgents-RU/actions/runs/48367928349) separate codex/arc-subscription-ci-2026-12-09 branch. macOS 776/29/0, lint, typecheck, compile and smoke passed. Ubuntu attempt failed in unrelated existing execution-pair test teardown (ENOTEMPTY removing its temp directory), not a Codex test; targeted retry unavailable while entire workflow remains active. Hosted Windows in progress at checkpoint; do not mark remote regression green until confirmed. Scan of 781 staged files before publication: 0 blocked paths and 0 credential pattern matches.
