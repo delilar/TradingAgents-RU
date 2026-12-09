@@ -375,5 +375,8 @@ test("ADR-0016 native replay is a recorded outcome, not independent return evide
       [before],
     );
     const global = await deriveTrialEvidenceV3(runs, "RESEARCH", []);
-    assert.equal(global.memberships.find((x) => x.archive_ref === "late").has_observations, false);
+    assert.equal(
+      global.diagnostics.memberships.find((x) => x.archive_ref === "late").has_observations,
+      false,
+    );
   }));
