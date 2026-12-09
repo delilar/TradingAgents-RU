@@ -206,6 +206,7 @@ export function replayPortfolio(
   }[] = [];
   const invested = new Map<number, Funded>();
   const usedVolume = new Map<string, number>();
+  const lastIntradayVolume = new Map<string, number>();
   const latestCloses = new Map<string, number>();
   const rejected: { trade: number; type: "open" | "close"; reason: string }[] = [];
   const filled: { trade: number; shares: number; net_pnl: number }[] = [];
@@ -276,6 +277,12 @@ export function replayPortfolio(
         Math.floor((leg?.before_volume ?? quote.volume_shares) * limits.max_volume_fraction) -
         (usedVolume.get(key) ?? 0);
       if (fill) {
+        if (
+          fill.before_volume > quote.volume_shares ||
+          fill.before_volume < (lastIntradayVolume.get(key) ?? 0)
+        )
+          throw Error("Multi-leg liquidity observation contradicts daily volume or regresses in time");
+        lastIntradayVolume.set(key, fill.before_volume);
         const holding = invested.get(index);
         const quantity = fill.shares,
           amount = quantity * fill.price;

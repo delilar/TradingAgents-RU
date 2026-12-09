@@ -166,6 +166,7 @@ test("multi-leg execution fails closed for capital, invalid lot, ambiguity, over
   for (const [change, pattern] of [
     [(f) => (f.limits.capital = 2000), /capital/],
     [(f) => (f.exact.positions[0].fills[1].before_volume = 150), /liquidity/],
+    [(f) => (f.quotes[0].volume_shares = 0), /liquidity/],
     [
       (f) => (f.quotes = f.quotes.filter((q) => !(q.instrument === "GAZP" && q.date === dates[1]))),
       /current mark/,
