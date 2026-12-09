@@ -15,6 +15,7 @@ export function arcTools(env: NodeJS.ProcessEnv, root: string) {
     "cancel",
     "status",
     "budget-status",
+    "compare-campaigns",
     "intent-preview",
     "intent-prepare",
     "role-reports",

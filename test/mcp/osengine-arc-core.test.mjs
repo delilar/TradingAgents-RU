@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { runArcCommand } from "../../dist/integrations/osengine/arc-command.js";
 import {
   addHypothesis,
   arcFingerprint,
@@ -256,4 +257,28 @@ test("ARC hypothesis evolution requires reason, tracks parent and caps depth", (
       /depth/,
     );
     assert.equal((await campaignStatus(runs, c.id)).hypotheses[1].parentId, h.id);
+  }));
+
+test("ARC-9 operational comparison is bounded, explicitly non-admitting and excludes holdout", () =>
+  fixture(async (runs) => {
+    const left = await createCampaign(runs, config());
+    const rightConfig = config();
+    rightConfig.name = "Second fixture";
+    const right = await createCampaign(runs, rightConfig);
+    const compare = (campaigns) =>
+      runArcCommand({}, runs, { operation: "compare-campaigns", input: { campaigns } });
+    const report = await compare([left.id, right.id]);
+    assert.equal(report.classification, "OPERATIONAL_COMPARISON_ONLY");
+    assert.equal(report.permits_admission, false);
+    assert.equal(report.performance_comparable, false);
+    assert.equal(report.campaigns.length, 2);
+    assert.equal(report.campaigns[0].actual_passes, 0);
+    assert.equal(report.campaigns[0].data_source, "SYNTHETIC_TEST_ONLY");
+    assert.equal(Object.hasOwn(report.campaigns[0], "outcome"), false);
+    assert.equal(Object.hasOwn(report.campaigns[0], "jobs"), false);
+    await assert.rejects(compare([left.id, left.id]), /duplicate/i);
+    const protectedConfig = config();
+    protectedConfig.protocol.holdout = { from: "2024-01-01", to: "2024-12-31" };
+    const protectedCampaign = await createCampaign(runs, protectedConfig);
+    await assert.rejects(compare([left.id, protectedCampaign.id]), /closed controls/);
   }));

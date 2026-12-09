@@ -68,6 +68,7 @@ export const arcCommandInput = z.strictObject({
     "cancel",
     "status",
     "budget-status",
+    "compare-campaigns",
     "intent-preview",
     "intent-prepare",
     "role-reports",
@@ -159,6 +160,50 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
     return createCampaign(root, c.input);
   }
   if (c.operation === "list") return listCampaigns(root);
+  if (c.operation === "compare-campaigns") {
+    if (c.campaign || c.format !== "json")
+      throw Error("Comparison needs JSON and explicit campaign IDs in input");
+    const { campaigns } = z
+      .strictObject({
+        campaigns: z.array(z.string().min(1).max(100)).min(2).max(10),
+      })
+      .parse(c.input);
+    if (new Set(campaigns).size !== campaigns.length) throw Error("Duplicate comparison campaign");
+    const rows = [];
+    for (const id of campaigns) {
+      const state = await campaignStatus(root, id);
+      // Never make closed control outcomes or their performance comparable to research agents.
+      if (state.config.protocol.holdout || (await hasFinalWorkflow(root, id)))
+        throw Error("Comparison is restricted to campaigns without closed controls");
+      rows.push({
+        campaign: id,
+        state: state.state,
+        protocol_hash: state.protocolHash,
+        data_source: state.config.protocol.data_source,
+        market: state.config.market,
+        instruments: state.config.instruments,
+        timeframes: state.config.timeframes,
+        discovery: state.config.protocol.discovery,
+        development: state.config.protocol.development,
+        hypotheses: state.hypotheses.length,
+        planned_jobs: state.jobs.length,
+        runs: state.budget.runs,
+        actual_passes: state.budget.actualPasses,
+        reserved_passes: state.budget.reservedPasses,
+        stage_passes: state.budget.stagePasses,
+      });
+    }
+    return {
+      classification: "OPERATIONAL_COMPARISON_ONLY",
+      permits_admission: false,
+      performance_comparable: false,
+      campaigns: rows,
+      limitations: [
+        "Counts are operational snapshots, not investment results or performance rankings.",
+        "Data source and protocol versions may differ; no closed control data is included.",
+      ],
+    };
+  }
   if (c.operation === "memory") return researchMemory(root);
   if (c.operation === "audit-run") return auditArchivedEquity(env, root, c.input);
   if (c.operation === "audit-execution-pair") return auditExecutionPair(root, c.input);
