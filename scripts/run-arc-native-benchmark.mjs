@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Host operator only. Existing official Codex, isolated OsEngine & ARC SQLite ledger.
-// Run: node scripts/run-arc-native-benchmark.mjs prepare|amend-catalog|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
+// Run: node scripts/run-arc-native-benchmark.mjs prepare|amend-catalog|amend-idempotency|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -42,7 +42,7 @@ import {
 } from "../dist/integrations/osengine/research-role-workflow.js";
 
 const [mode, workspace, templateArg, resourceArg, dotnetArg] = process.argv.slice(2);
-assert.ok(["prepare", "amend-catalog", "pilot", "continue", "status"].includes(mode));
+assert.ok(["prepare", "amend-catalog", "amend-idempotency", "pilot", "continue", "status"].includes(mode));
 assert.ok(workspace);
 const root = resolve(workspace),
   profile = join(root, "profile"),
@@ -311,16 +311,52 @@ if (mode === "amend-catalog") {
   console.log(JSON.stringify({ state: "CATALOG_RECOVERY_PREREGISTERED", ...a }));
   process.exit(0);
 }
+const keyAmendmentFile = "idempotency-amendment.json",
+  keyAmendmentPath = join(root, keyAmendmentFile);
+async function verifyIdempotencyCorrection(catalog) {
+  const current = await verifyCatalogCorrection();
+  assert.deepEqual({ ...current, operatorHash: catalog.operatorHash }, catalog);
+  const pilot = await json(join(root, "pilot-result.json"));
+  assert.equal(pilot.groupId, groupId);
+  assert.equal(pilot.report.observedCells, 4);
+  const proofFile = join(root, "idempotency-failure-proof.json"),
+    proof = await json(proofFile);
+  assert.equal(proof.error, "Shared LLM idempotency key already used; reconcile or retrieve its receipt");
+  assert.equal(proof.group.id, groupId);
+  assert.equal(proof.group.llm.requests, pilot.group.llm.requests);
+  assert.equal(proof.group.native.actualPasses, pilot.group.native.actualPasses);
+  return {
+    groupId,
+    protocolHash: benchmarkProtocolHash,
+    priorCatalogAmendmentSha: await sha(amendmentPath),
+    failureProofSha: await sha(proofFile),
+    pilotSha: await sha(join(root, "pilot-result.json")),
+    operatorHash: current.operatorHash,
+    change:
+      "Preserve task-01 settled role keys; scope subsequent role keys by frozen task ID; no semantic prompt/evidence/budget change",
+  };
+}
 let manifest = frozenManifest;
 if (existsSync(amendmentPath) && mode !== "status") {
   const a = await json(amendmentPath);
-  assert.deepEqual(a, await verifyCatalogCorrection());
-  manifest = {
-    ...frozenManifest,
-    operatorHash: a.operatorHash,
-    templateBin: a.templateBin,
-    inventory: a.inventory,
-  };
+  let operatorHash = a.operatorHash;
+  if (mode === "amend-idempotency") {
+    assert.ok(!existsSync(keyAmendmentPath));
+    const g = await sharedBudgetStatus(runs, groupId);
+    const proof = await json(join(root, "idempotency-failure-proof.json"));
+    assert.deepEqual(g.native, proof.group.native);
+    assert.deepEqual(g.llm, proof.group.llm);
+    const fix = await verifyIdempotencyCorrection(a);
+    await put(keyAmendmentFile, fix);
+    console.log(JSON.stringify({ state: "IDEMPOTENCY_RECOVERY_PREREGISTERED", ...fix }));
+    process.exit(0);
+  }
+  if (existsSync(keyAmendmentPath)) {
+    const fix = await json(keyAmendmentPath);
+    assert.deepEqual(fix, await verifyIdempotencyCorrection(a));
+    operatorHash = fix.operatorHash;
+  } else assert.deepEqual(a, await verifyCatalogCorrection());
+  manifest = { ...frozenManifest, operatorHash, templateBin: a.templateBin, inventory: a.inventory };
 }
 if (mode === "status") {
   let group = null;
@@ -392,7 +428,11 @@ function roleReceipt(report, role) {
     requestKey: report.accounting.request_key,
   };
 }
-async function callRole(task, campaign, role, key, observations, previousDecisionKey) {
+function scopedRoleKey(task, key) {
+  return task.id === benchmarkTasks[0].id ? key : `${task.id}:${key}`;
+}
+async function callRole(task, campaign, role, logicalKey, observations, previousDecisionKey) {
+  const key = scopedRoleKey(task, logicalKey);
   const existing = (await listResearchRoleReports(runs, campaign)).filter((x) => x.report.key === key);
   if (existing.length > 1) throw Error("Duplicate role report");
   if (existing.length === 1) return existing[0].report;
@@ -402,7 +442,7 @@ async function callRole(task, campaign, role, key, observations, previousDecisio
     candidates: benchmarkCandidates(task).map(({ timeframe, ...x }) => x),
     priorIds: [...benchmarkPriorEvidenceIds],
     measurements: observations.map((o) => ({ candidateId: o.candidateId, experimentId: o.experimentId })),
-    ...(previousDecisionKey ? { previousDecisionKey } : {}),
+    ...(previousDecisionKey ? { previousDecisionKey: scopedRoleKey(task, previousDecisionKey) } : {}),
   };
   const evidenceIds = [...context.priorIds, ...context.measurements.map((m) => m.experimentId)];
   const input = {
@@ -538,8 +578,8 @@ async function runArm(task, arm, evaluate) {
           proposalReportHash: arcFingerprint(proposal),
           criticReportHash: arcFingerprint(critic),
           roleCampaignId: roleCampaign,
-          proposalKey: pKey,
-          criticKey: cKey,
+          proposalKey: proposal.key,
+          criticKey: critic.key,
         };
       }
       const o = await evalOne(candidate, "DISCOVERY", llmHypothesis);
