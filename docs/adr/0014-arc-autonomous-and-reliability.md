@@ -15,3 +15,7 @@ No real trading; no changes to historical experiments or acceptance gates.
 ## Implementation checkpoint
 
 See [technical report](../arc-autonomous-adr0014-report.md) and [TRACEABILITY 2.1](../requirements/TRACEABILITY.md) for completed scopes, TEST_ONLY boundaries, external dependencies and cross-review corrections.
+
+### CI portability follow-up
+
+Windows hosted runner reproduced a false-negative exact-path comparison in pinned OsData (CI 48330425749, job 148397109498). Commit 170b35b accepts the explicit configured root alias or its canonical path only for the exact derived suffix; realpath, exact candle/settings containment, engine identity and content fingerprints remain mandatory. A junction fixture tests the accepted root alias and refusal of an unconfigured alias. This does not relax market-data or ACCEPT evidence.
