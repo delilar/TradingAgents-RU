@@ -101,9 +101,11 @@ export async function loadAuditRun(root: string, run: string) {
     !(await developmentDataAllowed(root, meta.instrument, meta.from_date, meta.to_date))
   )
     throw Error("A completed, unsealed development backtest is required");
-  const [requestRaw, datasetRaw, marketRaw, provenanceRaw, configRaw, reportRaw] = await Promise.all(
-    names.map((name) => getExperimentArtifact(root, run, name)),
-  );
+  // Finish each database access before starting the next so a rejected audit
+  // never leaves work running against an archive the caller may remove.
+  const rawArtifacts = [];
+  for (const name of names) rawArtifacts.push(await getExperimentArtifact(root, run, name));
+  const [requestRaw, datasetRaw, marketRaw, provenanceRaw, configRaw, reportRaw] = rawArtifacts;
   const { spec, data, strategy } = z
     .object({ spec: parameters, data: datasetSchema, strategy: z.string() })
     .parse(requestRaw);
@@ -238,7 +240,8 @@ function auditRun(archive: AuditRun) {
 export async function auditExecutionPair(root: string, input: unknown) {
   const spec = inputSchema.parse(input);
   if (spec.base === spec.stress) throw Error("Two different archived runs are required");
-  const [base, stress] = await Promise.all([loadAuditRun(root, spec.base), loadAuditRun(root, spec.stress)]);
+  const base = await loadAuditRun(root, spec.base);
+  const stress = await loadAuditRun(root, spec.stress);
   if (base.identity !== stress.identity || stress.steps - base.steps !== spec.extra_slippage_steps)
     throw Error("Runs differ from the requested paired execution design");
   const report = {
