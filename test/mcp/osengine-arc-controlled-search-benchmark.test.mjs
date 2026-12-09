@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -10,15 +11,76 @@ const built = process.env.ARC_BENCHMARK_DIST
     )
   : new URL("../../dist/integrations/osengine/arc-controlled-search-benchmark.js", import.meta.url);
 const { runControlledSearchBenchmark } = await import(built);
+const { arcFingerprint } = await import(new URL("./arc-fingerprint.js", built));
+const digest = (value) => `sha256:${arcFingerprint(value)}`;
+
+// Reconstruct the envelope rather than trusting the stored resultHash or a
+// production helper which might repeat the same omission as the writer.
+function canonical(report) {
+  const { resultHash: _hash, runtime: _runtime, elapsedMs: _elapsed, results, summary, ...metadata } = report;
+  return {
+    ...metadata,
+    results: results.map(({ outcomes, ...task }) => ({
+      ...task,
+      outcomes: outcomes.map(({ elapsedMs: _elapsed, ...outcome }) => outcome),
+    })),
+    summary: summary.map(({ elapsedMs: _elapsed, ...row }) => row),
+  };
+}
+
+function verifyObservation(observation, task) {
+  const raw = task.corpus.find((row) => row.candidate === observation.candidate)[observation.window];
+  assert.deepEqual(
+    observation.returns,
+    raw.map((r) => r - observation.cost),
+  );
+  let equity = 1,
+    profit = 0,
+    loss = 0;
+  for (const r of observation.returns) {
+    const pnl = equity * r;
+    profit += Math.max(0, pnl);
+    loss += Math.max(0, -pnl);
+    equity *= 1 + r;
+  }
+  assert.equal(observation.gross_positive_cash_pnl, profit);
+  assert.equal(observation.gross_negative_cash_pnl_absolute, loss);
+  assert.equal(observation.profit_factor, loss === 0 ? null : profit / loss);
+  assert.equal(observation.net_profit, equity - 1);
+  assert.ok(Math.abs(profit - loss - observation.net_profit) < 1e-12);
+}
 
 test("E/F four-arm benchmark is isolated, deterministic, bounded, prior-only and explicitly TEST_ONLY", async () => {
   const report = await runControlledSearchBenchmark();
-  const replay = JSON.parse(
-    await readFile(new URL("../../docs/evidence/arc-controlled-search-ef-v1.json", import.meta.url), "utf8"),
+  const bytes = await readFile(
+    new URL("../../docs/evidence/arc-controlled-search-ef-v2.json", import.meta.url),
   );
-  assert.equal(report.protocol, "TEST_ONLY_ARC_EF_V1");
+  const replay = JSON.parse(bytes.toString("utf8"));
+  assert.equal(
+    createHash("sha256").update(bytes).digest("hex"),
+    "394d236c03090cc15d9912e4ab6f50de2fe58757eb07fc8d91883337a8fdfa33",
+  );
+  assert.equal(report.protocol, "TEST_ONLY_ARC_EF_V2");
   assert.equal(report.classification, "TEST_ONLY_NOT_NATIVE_NOT_REAL_LLM");
   assert.equal(report.resultHash, replay.resultHash, "replay must preserve all scientific/fixture evidence");
+  assert.equal(digest(canonical(report)), report.resultHash);
+  assert.equal(digest(canonical(replay)), replay.resultHash, "verify full archived content");
+  assert.deepEqual(
+    canonical(report),
+    canonical(replay),
+    "archive is the same scientific evidence, not just a matching stored string",
+  );
+  for (const task of replay.results) {
+    assert.equal(
+      digest({
+        specification: replay.specification,
+        task: task.task,
+        candidates: replay.candidates,
+        corpus: task.corpus,
+      }),
+      task.datasetFingerprint,
+    );
+  }
   assert.equal(report.independentTrialCount, null);
   assert.equal(report.permitsAdmission, false);
   assert.equal(report.permitsLiveTrading, false);
@@ -27,6 +89,22 @@ test("E/F four-arm benchmark is isolated, deterministic, bounded, prior-only and
 
   for (const task of report.results) {
     const [grid, random, arc, controlled] = task.outcomes;
+    assert.equal(task.corpus.length, 8);
+    assert.equal(
+      digest({
+        specification: report.specification,
+        task: task.task,
+        candidates: report.candidates,
+        corpus: task.corpus,
+      }),
+      task.datasetFingerprint,
+    );
+    for (const row of task.corpus) {
+      assert.equal(row.prior.length, 128);
+      assert.equal(row.discovery.length, task.task.regime === "TRADE_SCARCITY" ? 32 : 128);
+      assert.equal(row.development.length, 128);
+    }
+    for (const prior of task.prior) verifyObservation(prior, task);
     assert.equal(task.prior.length, 8);
     assert.ok(task.prior.every((observation) => observation.window === "prior"));
     assert.deepEqual(
@@ -61,6 +139,7 @@ test("E/F four-arm benchmark is isolated, deterministic, bounded, prior-only and
       assert.ok(outcome.observations.length >= 1 && outcome.observations.length <= 8);
       assert.equal(new Set(outcome.observations.map((o) => o.candidate)).size, outcome.observations.length);
       for (const obs of outcome.observations) {
+        verifyObservation(obs, task);
         assert.deepEqual(
           obs,
           grid.observations[obs.candidate],
@@ -99,6 +178,8 @@ test("E/F four-arm benchmark is isolated, deterministic, bounded, prior-only and
         assert.equal(outcome.development, null);
         assert.equal(outcome.stress, null);
       } else {
+        verifyObservation(outcome.development, task);
+        verifyObservation(outcome.stress, task);
         assert.equal(outcome.development.window, "development");
         assert.equal(outcome.stress.window, "development");
         assert.equal(outcome.development.dsr.status, "NOT_APPLICABLE");

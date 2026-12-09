@@ -54,6 +54,50 @@ type Arm = (typeof arms)[number];
 type Window = keyof typeof windows;
 type Task = { seed: number; regime: Regime };
 const tasks = seeds.flatMap((seed) => regimes.map((regime) => ({ seed, regime })));
+const protocol = "TEST_ONLY_ARC_EF_V2";
+const generator = {
+  lcgMultiplier: 1664525,
+  lcgIncrement: 1013904223,
+  modulus: 2 ** 32,
+  sharedSeedFactor: 1009,
+  sharedWindowFactor: 104729,
+  specificSeedFactor: 8191,
+  specificWindowFactor: 131071,
+  specificCandidateFactor: 65003,
+  windows: ["prior", "discovery", "development"] as const,
+  commonAndSpecificShockWidth: 0.02,
+  normalPeriods: 128,
+  scarcityDiscoveryPeriods: 32,
+  edgeCandidate: 5,
+  edgeMean: 0.004,
+  randomOrderSeedOffset: 973921,
+};
+const specification = {
+  protocol,
+  seeds,
+  regimes,
+  arms,
+  windows,
+  generator,
+  cap,
+  criteria,
+  baseCost,
+  stressCost,
+  equity: { initial: 1, reinvest: true },
+  profitFactor: "SUM_POSITIVE_CASH_PNL_DIV_ABS_SUM_NEGATIVE_CASH_PNL",
+  selection: "MAX_ELIGIBLE_COMPOUNDED_DISCOVERY_NET_TIES_LOWEST_CANDIDATE_INDEX",
+  baselineStopping: "EXHAUSTIVE_UNIQUE_DISCOVERY_CAP",
+  arcStopping: "MEASURED_CONSTRAINT_V2",
+  deterministicAnchor: 0,
+  controlledAnchor: "MAX_PRIOR_NET_PROFIT_TIES_LOWEST_EVIDENCE_ID",
+  controlledBudget: {
+    requests: 1,
+    tokens: 16384,
+    maxApiCost: 0.1,
+    completionTokens: 512,
+    tariff: fixtureTariff,
+  },
+};
 
 function required<T>(value: T | null | undefined): T {
   if (value == null) throw Error("Missing frozen fixture value");
@@ -63,24 +107,38 @@ function required<T>(value: T | null | undefined): T {
 function prng(seed: number) {
   let state = seed >>> 0;
   return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 2 ** 32;
+    state = (Math.imul(state, generator.lcgMultiplier) + generator.lcgIncrement) >>> 0;
+    return state / generator.modulus;
   };
 }
 
 function trace(task: Task, candidate: Candidate, window: Window) {
-  const w = (["prior", "discovery", "development"] as const).indexOf(window) + 1;
-  const count = window === "discovery" && task.regime === "TRADE_SCARCITY" ? 32 : 128;
+  const w = generator.windows.indexOf(window) + 1;
+  const count =
+    window === "discovery" && task.regime === "TRADE_SCARCITY"
+      ? generator.scarcityDiscoveryPeriods
+      : generator.normalPeriods;
   // Independent phase streams; the shared component deliberately correlates alternatives.
-  const shared = prng(task.seed * 1009 + w * 104729);
-  const specific = prng(task.seed * 8191 + w * 131071 + (candidate.index + 1) * 65003);
+  const shared = prng(task.seed * generator.sharedSeedFactor + w * generator.sharedWindowFactor);
+  const specific = prng(
+    task.seed * generator.specificSeedFactor +
+      w * generator.specificWindowFactor +
+      (candidate.index + 1) * generator.specificCandidateFactor,
+  );
   const mean =
-    candidate.index !== 5 || (task.regime !== "PERSISTENT_EDGE" && task.regime !== "REVERSAL")
+    candidate.index !== generator.edgeCandidate ||
+    (task.regime !== "PERSISTENT_EDGE" && task.regime !== "REVERSAL")
       ? 0
       : task.regime === "REVERSAL" && window === "development"
-        ? -0.004
-        : 0.004;
-  return Array.from({ length: count }, () => mean + (shared() - 0.5) * 0.02 + (specific() - 0.5) * 0.02);
+        ? -generator.edgeMean
+        : generator.edgeMean;
+  return Array.from(
+    { length: count },
+    () =>
+      mean +
+      (shared() - 0.5) * generator.commonAndSpecificShockWidth +
+      (specific() - 0.5) * generator.commonAndSpecificShockWidth,
+  );
 }
 
 function measure(task: Task, candidate: Candidate, window: Window, cost = baseCost) {
@@ -91,11 +149,12 @@ function measure(task: Task, candidate: Candidate, window: Window, cost = baseCo
     profit = 0,
     loss = 0;
   for (const r of returns) {
+    const cashPnl = equity * r;
     equity *= 1 + r;
     peak = Math.max(peak, equity);
     drawdown = Math.max(drawdown, (1 - equity / peak) * 100);
-    profit += Math.max(0, r);
-    loss += Math.max(0, -r);
+    profit += Math.max(0, cashPnl);
+    loss += Math.max(0, -cashPnl);
   }
   const metrics = {
     candidate: candidate.index,
@@ -104,6 +163,8 @@ function measure(task: Task, candidate: Candidate, window: Window, cost = baseCo
     closed_trades: returns.length,
     net_profit: equity - 1,
     max_drawdown_percent: drawdown,
+    gross_positive_cash_pnl: profit,
+    gross_negative_cash_pnl_absolute: loss,
     profit_factor: loss === 0 ? null : profit / loss,
   };
   const eligible =
@@ -131,7 +192,7 @@ function best(observations: readonly Observation[]) {
 }
 
 function shuffle(seed: number) {
-  const rng = prng(seed + 973921);
+  const rng = prng(seed + generator.randomOrderSeedOffset);
   const order = [...candidates];
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -149,14 +210,14 @@ function config(datasetFingerprint: string, controlled: boolean): ArcConfig {
     instruments: [...instrument],
     timeframes: ["Day"],
     protocol: {
-      id: "TEST_ONLY_ARC_EF_V1",
-      version: 1,
+      id: protocol,
+      version: 2,
       discovery: windows.discovery,
       development: windows.development,
       holdout: null,
       data_source: "TEST_ONLY_SYNTHETIC_RETURNS_NOT_MARKET",
       dataset_version: datasetFingerprint,
-      engine_version: "TEST_ONLY_SYNTHETIC_V1",
+      engine_version: "TEST_ONLY_SYNTHETIC_V2",
       commission_percent: 0.05,
       slippage_steps: 0,
       benchmark: "cash",
@@ -174,9 +235,9 @@ function config(datasetFingerprint: string, controlled: boolean): ArcConfig {
       maxIterations: cap,
       maxWallTimeHours: 1 / 60,
       maxHypothesisDepth: cap - 1,
-      maxLlmRequests: controlled ? 1 : 0,
-      maxTokens: controlled ? 16384 : 0,
-      maxApiCost: controlled ? 0.1 : 0,
+      maxLlmRequests: controlled ? specification.controlledBudget.requests : 0,
+      maxTokens: controlled ? specification.controlledBudget.tokens : 0,
+      maxApiCost: controlled ? specification.controlledBudget.maxApiCost : 0,
       maxConcurrentAgents: 1,
       maxConcurrentLlmRequests: 1,
       llmTariffs: controlled ? [fixtureTariff] : [],
@@ -283,9 +344,9 @@ async function controlledAnchor(runs: string, campaign: string) {
       tariffVersion: fixtureTariff.version,
       evidenceIds: candidates.map((c) => c.evidenceId),
       framingTokens: 64,
-      maxOutputTokens: 512,
-      maxReasoningTokens: 512,
-      maxCombinedCompletionTokens: 512,
+      maxOutputTokens: specification.controlledBudget.completionTokens,
+      maxReasoningTokens: specification.controlledBudget.completionTokens,
+      maxCombinedCompletionTokens: specification.controlledBudget.completionTokens,
     },
     async (body, signal) => {
       if (signal.aborted || body.response_format?.json_schema.strict !== true)
@@ -500,61 +561,75 @@ async function runArm(task: Task, prior: Observation[], datasetFingerprint: stri
   };
 }
 
+function taskCorpus(task: Task) {
+  return candidates.map((candidate) => ({
+    candidate: candidate.index,
+    prior: trace(task, candidate, "prior"),
+    discovery: trace(task, candidate, "discovery"),
+    development: trace(task, candidate, "development"),
+  }));
+}
+
 export async function runControlledSearchBenchmark() {
   const started = performance.now();
   const results: {
     task: Task;
     datasetFingerprint: string;
+    corpus: ReturnType<typeof taskCorpus>;
     prior: Observation[];
     outcomes: Awaited<ReturnType<typeof runArm>>[];
   }[] = [];
   for (const task of tasks) {
+    // Corpus includes exact raw traces of all windows/candidates. Only the host sees this
+    // structure; the policy arms receive the opaque fingerprint and prior evidence.
+    const corpus = taskCorpus(task);
+    const datasetFingerprint = `sha256:${arcFingerprint({ specification, task, candidates, corpus })}`;
     const prior = candidates.map((candidate) => measure(task, candidate, "prior"));
-    // Dataset identity is frozen from the generator inputs; the discovery selectors have
-    // no access to development results. Exact traces are reproduced from these fixed inputs.
-    const datasetFingerprint = `sha256:${arcFingerprint({ protocol: "TEST_ONLY_ARC_EF_V1", task, candidates })}`;
     const outcomes: Awaited<ReturnType<typeof runArm>>[] = [];
     for (const arm of arms) outcomes.push(await runArm(task, prior, datasetFingerprint, arm));
-    results.push({ task, datasetFingerprint, prior, outcomes });
+    results.push({ task, datasetFingerprint, corpus, prior, outcomes });
   }
+  const summary = arms.map((arm) => {
+    const outcomes = results.flatMap((task) => task.outcomes.filter((outcome) => outcome.arm === arm));
+    return {
+      arm,
+      tasks: outcomes.length,
+      discoveryPasses: outcomes.reduce((n, o) => n + o.observations.length, 0),
+      syntheticPasses: outcomes.reduce((n, o) => n + o.syntheticPasses, 0),
+      selections: outcomes.filter((o) => o.selection !== null).length,
+      eligibleDevelopment: outcomes.filter((o) => o.development?.eligible).length,
+      eligibleDevelopmentAndStress: outcomes.filter((o) => o.eligibleDevelopmentAndStress).length,
+      controlledRequests: outcomes.reduce((n, o) => n + o.llmRequests, 0),
+      controlledTokens: outcomes.reduce(
+        (n, o) => n + o.llmUsage.inputTokens + o.llmUsage.outputTokens + o.llmUsage.reasoningTokens,
+        0,
+      ),
+      simulatedCostMicros: outcomes.reduce((n, o) => n + o.simulatedCostMicros, 0),
+      paidCostMicros: 0,
+      nativeInvocations: 0,
+      elapsedMs: outcomes.reduce((n, o) => n + o.elapsedMs, 0),
+    };
+  });
   const deterministic = {
-    protocol: "TEST_ONLY_ARC_EF_V1",
+    protocol,
     classification: "TEST_ONLY_NOT_NATIVE_NOT_REAL_LLM",
     independentTrialCount: null,
     permitsAdmission: false,
     permitsLiveTrading: false,
+    specification,
     candidates,
     results: results.map(({ outcomes, ...task }) => ({
       ...task,
       outcomes: outcomes.map(({ elapsedMs: _elapsedMs, ...outcome }) => outcome),
     })),
+    summary: summary.map(({ elapsedMs: _elapsedMs, ...row }) => row),
   };
   return {
     ...deterministic,
     results,
+    summary,
     resultHash: `sha256:${arcFingerprint(deterministic)}`,
     runtime: { node: process.version, platform: process.platform, arch: process.arch },
-    summary: arms.map((arm) => {
-      const outcomes = results.flatMap((task) => task.outcomes.filter((outcome) => outcome.arm === arm));
-      return {
-        arm,
-        tasks: outcomes.length,
-        discoveryPasses: outcomes.reduce((n, o) => n + o.observations.length, 0),
-        syntheticPasses: outcomes.reduce((n, o) => n + o.syntheticPasses, 0),
-        selections: outcomes.filter((o) => o.selection !== null).length,
-        eligibleDevelopment: outcomes.filter((o) => o.development?.eligible).length,
-        eligibleDevelopmentAndStress: outcomes.filter((o) => o.eligibleDevelopmentAndStress).length,
-        controlledRequests: outcomes.reduce((n, o) => n + o.llmRequests, 0),
-        controlledTokens: outcomes.reduce(
-          (n, o) => n + o.llmUsage.inputTokens + o.llmUsage.outputTokens + o.llmUsage.reasoningTokens,
-          0,
-        ),
-        simulatedCostMicros: outcomes.reduce((n, o) => n + o.simulatedCostMicros, 0),
-        paidCostMicros: 0,
-        nativeInvocations: 0,
-        elapsedMs: outcomes.reduce((n, o) => n + o.elapsedMs, 0),
-      };
-    }),
     elapsedMs: performance.now() - started,
   };
 }
