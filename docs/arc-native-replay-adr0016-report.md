@@ -22,3 +22,9 @@ Benchmark: 12 paired synthetic tasks, common search limits, Grid/Random/ARC/cont
 ## G. Remaining boundaries
 
 Previous CI 48347527451 Windows/Linux passed; macOS cancelled, not a pass. Keep EXEC-SBER-50S WAITING_FOR_DATA, FINAL-REAL-01 WAITING_FOR_EVIDENCE, PA-REAL-01 WAITING_FOR_ACCEPT, MTF/Pair unverified, no real Holdout. PAPER-ENDURANCE-01 remains isolated and running; protocol SHA F4FA2E45BB205F64921281D6A8FBE3FABDEA6E6A96FD9BE9983A31E693037758 unchanged; read-only observed 5.01h. No production admission or certificate.
+
+## Regression checkpoint
+
+Source commit ea8e3ca98073a7c48436577cdc2b5312265ec405. Windows local: typecheck and lint 0 errors, build, 788 passed / 6 skipped / 0 failed of 794 tests, standalone compile and smoke passed. Windows EXE SHA256 69C4115ACED03061BD9D3CD9DF639302AF2727E17609E1AB354A30815D8C6A0B; packaged preflight accepts exact five-resource fixture and rejects missing or changed Alor. Lint warnings remain. Initial restricted local test attempt failed sandbox loopback/process access; full permitted local regression supersedes it.
+
+Separate GitHub CI branch `codex/arc-benchmark-ci-2026-12-09`, [run 48354852704](https://github.com/delilar/TradingAgents-RU/actions/runs/48354852704): Ubuntu completed successfully (765 passed / 29 skipped / 0 failed; lint/build/compile/smoke green). Windows hosted in progress and macOS queued at this checkpoint, so no new macOS completion is claimed. Publication scan: 772 tracked files, 76 immutable evidence/baseline files byte-identical to stage, 0 blocked paths, 0 credential pattern matches. Main unchanged.
