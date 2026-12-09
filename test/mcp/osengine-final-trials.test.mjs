@@ -370,7 +370,10 @@ test("ADR-0016 native replay is a recorded outcome, not independent return evide
     const after = await arcDb(runs, (db) =>
       db.prepare("SELECT body_hash FROM arc_statistical_trial WHERE archive_ref='late'").all(),
     );
-    assert.deepEqual(after, [{ body_hash: before }]);
+    assert.deepEqual(
+      after.map((row) => row.body_hash),
+      [before],
+    );
     const global = await deriveTrialEvidenceV3(runs, "RESEARCH", []);
     assert.equal(global.memberships.find((x) => x.archive_ref === "late").has_observations, false);
   }));
