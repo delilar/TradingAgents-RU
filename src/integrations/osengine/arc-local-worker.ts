@@ -14,9 +14,22 @@ export interface OwnedMember {
   startedMs: number;
 }
 
+export type OwnedCompile = (
+  args: readonly string[],
+  cwd: string,
+  env: Record<string, string | undefined>,
+  signal: AbortSignal,
+) => Promise<{ code: number; output: string }>;
+
 export interface LocalWorker {
   /** Only host code supplies the callback. The service and replacements remain in the kernel job. */
-  service?: (members: () => readonly OwnedMember[], signal: AbortSignal) => Promise<void>;
+  service?: (
+    members: () => readonly OwnedMember[],
+    signal: AbortSignal,
+    compile: OwnedCompile,
+  ) => Promise<void>;
+  /** Host-approved compiler. The guardian runs this exact executable under the same job. */
+  compilerExecutable?: string;
   onServiceClosed?: (jobEmpty: boolean) => Promise<void>;
   childEnv?: Record<string, string>;
   /** Keep verified native image files readable but non-writable until job closure. */
@@ -103,13 +116,22 @@ def run():
     if not spec['service']:
         checked(assign(job, w.HANDLE(-1)))
     stopping = threading.Event()
+    output_lock = threading.Lock()
+    def emit(value):
+        with output_lock:
+            print(json.dumps(value), flush=True)
+    # The reader must continuously detect EOF, even while the compiler executes.
     def parent_closed():
-        command = os.read(0, 1)
-        if spec['service'] and command == b'S':
-            stopping.set()
-        else:
+        for line in sys.stdin.buffer:
+            if line.strip() == b'S' and spec['service']:
+                stopping.set()
+            elif spec['service'] and spec.get('compilerExecutable') and not stopping.is_set():
+                command = json.loads(line)
+                threading.Thread(target=compile_owned, args=(command,), daemon=True).start()
+            else:
+                os._exit(125)
+        if not stopping.is_set():
             os._exit(125)
-    threading.Thread(target=parent_closed, daemon=True).start()
     seconds = (spec['deadline'] - time.time() * 1000) / 1000
     if seconds <= 0:
         return 124
@@ -122,6 +144,33 @@ def run():
     startup.wShowWindow = subprocess.SW_HIDE
     io = dict(cwd=spec['cwd'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
               close_fds=True, startupinfo=startup, env=spec.get('childEnv'))
+    def compile_owned(command):
+        # This trusted helper only launches the fixed compiler after assignment.
+        # Its child inherits the Job Object and consumes the shared CPU/commit limit.
+        compile_gate = """import json, subprocess, sys
+line = sys.stdin.buffer.readline()
+if line:
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = subprocess.SW_HIDE
+    sys.exit(subprocess.run(json.loads(line), stdin=subprocess.DEVNULL, startupinfo=si).returncode)
+"""
+        try:
+            proc = subprocess.Popen([sys.executable, '-I', '-S', '-c', compile_gate],
+                cwd=command['cwd'], env=command['env'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, close_fds=True, startupinfo=startup)
+            try:
+                checked(assign(job, proc._handle))
+                proc.stdin.write(json.dumps([spec['compilerExecutable'], *command['args']]).encode() + bytes([10]))
+            finally:
+                proc.stdin.close()
+            captured = proc.stdout.read(100000)
+            while proc.stdout.read(65536):
+                pass
+            emit(dict(compiler=command['id'], code=proc.wait(), output=captured.decode('utf8', errors='replace')))
+        except Exception:
+            os._exit(125)
+    threading.Thread(target=parent_closed, daemon=True).start()
     if spec['service']:
         import hashlib, msvcrt
         pin_files = []
@@ -163,13 +212,13 @@ if line:
                 raise RuntimeError('Owned service process tree exited')
             if members != previous or time.monotonic() - last_emit > 0.4:
                 last_emit = time.monotonic()
-                print(json.dumps(members), flush=True)
+                emit(members)
                 previous = members
             stopping.wait(0.075)
         checked(kernel('TerminateJobObject', w.BOOL, w.HANDLE, w.UINT)(job, 0))
         while image_members(job, spec['executable'])[0]:
             time.sleep(0.01)
-        print(json.dumps({'jobEmpty': True}), flush=True)
+        emit({'jobEmpty': True})
         return 0
     child = subprocess.Popen([spec['executable'], *spec['args']], stdin=subprocess.DEVNULL, **io)
     try:
@@ -219,7 +268,7 @@ export async function runLocalWorker(
         child.kill("SIGKILL");
         return;
       }
-      child.stdin.end("S");
+      child.stdin.end("S\n");
       fallback = setTimeout(() => child.kill("SIGKILL"), 1500);
     };
     const untilDeadline = () => {
@@ -239,10 +288,55 @@ export async function runLocalWorker(
     let started = false;
     let completed = false;
     let failure: unknown;
+    let requestId = 0;
+    let pending:
+      | {
+          id: number;
+          resolve: (result: { code: number; output: string }) => void;
+          reject: (error: unknown) => void;
+        }
+      | undefined;
+    const compile: OwnedCompile = async (args, cwd, env, caller) => {
+      caller.throwIfAborted();
+      if (
+        !worker.compilerExecutable ||
+        !isAbsolute(worker.compilerExecutable) ||
+        !isAbsolute(cwd) ||
+        pending ||
+        stopping ||
+        lifetime.signal.aborted
+      )
+        throw Error("Owned compiler unavailable");
+      caller.addEventListener("abort", stop, { once: true });
+      try {
+        const result = await new Promise<{ code: number; output: string }>((resolve, reject) => {
+          const id = ++requestId;
+          pending = { id, resolve, reject };
+          child.stdin.write(JSON.stringify({ id, args, cwd, env }) + "\n");
+        });
+        caller.throwIfAborted();
+        return result;
+      } finally {
+        caller.removeEventListener("abort", stop);
+      }
+    };
     const snapshots = createInterface({ input: child.stdout });
     snapshots.on("line", (line) => {
       try {
         const payload: unknown = JSON.parse(line);
+        if (typeof payload === "object" && payload !== null && "compiler" in payload) {
+          const result = z
+            .strictObject({
+              compiler: z.number().int(),
+              code: z.number().int(),
+              output: z.string().max(100000),
+            })
+            .parse(payload);
+          if (!pending || pending.id !== result.compiler) throw Error("Unexpected compiler response");
+          pending.resolve({ code: result.code, output: result.output });
+          pending = undefined;
+          return;
+        }
         if (z.object({ jobEmpty: z.literal(true) }).safeParse(payload).success) {
           jobEmpty = true;
           return;
@@ -257,6 +351,7 @@ export async function runLocalWorker(
             .service(
               () => (performance.now() - updatedAt < 1500 ? members : []),
               AbortSignal.any([signal, lifetime.signal]),
+              compile,
             )
             .then(() => {
               completed = true;
@@ -279,6 +374,7 @@ export async function runLocalWorker(
       clearTimeout(timer);
       clearTimeout(fallback);
       lifetime.abort(Error("Owned worker closed"));
+      pending?.reject(Error("Owned worker closed during compilation"));
       signal.removeEventListener("abort", stop);
       if (worker.onServiceClosed) {
         try {

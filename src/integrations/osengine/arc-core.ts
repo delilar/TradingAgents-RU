@@ -963,6 +963,19 @@ export async function transitionCampaign(
   return campaignStatus(runs, campaignId);
 }
 
+function completeSettledCampaign(db: DatabaseSync, campaignId: string) {
+  const hasVerdict = (verdict: string) =>
+    db
+      .prepare("SELECT 1 FROM arc_job WHERE campaign_id=? AND json_extract(result,'$.verdict')=?")
+      .get(campaignId, verdict);
+  const outcome = hasVerdict("ACCEPT")
+    ? "ACCEPTED_CANDIDATES_FOUND"
+    : hasVerdict("INVALID_EXPERIMENT")
+      ? "VALIDATION_UNAVAILABLE"
+      : "NO_ACCEPTED_CANDIDATES";
+  db.prepare("UPDATE arc_campaign SET state='COMPLETED',outcome=? WHERE id=?").run(outcome, campaignId);
+}
+
 /** Sequential durable dispatch. A crash preserves reservation and lock until external reconciliation. */
 export async function runCampaign(
   runs: string,
@@ -1011,24 +1024,7 @@ export async function runCampaign(
             markBudgetExhausted(db, campaignId, "NATIVE_STAGE_OR_AGGREGATE_LIMIT");
             return null;
           }
-          const accepted = db
-            .prepare(
-              "SELECT id FROM arc_job WHERE campaign_id=? AND json_extract(result,'$.verdict')='ACCEPT'",
-            )
-            .get(campaignId);
-          const technical = db
-            .prepare(
-              "SELECT id FROM arc_job WHERE campaign_id=? AND json_extract(result,'$.verdict')='INVALID_EXPERIMENT'",
-            )
-            .get(campaignId);
-          db.prepare("UPDATE arc_campaign SET state='COMPLETED',outcome=? WHERE id=?").run(
-            accepted
-              ? "ACCEPTED_CANDIDATES_FOUND"
-              : technical
-                ? "VALIDATION_UNAVAILABLE"
-                : "NO_ACCEPTED_CANDIDATES",
-            campaignId,
-          );
+          completeSettledCampaign(db, campaignId);
           return null;
         }
         const plan = arcPlan.parse(JSON.parse(String(row.body))),
@@ -1203,6 +1199,7 @@ export async function recoverCampaign(
   runs: string,
   campaignId: string,
   reconcile: (job: ArcJob) => Promise<ArcExecutionResult | null>,
+  options?: { completeIfSettled: boolean },
 ) {
   const pending = await arcDb(runs, (db) =>
     arcTransaction(db, () => {
@@ -1228,9 +1225,20 @@ export async function recoverCampaign(
       );
   }
   await arcDb(runs, (db) =>
-    db
-      .prepare("UPDATE arc_campaign SET state='PAUSED' WHERE id=? AND state IN ('RUNNING','PAUSING')")
-      .run(campaignId),
+    arcTransaction(db, () => {
+      db.prepare("UPDATE arc_campaign SET state='PAUSED' WHERE id=? AND state IN ('RUNNING','PAUSING')").run(
+        campaignId,
+      );
+      if (
+        options?.completeIfSettled &&
+        campaign(db, campaignId).state === "PAUSED" &&
+        !hasPendingLlm(db, campaignId) &&
+        db.prepare("SELECT 1 FROM arc_job WHERE campaign_id=? AND state='COMPLETED'").get(campaignId) &&
+        !db.prepare("SELECT 1 FROM arc_job WHERE campaign_id=? AND state!='COMPLETED'").get(campaignId)
+      ) {
+        completeSettledCampaign(db, campaignId);
+      }
+    }),
   );
   return campaignStatus(runs, campaignId);
 }

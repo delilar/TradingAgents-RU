@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { runLocalWorker } from "../../dist/integrations/osengine/arc-local-worker.js";
-import { withOwnedOsEngine } from "../../dist/integrations/osengine/arc-owned-osengine.js";
+import {
+  ownedBinFingerprint,
+  withOwnedOsEngine,
+} from "../../dist/integrations/osengine/arc-owned-osengine.js";
 
 const win = { skip: process.platform !== "win32" };
 const limits = { machineCpuPercent: 20, committedMemoryBytes: 512 * 1024 ** 2 };
@@ -236,15 +239,126 @@ test("refuses an active same-image incumbent even when the port is free", win, a
   }
 });
 
-test("owner loss closes the Windows job without using saved PIDs for cleanup", win, async (t) => {
+test("ADR-0016 controlled resource readiness and same-path reprovision retain history", win, async (t) => {
   const f = await fixture(t);
+  const assets = await realpath(await mkdtemp(join(tmpdir(), "arc-reference-")));
+  t.after(() => rm(assets, { force: true, recursive: true }));
+  await mkdir(join(assets, "Wiki"));
+  await mkdir(join(assets, "Images", "InstructionPosts"), { recursive: true });
+  const png = Buffer.alloc(24);
+  Buffer.from("89504E470D0A1A0A", "hex").copy(png);
+  png.write("IHDR", 12);
+  await writeFile(join(assets, "Images", "InstructionPosts", "GreenPostCollection.png"), png);
+  for (const [file, connector] of [
+    ["alor", "Alor"],
+    ["moex_iss", "MoexDataServer"],
+    ["qscalp", "QscalpMarketDepth"],
+    ["tinvest", "TInvest"],
+  ]) {
+    const fence = String.fromCharCode(96).repeat(3);
+    const refs = [
+      fence + "json",
+      JSON.stringify({ connector, collectedAt: "2026-01-01", source: "server_instance_get_securities" }),
+      fence,
+      fence + "jsonl",
+      '{"fixture":true}',
+      fence,
+    ].join("\n");
+    await writeFile(join(assets, "Wiki", file + "_securities.md"), refs);
+  }
+  const spec = { ...f.spec, controllerId: "adaptive_" + "1".repeat(32), resourceSourceBin: assets };
+  const run = (s) =>
+    withOwnedOsEngine(
+      s,
+      limits,
+      Date.now() + 30000,
+      new AbortController().signal,
+      async (session) => session.pid,
+    );
+  await cp(join(assets, "Images"), join(f.bin, "Images"), { recursive: true });
+  await cp(join(assets, "Wiki"), join(f.bin, "Wiki"), { recursive: true });
+  const template = join(assets, "seed");
+  await cp(f.bin, template, { recursive: true });
+  const digest = await ownedBinFingerprint(template);
+  // Original replay symptom. The remaining three files and PNG do not establish readiness.
+  await unlink(join(f.bin, "Wiki", "alor_securities.md"));
+  await assert.rejects(run(spec), /Alor.*resource target not found/);
+  await assert.rejects(readFile(join(f.root, "owned-attempt.json")), { code: "ENOENT" });
+  await cp(join(assets, "Wiki", "alor_securities.md"), join(f.bin, "Wiki", "alor_securities.md"));
+  await unlink(join(template, "Wiki", "alor_securities.md"));
+  await writeFile(join(f.root, "archive-keep"), "immutable fixture");
+  const next = { ...spec, reprovision: { templateBin: template, readyBinSha256: digest } };
+  await crashControlledOwner(t, f, spec, () =>
+    assert.rejects(run(next), /port occupied|occupied OsEngine image/),
+  );
+  const prior = await marker(join(f.root, "owned-attempt.json"));
+  await assert.rejects(run({ ...next, controllerId: "adaptive_" + "2".repeat(32) }), /different controller/);
+  await assert.rejects(
+    run({ ...next, reprovision: { ...next.reprovision, readyBinSha256: "0".repeat(64) } }),
+    /inventory/,
+  );
+  assert.equal((await marker(join(f.root, "owned-attempt.json"))).attempt, prior.attempt);
+  await assert.rejects(readFile(join(f.root, "owned-closed.json")), { code: "ENOENT" });
+  await run(next);
+  const retired = join(f.root, "owned-retired-" + prior.attempt);
+  assert.deepEqual(await marker(join(retired, "owned-attempt.json")), prior);
+  assert.notEqual((await marker(join(f.root, "owned-attempt.json"))).attempt, prior.attempt);
+  assert.notEqual(
+    await readFile(join(retired, "bin", "Engine", "McpSettings.txt"), "utf8"),
+    await readFile(join(f.bin, "Engine", "McpSettings.txt"), "utf8"),
+  );
+  assert.equal(await readFile(join(f.root, "archive-keep"), "utf8"), "immutable fixture");
+  assert.equal((await readdir(join(f.bin, "Wiki"))).length, 4);
+});
+
+test("ADR-0016 compiler and descendant share native job limits and close with service", win, async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "arc-compiler-")));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const py = python();
+  let spawned;
+  await runLocalWorker(
+    {
+      pythonExecutable: py,
+      executable: py,
+      compilerExecutable: py,
+      cwd: root,
+      args: ["-c", "import time;time.sleep(60)"],
+      service: async (_members, signal, compile) => {
+        // Native Win32 job queries return the limits of the calling process's job.
+        const script = [
+          "import ctypes as c,struct,subprocess,sys",
+          "from ctypes import wintypes as w",
+          "k=c.WinDLL('kernel32',use_last_error=True)",
+          "def info(which,n):",
+          " b=c.create_string_buffer(n); assert k.QueryInformationJobObject(None,which,b,n,None); return b.raw",
+          "rate=struct.unpack('II',info(15,8))[1]",
+          "raw=info(9,144); mem=int.from_bytes(raw[120:128], 'little')",
+          "p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)",
+          "print(rate,mem,p.pid)",
+        ].join("\n");
+        const result = await compile(["-c", script], root, { SystemRoot: process.env.SystemRoot }, signal);
+        assert.equal(result.code, 0, result.output);
+        const [rate, mem, pid] = result.output.trim().split(" ").map(Number);
+        spawned = pid;
+        assert.equal(rate, limits.machineCpuPercent * 100);
+        assert.equal(mem, limits.committedMemoryBytes);
+      },
+    },
+    limits,
+    Date.now() + 20000,
+    new AbortController().signal,
+  );
+  await dead(spawned);
+});
+
+async function crashControlledOwner(t, f, spec, beforeCrash) {
   const owner = spawn(
     process.execPath,
     [
       "--input-type=module",
       "-e",
       `import {withOwnedOsEngine} from ${JSON.stringify(new URL("../../dist/integrations/osengine/arc-owned-osengine.js", import.meta.url).href)};
-    await withOwnedOsEngine(${JSON.stringify(f.spec)},${JSON.stringify(limits)},Date.now()+30000,new AbortController().signal,async()=>new Promise(()=>{}));`,
+    await withOwnedOsEngine(${JSON.stringify(spec)},${JSON.stringify(limits)},Date.now()+30000,new AbortController().signal,async()=>new Promise(()=>{}));`,
     ],
     { stdio: "ignore", windowsHide: true },
   );
@@ -253,10 +367,16 @@ test("owner loss closes the Windows job without using saved PIDs for cleanup", w
   });
   await marker(join(f.root, "owned-ready.json"));
   const pids = await f.pids();
+  await beforeCrash?.();
   const closed = once(owner, "close");
   owner.kill();
   await closed;
   for (const pid of pids) await dead(pid);
+}
+
+test("owner loss closes the Windows job without using saved PIDs for cleanup", win, async (t) => {
+  const f = await fixture(t);
+  await crashControlledOwner(t, f, f.spec);
   await assert.rejects(
     f.run(async () => assert.fail()),
     /fresh empty Engine/,

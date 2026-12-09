@@ -12,7 +12,8 @@
     "tradingagents": "dist/cli/main.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "native/osengine/provision-native-resources.ps1"
   ],
   "scripts": {
     "ci:install": "npm ci --ignore-scripts && node node_modules/bun/install.js",

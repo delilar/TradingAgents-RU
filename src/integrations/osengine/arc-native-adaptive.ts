@@ -11,6 +11,7 @@ import {
   campaignStatus,
   createBudgetGroup,
   createLinkedCampaign,
+  recoverCampaign,
   sharedBudgetStatus,
   transitionCampaign,
 } from "./arc-core.js";
@@ -420,7 +421,9 @@ async function claimNativeAdaptive(runs: string, id: string) {
     arcTransaction(db, () =>
       db
         .prepare(
-          "UPDATE arc_native_adaptive SET state='RUNNING',driver=?,error=NULL WHERE id=? AND state IN ('READY','RUNNING') AND driver IS NULL",
+          `UPDATE arc_native_adaptive SET state='RUNNING',driver=?,error=NULL WHERE id=? AND state IN ('READY','RUNNING') AND driver IS NULL
+          AND NOT EXISTS (SELECT 1 FROM arc_job j JOIN arc_budget_member m ON m.campaign_id=j.campaign_id
+            WHERE m.group_id=arc_native_adaptive.id AND j.state IN ('RUNNING','UNCERTAIN'))`,
         )
         .run(driver, id),
     ),
@@ -441,7 +444,8 @@ async function driveNativeAdaptive(
   async function ready() {
     for (;;) {
       const c = await read(runs, id);
-      if (c.driver !== driver || c.state !== "PAUSED" || !claimed) return c;
+      if (c.driver !== driver) throw Error("Adaptive driver no longer owns claim");
+      if (c.state !== "PAUSED" || !claimed) return c;
       if (Date.now() >= Date.parse(c.spec.config.budget.deadlineUtc ?? ""))
         throw Error("Adaptive deadline expired while paused");
       await wait(250);
@@ -610,6 +614,8 @@ async function driveNativeAdaptive(
         throw Error("Uncertain native work requires reconciliation");
       const fresh = await ready();
       if (fresh.state !== "RUNNING") break;
+      if (before.state === "PAUSED" && before.jobs.every((job) => job.state === "QUEUED"))
+        await transitionCampaign(runs, member.id, "resume");
       if (before.state !== "COMPLETED") await dispatch(member.id, c.spec, input);
       const settled = await campaignStatus(runs, member.id);
       if (settled.state !== "COMPLETED") throw Error("Child not settled: " + settled.state);
@@ -681,6 +687,8 @@ async function driveNativeAdaptive(
       };
       await store(runs, (db) =>
         arcTransaction(db, () => {
+          if (!db.prepare("SELECT 1 FROM arc_native_adaptive WHERE id=? AND driver=?").get(id, driver))
+            throw Error("Adaptive driver lost claim during settlement");
           const r = db
             .prepare("SELECT result FROM arc_native_adaptive_step WHERE controller_id=? AND ordinal=?")
             .get(id, i);
@@ -720,13 +728,15 @@ async function driveNativeAdaptive(
     );
     throw error;
   } finally {
-    await store(runs, (db) =>
-      db
-        .prepare(
-          "UPDATE arc_native_adaptive SET driver=NULL,state=CASE WHEN state='RUNNING' THEN 'PAUSED' ELSE state END WHERE id=? AND driver=?",
-        )
-        .run(id, driver),
-    );
+    // A native driver owns the guardian until it has closed its kernel job.
+    if (!claimed)
+      await store(runs, (db) =>
+        db
+          .prepare(
+            "UPDATE arc_native_adaptive SET driver=NULL,state=CASE WHEN state='RUNNING' THEN 'PAUSED' ELSE state END WHERE id=? AND driver=?",
+          )
+          .run(id, driver),
+      );
   }
   return nativeAdaptiveStatus(runs, id);
 }
@@ -791,8 +801,22 @@ export async function runNativeAdaptive(env: NodeJS.ProcessEnv, runs: string, id
     }
   }, 250);
   try {
-    return await withOwnedOsEngine(
-      { ...e, mode: "IsTester", startupTimeoutMs: 25000 },
+    await withOwnedOsEngine(
+      {
+        ...e,
+        mode: "IsTester",
+        startupTimeoutMs: 25000,
+        controllerId: id,
+        ...(env.OSENGINE_ARC_RESOURCE_BIN ? { resourceSourceBin: env.OSENGINE_ARC_RESOURCE_BIN } : {}),
+        ...(env.OSENGINE_ARC_TEMPLATE_BIN || env.OSENGINE_ARC_READY_BIN_SHA256
+          ? {
+              reprovision: {
+                templateBin: env.OSENGINE_ARC_TEMPLATE_BIN ?? "",
+                readyBinSha256: env.OSENGINE_ARC_READY_BIN_SHA256 ?? "",
+              },
+            }
+          : {}),
+      },
       limits,
       Date.parse(c.spec.config.budget.deadlineUtc ?? ""),
       abort.signal,
@@ -804,6 +828,7 @@ export async function runNativeAdaptive(env: NodeJS.ProcessEnv, runs: string, id
             await session.attest();
             return runPinnedNativeArcGenerationCycle(session.env, runs, child, {
               signal: session.signal,
+              compile: session.compile,
               attest: () => session.attest(),
               verify: (status) => session.verifyTerminal(status),
             });
@@ -822,6 +847,7 @@ export async function runNativeAdaptive(env: NodeJS.ProcessEnv, runs: string, id
         .run(id, claim),
     );
   }
+  return nativeAdaptiveStatus(runs, id);
 }
 export async function hasNativeAdaptiveChild(runs: string, campaign: string) {
   return store(
@@ -852,21 +878,72 @@ export async function recoverNativeAdaptive(runs: string, id: string) {
       if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
     }
   }
-  const linked = await store(runs, (db) =>
-    db.prepare("SELECT campaign_id FROM arc_budget_member WHERE group_id=?").all(id),
+  const driver = JSON.stringify({ token: randomUUID(), pid: process.pid });
+  const claimed = await store(runs, (db) =>
+    db
+      .prepare(
+        "UPDATE arc_native_adaptive SET driver=?,state='RECONCILIATION_REQUIRED' WHERE id=? AND driver IS ? AND state=?",
+      )
+      .run(driver, id, c.driver ?? null, c.state),
   );
-  for (const row of linked) {
-    const child = await campaignStatus(runs, String(row.campaign_id));
-    if (child.jobs.some((j) => ["RUNNING", "UNCERTAIN"].includes(String(j.state))))
-      throw Error("Reconcile uncertain child before adaptive recovery");
+  if (claimed.changes !== 1) throw Error("Adaptive recovery raced another driver");
+  let complete = false;
+  try {
+    const linked = await store(runs, (db) =>
+      db
+        .prepare(
+          "SELECT campaign_id FROM arc_budget_member WHERE group_id=? AND role='research' AND logical_key GLOB 'iteration-[0-9]*'",
+        )
+        .all(id),
+    );
+    for (const row of linked) {
+      const child = await campaignStatus(runs, String(row.campaign_id));
+      if (
+        (!child.jobs.length && child.state === "DRAFT") ||
+        (child.jobs.length === 1 && child.jobs[0]?.state === "COMPLETED" && child.state === "COMPLETED") ||
+        (child.jobs.length === 1 &&
+          child.jobs[0]?.state === "QUEUED" &&
+          ["READY", "RUNNING", "PAUSED"].includes(child.state))
+      )
+        continue;
+      if (child.jobs.length !== 1 || !["RUNNING", "PAUSING", "PAUSED"].includes(child.state))
+        throw Error("Reconcile unexpected adaptive child state");
+      const settled = await recoverCampaign(
+        runs,
+        child.id,
+        async (job) => {
+          if (job.plan.kind !== "generation_cycle") throw Error("Unexpected adaptive job kind");
+          const matches = await store(runs, (db) => {
+            if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_report'").get())
+              return [];
+            return db
+              .prepare(`SELECT id FROM agent_report WHERE json_extract(body,'$.arc_owner.jobId')=?
+            AND json_extract(body,'$.arc_owner.campaignId')=? LIMIT 2`)
+              .all(job.id, child.id);
+          });
+          if (matches.length !== 1) return null;
+          // Invalid or incomplete evidence leaves the existing reservation uncertain.
+          return reconcileArcGenerationCycle(runs, job.plan, String(matches[0]!.id), job.id).catch(
+            () => null,
+          );
+        },
+        { completeIfSettled: true },
+      );
+      if (settled.state !== "COMPLETED") throw Error("Reconcile uncertain child before adaptive recovery");
+    }
+    complete = true;
+  } finally {
+    await store(runs, (db) =>
+      db
+        .prepare(`UPDATE arc_native_adaptive SET driver=NULL,
+      state=CASE WHEN state='CANCELLED' THEN state ELSE ? END,error=? WHERE id=? AND driver=?`)
+        .run(
+          complete ? "PAUSED" : "RECONCILIATION_REQUIRED",
+          complete ? null : "Unverified child work; reservation retained",
+          id,
+          driver,
+        ),
+    );
   }
-  await store(runs, (db) =>
-    arcTransaction(db, () => {
-      const row = db.prepare("SELECT driver,state FROM arc_native_adaptive WHERE id=?").get(id);
-      if (!row || row.driver !== c.driver || row.state !== c.state)
-        throw Error("Adaptive recovery raced another driver");
-      db.prepare("UPDATE arc_native_adaptive SET driver=NULL,state='PAUSED',error=NULL WHERE id=?").run(id);
-    }),
-  );
   return nativeAdaptiveStatus(runs, id);
 }

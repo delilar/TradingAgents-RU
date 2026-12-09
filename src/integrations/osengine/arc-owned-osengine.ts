@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -12,6 +26,7 @@ import { type ArcExecutionResult, type ArcJob, isolatedArcExecutor } from "./arc
 import {
   type LocalWorker,
   type localWorkerLimits,
+  type OwnedCompile,
   type OwnedMember,
   runLocalWorker,
 } from "./arc-local-worker.js";
@@ -29,6 +44,12 @@ const specSchema = z.strictObject({
   dllSha256: digest,
   mode: modeSchema,
   startupTimeoutMs: z.number().int().min(100).max(300_000),
+  controllerId: z
+    .string()
+    .regex(/^adaptive_[0-9a-f]{32}$/)
+    .optional(),
+  resourceSourceBin: absolutePath.optional(),
+  reprovision: z.strictObject({ templateBin: absolutePath, readyBinSha256: digest }).optional(),
 });
 export type OwnedOsEngineSpec = z.infer<typeof specSchema>;
 
@@ -41,6 +62,7 @@ interface Attestation {
 export interface OwnedOsEngineSession extends Attestation {
   env: NodeJS.ProcessEnv;
   signal: AbortSignal;
+  compile: OwnedCompile;
   attest(expectedMode?: Mode): Promise<Attestation>;
   /** Verify terminal_get_status read on the caller's current MCP session before a write. */
   verifyTerminal(status: unknown, expectedMode?: Mode): Attestation;
@@ -192,6 +214,157 @@ def inspect():
 print(inspect())
 `;
 
+function missing(error: unknown) {
+  return (error as NodeJS.ErrnoException).code === "ENOENT";
+}
+
+async function checkHostFree(spec: OwnedOsEngineSpec, exe: string, signal: AbortSignal) {
+  const { stdout } = await promisify(execFile)(
+    spec.pythonExecutable,
+    ["-I", "-S", "-c", inspectHost, exe, String(spec.port)],
+    { windowsHide: true, signal: AbortSignal.any([signal, AbortSignal.timeout(spec.startupTimeoutMs)]) },
+  );
+  if (stdout.trim() === "PORT_UNAVAILABLE") throw Error("Dedicated port occupied or unavailable");
+  if (stdout.trim() !== "FREE") throw Error("Unknown or occupied OsEngine image");
+}
+
+const provisioner = fileURLToPath(
+  new URL("../../../native/osengine/provision-native-resources.ps1", import.meta.url),
+);
+async function resources(bin: string, source: string, check: boolean, signal: AbortSignal) {
+  await promisify(execFile)(
+    "pwsh.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-File",
+      provisioner,
+      "-SourceBin",
+      source,
+      "-EngineBin",
+      bin,
+      ...(check ? ["-Check"] : []),
+    ],
+    { windowsHide: true, signal },
+  );
+}
+
+/** Reviewed inventory includes empty directories, slash-normalized names and every file digest. */
+export async function ownedBinFingerprint(bin: string) {
+  await assertPrivateTree(bin);
+  const entries: [string, string | null][] = [];
+  async function walk(dir: string) {
+    for (const name of (await readdir(dir)).sort()) {
+      const path = join(dir, name),
+        key = relative(bin, path).split(sep).join("/");
+      if ((await lstat(path)).isDirectory()) {
+        entries.push([key, null]);
+        await walk(path);
+      } else entries.push([key, await sha(path)]);
+    }
+  }
+  await walk(bin);
+  return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+}
+
+async function prepareProfile(spec: OwnedOsEngineSpec, signal: AbortSignal) {
+  const root = spec.profileRoot,
+    bin = join(root, "bin");
+  const marker = join(root, "owned-attempt.json"),
+    lock = join(root, "owned-rotation.json");
+  if (
+    await lstat(lock).then(
+      () => true,
+      (error) => {
+        if (!missing(error)) throw error;
+        return false;
+      },
+    )
+  )
+    throw Error("Interrupted profile rotation requires operator reconciliation");
+  const prior = await readFile(marker, "utf8").catch((error) => {
+    if (!missing(error)) throw error;
+    return null;
+  });
+  if (prior === null || !spec.reprovision) {
+    if (spec.controllerId) await resources(bin, spec.resourceSourceBin ?? bin, true, signal);
+    return;
+  }
+  const record = z
+    .object({
+      version: z.literal(2),
+      attempt: z.uuid(),
+      controllerId: z.string(),
+      port: z.number(),
+      exeSha256: digest,
+      dllSha256: digest,
+      mode: modeSchema,
+    })
+    .parse(JSON.parse(prior));
+  if (
+    !spec.controllerId ||
+    record.controllerId !== spec.controllerId ||
+    record.port !== spec.port ||
+    record.exeSha256 !== spec.exeSha256 ||
+    record.dllSha256 !== spec.dllSha256 ||
+    record.mode !== spec.mode
+  )
+    throw Error("Spent profile belongs to a different controller, mode, port or engine");
+  const template = await realpath(spec.reprovision.templateBin);
+  const outside = (a: string, b: string) => {
+    const r = relative(a, b);
+    return isAbsolute(r) || r === ".." || r.startsWith(".." + sep);
+  };
+  if (!outside(root, template) || !outside(template, root))
+    throw Error("Recovery requires a separate clean template");
+  await assertPrivateTree(template);
+  if ((await readdir(join(template, "Engine"))).length)
+    throw Error("Recovery template contains prior Engine settings");
+  await checkHostFree(spec, join(bin, "OsEngine.exe"), signal);
+  // Stage before changing any live path. The parent archive and frozen evidence remain in place.
+  const staging = await mkdtemp(join(root, "owned-stage-")),
+    next = join(staging, "bin");
+  let rotating = false;
+  try {
+    await cp(template, next, { recursive: true, force: false, errorOnExist: true });
+    await resources(next, spec.resourceSourceBin ?? template, false, signal);
+    if (
+      (await ownedBinFingerprint(next)) !== spec.reprovision.readyBinSha256 ||
+      (await sha(join(next, "OsEngine.exe"))) !== spec.exeSha256 ||
+      (await sha(join(next, "OsEngine.dll"))) !== spec.dllSha256
+    )
+      throw Error("Fresh profile inventory or engine pin mismatch");
+    for (const dir of ["Engine", "Data", "Custom/Robots"]) {
+      if (!(await lstat(join(next, dir))).isDirectory()) throw Error("Fresh profile directory missing");
+    }
+    signal.throwIfAborted();
+    // Once rotation begins a crash deliberately leaves this exclusive sentinel in place.
+    await writeFile(lock, JSON.stringify({ controllerId: spec.controllerId, retired: record.attempt }), {
+      flag: "wx",
+    });
+    rotating = true;
+    if ((await readFile(marker, "utf8")) !== prior) throw Error("Spent profile claim changed during staging");
+    await checkHostFree(spec, join(bin, "OsEngine.exe"), signal);
+    const retired = join(root, "owned-retired-" + record.attempt);
+    await mkdir(retired);
+    for (const name of ["bin", "user", "owned-ready.json", "owned-closed.json", "owned-attempt.json"]) {
+      try {
+        await rename(join(root, name), join(retired, name));
+      } catch (error) {
+        if (!missing(error) || ["bin", "owned-attempt.json"].includes(name)) throw error;
+      }
+    }
+    await rename(next, bin);
+    await rmdir(staging);
+    await unlink(lock);
+  } catch (error) {
+    // Only an unpublished directory exclusively created by mkdtemp is disposable.
+    if (!rotating && /^owned-stage-[a-zA-Z0-9]+$/.test(relative(root, await realpath(staging))))
+      await rm(staging, { recursive: true });
+    throw error;
+  }
+}
+
 async function describeService(
   spec: OwnedOsEngineSpec,
   signal: AbortSignal,
@@ -205,9 +378,10 @@ async function describeService(
     engine = join(bin, "Engine"),
     exe = join(bin, "OsEngine.exe"),
     dll = join(bin, "OsEngine.dll");
-  await assertPrivateTree(bin);
   if (relative(resolve(root), await realpath(root)) !== "")
     throw Error("Owned profile root must be canonical");
+  await assertPrivateTree(bin);
+  await prepareProfile(spec, signal);
   if ((await sha(exe)) !== spec.exeSha256 || (await sha(dll)) !== spec.dllSha256)
     throw Error("Owned OsEngine executable or DLL pin mismatch");
   const data = await realpath(join(bin, "Data")),
@@ -216,17 +390,12 @@ async function describeService(
   if ((await readdir(engine)).length !== 0)
     throw Error("Owned profile requires a fresh empty Engine directory");
   const systemRoot = absolutePath.parse(process.env.SystemRoot);
-  const { stdout } = await promisify(execFile)(
-    spec.pythonExecutable,
-    ["-I", "-S", "-c", inspectHost, exe, String(spec.port)],
-    { windowsHide: true, signal: AbortSignal.any([signal, AbortSignal.timeout(spec.startupTimeoutMs)]) },
-  );
-  if (stdout.trim() === "PORT_UNAVAILABLE") throw Error("Dedicated port occupied or unavailable");
-  if (stdout.trim() !== "FREE") throw Error("Unknown or occupied OsEngine image");
+  await checkHostFree(spec, exe, signal);
   const attempt = randomUUID(),
     marker = join(root, "owned-attempt.json");
   const record = {
-    version: 1,
+    version: spec.controllerId ? 2 : 1,
+    ...(spec.controllerId ? { controllerId: spec.controllerId } : {}),
     attempt,
     port: spec.port,
     mode: spec.mode,
@@ -274,6 +443,7 @@ async function describeService(
   return {
     pythonExecutable: spec.pythonExecutable,
     executable: exe,
+    compilerExecutable: dotnet,
     args: [spec.mode === "IsTester" ? "-tester" : "-optimizer"],
     cwd: bin,
     childEnv,
@@ -288,7 +458,7 @@ async function describeService(
         { flag: "wx" },
       );
     },
-    service: async (members, lifetime) => {
+    service: async (members, lifetime, compile) => {
       const active = AbortSignal.any([signal, lifetime]);
       const startup = AbortSignal.any([active, AbortSignal.timeout(spec.startupTimeoutMs)]);
       let initial: Attestation;
@@ -318,6 +488,7 @@ async function describeService(
         ...initial,
         env,
         signal: active,
+        compile,
         verifyTerminal: (status, expected) => verifyTerminal(status, spec.port, members, expected, active),
         attest: (expected) => inspectTerminal(key, spec.port, members, expected, active, false),
       });

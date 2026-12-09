@@ -13,6 +13,7 @@ import {
   runCampaign,
 } from "./arc-core.js";
 import { arcFingerprint } from "./arc-fingerprint.js";
+import type { OwnedCompile } from "./arc-local-worker.js";
 import { bindOwnedNativeGuard } from "./arc-owned-guard.js";
 import { arcDb, hasArcGenerationCycle } from "./arc-storage.js";
 
@@ -459,7 +460,12 @@ export async function runPinnedNativeArcGenerationCycle(
   env: NodeJS.ProcessEnv,
   runs: string,
   campaignId: string,
-  ownership?: { signal: AbortSignal; attest: () => Promise<unknown>; verify: (status: unknown) => unknown },
+  ownership?: {
+    signal: AbortSignal;
+    attest: () => Promise<unknown>;
+    verify: (status: unknown) => unknown;
+    compile?: OwnedCompile;
+  },
 ) {
   ownership?.signal.throwIfAborted();
   await ownership?.attest();
@@ -521,7 +527,9 @@ export async function runPinnedNativeArcGenerationCycle(
       : job.signal;
     signal?.throwIfAborted();
     await ownership?.attest();
-    const release = ownership ? bindOwnedNativeGuard(env, ownership.attest, ownership.verify) : undefined;
+    const release = ownership
+      ? bindOwnedNativeGuard(env, ownership.attest, ownership.verify, ownership.compile)
+      : undefined;
     try {
       const result = await runGenerationWorkflow(env, workflow, runs, signal, {
         ...pins,

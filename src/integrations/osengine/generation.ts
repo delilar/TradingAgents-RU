@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
+import type { OwnedCompile } from "./arc-local-worker.js";
+import { ownedCompiler } from "./arc-owned-guard.js";
 import {
   type Declaration,
   declarationCSharp,
@@ -95,6 +97,10 @@ const manifestSchema = z.object({
 });
 
 export async function loadGeneratedStrategy(root: string, id: string) {
+  return verifiedGeneratedStrategy(root, id);
+}
+
+async function verifiedGeneratedStrategy(root: string, id: string, restoreDirectory?: string) {
   generatedId.parse(id);
   const registry = await realpath(join(dirname(root), "generated-strategies"));
   const folder = await realpath(join(registry, id));
@@ -131,6 +137,15 @@ export async function loadGeneratedStrategy(root: string, id: string) {
   )
     throw new Error("Generated source differs from the supported deterministic template");
   if (manifest.status === "registered") {
+    // The isolated bin may have been reprovisioned. Restore only the exact persisted
+    // destination from the byte-verified deterministic source, never overwrite a file.
+    if (
+      restoreDirectory &&
+      manifest.registered_file === join(restoreDirectory, manifest.class_name + ".cs") &&
+      basename(restoreDirectory).toLowerCase() === "robots" &&
+      basename(dirname(restoreDirectory)).toLowerCase() === "custom"
+    )
+      await immutable(manifest.registered_file, source);
     if (
       !manifest.registered_file ||
       !isAbsolute(manifest.registered_file) ||
@@ -303,7 +318,8 @@ export async function runGeneration(
   );
   for (const d of ["tmp", "profile", "profile/AppData/Roaming", "profile/AppData/Local"])
     await mkdir(join(buildFolder, d), { recursive: true });
-  const compile = await build(sdk, buildFolder, signal);
+  const compiler = ownedCompiler(env);
+  const compile = await build(sdk, buildFolder, signal, compiler);
   await writeFile(join(buildFolder, "compile.log"), compile.output);
   try {
     await writeFile(join(folder, "compile.log"), compile.output, { flag: "wx" });
@@ -314,7 +330,14 @@ export async function runGeneration(
   if (sha(await readFile(sourceFile)) !== sha(source) || sha(await readFile(engine)) !== engineHash)
     throw Error("Generated source or pinned engine changed during compilation");
   const previous = await readFile(join(folder, "manifest.json"), "utf8").then(
-    () => loadGeneratedStrategy(root, id),
+    async () =>
+      verifiedGeneratedStrategy(
+        root,
+        id,
+        compiler && input.register
+          ? await realpath(absolute(env.OSENGINE_GENERATED_DIR, "OSENGINE_GENERATED_DIR"))
+          : undefined,
+      ),
     (error) => {
       if (error.code !== "ENOENT") throw error;
       return null;
@@ -373,62 +396,59 @@ function absolute(value: string | undefined, name: string) {
 }
 const xml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-function build(executable: string, cwd: string, signal?: AbortSignal) {
+function build(executable: string, cwd: string, signal?: AbortSignal, compile?: OwnedCompile) {
+  const args = [
+    "build",
+    "Generated.csproj",
+    "--configuration",
+    "Release",
+    "--verbosity",
+    "quiet",
+    "--disable-build-servers",
+    "-p:ImportDirectoryBuildProps=false",
+    "-p:ImportDirectoryBuildTargets=false",
+    "-p:ImportDirectoryPackagesProps=false",
+    "-p:RestoreConfigFile=NuGet.Config",
+  ];
+  const env = {
+    // Inherit only OS/runtime essentials. Broker tokens and ambient build/NuGet overrides
+    // must never reach the compiler subprocess.
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([key]) =>
+        [
+          "SYSTEMROOT",
+          "WINDIR",
+          "COMSPEC",
+          "PATH",
+          "PATHEXT",
+          "PROGRAMFILES",
+          "PROGRAMFILES(X86)",
+          "PROGRAMW6432",
+          "PROGRAMDATA",
+          "SYSTEMDRIVE",
+          "OS",
+          "PROCESSOR_ARCHITECTURE",
+          "NUMBER_OF_PROCESSORS",
+        ].includes(key.toUpperCase()),
+      ),
+    ),
+    USERPROFILE: join(cwd, "profile"),
+    APPDATA: join(cwd, "profile", "AppData", "Roaming"),
+    LOCALAPPDATA: join(cwd, "profile", "AppData", "Local"),
+    TEMP: join(cwd, "tmp"),
+    TMP: join(cwd, "tmp"),
+    NUGET_PACKAGES: join(cwd, "packages"),
+    DOTNET_CLI_HOME: join(cwd, "sdk-home"),
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+    DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
+    DOTNET_GENERATE_ASPNET_CERTIFICATE: "false",
+  };
+  if (compile) {
+    const timeout = AbortSignal.timeout(120000);
+    return compile(args, cwd, env, signal ? AbortSignal.any([timeout, signal]) : timeout);
+  }
   return new Promise<{ code: number; output: string }>((resolve, reject) => {
-    const child = spawn(
-      executable,
-      [
-        "build",
-        "Generated.csproj",
-        "--configuration",
-        "Release",
-        "--verbosity",
-        "quiet",
-        "--disable-build-servers",
-        "-p:ImportDirectoryBuildProps=false",
-        "-p:ImportDirectoryBuildTargets=false",
-        "-p:ImportDirectoryPackagesProps=false",
-        "-p:RestoreConfigFile=NuGet.Config",
-      ],
-      {
-        cwd,
-        windowsHide: true,
-        signal,
-        env: {
-          // Inherit only OS/runtime essentials. Broker tokens and ambient build/NuGet overrides
-          // must never reach the compiler subprocess.
-          ...Object.fromEntries(
-            Object.entries(process.env).filter(([key]) =>
-              [
-                "SYSTEMROOT",
-                "WINDIR",
-                "COMSPEC",
-                "PATH",
-                "PATHEXT",
-                "PROGRAMFILES",
-                "PROGRAMFILES(X86)",
-                "PROGRAMW6432",
-                "PROGRAMDATA",
-                "SYSTEMDRIVE",
-                "OS",
-                "PROCESSOR_ARCHITECTURE",
-                "NUMBER_OF_PROCESSORS",
-              ].includes(key.toUpperCase()),
-            ),
-          ),
-          USERPROFILE: join(cwd, "profile"),
-          APPDATA: join(cwd, "profile", "AppData", "Roaming"),
-          LOCALAPPDATA: join(cwd, "profile", "AppData", "Local"),
-          TEMP: join(cwd, "tmp"),
-          TMP: join(cwd, "tmp"),
-          NUGET_PACKAGES: join(cwd, "packages"),
-          DOTNET_CLI_HOME: join(cwd, "sdk-home"),
-          DOTNET_CLI_TELEMETRY_OPTOUT: "1",
-          DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
-          DOTNET_GENERATE_ASPNET_CERTIFICATE: "false",
-        },
-      },
-    );
+    const child = spawn(executable, args, { cwd, windowsHide: true, signal, env });
     let output = "";
     const append = (chunk: Buffer) => {
       if (output.length < 100_000) output += chunk.toString();

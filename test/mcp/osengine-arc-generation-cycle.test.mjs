@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +24,7 @@ import {
   nativeAdaptiveStatus,
   prepareNativeAdaptive,
   previewNativeAdaptive,
+  recoverNativeAdaptive,
   runTestOnlyNativeAdaptive,
   transitionNativeAdaptive,
 } from "../../dist/integrations/osengine/arc-native-adaptive.js";
@@ -530,7 +532,7 @@ for (const depth of [0, 2])
     },
   );
 
-test("ADR-0015 adaptive controller creates linked jobs lazily from settled measurements and pauses safely", async (t) => {
+async function adaptiveFixture(t) {
   const f = await fixture(t),
     cfg = structuredClone(f.cfg);
   cfg.name = "Adaptive TEST_ONLY";
@@ -565,6 +567,11 @@ test("ADR-0015 adaptive controller creates linked jobs lazily from settled measu
     extra_slippage_steps: 1,
     maxIterations: 3,
   };
+  return { f, spec };
+}
+
+test("ADR-0015 adaptive controller creates linked jobs lazily from settled measurements and pauses safely", async (t) => {
+  const { f, spec } = await adaptiveFixture(t);
   const plan = await previewNativeAdaptive(f.runs, spec);
   assert.equal(plan.classification, "TEST_ONLY");
   await assert.rejects(prepareNativeAdaptive(f.runs, spec, "f".repeat(64)), /changed/);
@@ -617,3 +624,95 @@ test("ADR-0015 adaptive controller creates linked jobs lazily from settled measu
   await assert.rejects(runTestOnlyNativeAdaptive(f.runs, campaign.id, invoke, 3), /not ready/);
   assert.equal(dispatched, 3);
 });
+
+for (const disposition of ["completed", "missing", "failed", "ambiguous", "changed"]) {
+  test("ADR-0016 offline adaptive recovery with " + disposition + " workflow receipt", async (t) => {
+    const { f, spec } = await adaptiveFixture(t);
+    const plan = await previewNativeAdaptive(f.runs, spec);
+    const campaign = await prepareNativeAdaptive(f.runs, spec, plan.preview_hash);
+    let attempts = 0;
+    await assert.rejects(
+      runTestOnlyNativeAdaptive(f.runs, campaign.id, async (w, j) => {
+        attempts++;
+        if (disposition === "missing") throw Error("Fixture owner lost before receipt");
+        if (disposition === "failed")
+          await saveWorkflowReport(f.runs, native("workflow", 20), {
+            arc_owner: { jobId: j.id, campaignId: j.campaignId },
+            failure: { status: "failed" },
+          });
+        else {
+          const wid = await measuredWorkflow(f.runs, w, j);
+          const db = new DatabaseSync(join(dirname(f.runs), "experiments.sqlite"));
+          try {
+            if (disposition === "ambiguous")
+              db.prepare(
+                "INSERT INTO agent_report SELECT ?,created_at,body FROM agent_report WHERE id=?",
+              ).run(native("workflow", 77), wid);
+            if (disposition === "changed")
+              db.prepare(
+                "UPDATE agent_report SET body=json_set(body,'$.plan.control.min_trades',99) WHERE id=?",
+              ).run(wid);
+          } finally {
+            db.close();
+          }
+        }
+        throw Error("Fixture owner lost after external operation");
+      }),
+    );
+    const pending = await nativeAdaptiveStatus(f.runs, campaign.id),
+      childId = pending.steps[0].campaign;
+    assert.equal(pending.state, "RECONCILIATION_REQUIRED");
+    const before = await campaignStatus(f.runs, childId);
+    assert.equal(before.jobs[0].state, "UNCERTAIN");
+    assert.equal(before.budget.reservedPasses, 12);
+    // A live or reused PID must block even a complete archive receipt.
+    const db = new DatabaseSync(join(dirname(f.runs), "experiments.sqlite"));
+    try {
+      db.prepare("UPDATE arc_native_adaptive SET driver=? WHERE id=?").run(
+        JSON.stringify({ pid: process.pid, token: "fixture" }),
+        campaign.id,
+      );
+      await assert.rejects(recoverNativeAdaptive(f.runs, campaign.id), /driver may still exist/);
+      const deadOwner = spawnSync(process.execPath, ["-e", ""], { windowsHide: true });
+      assert.equal(deadOwner.status, 0);
+      db.prepare("UPDATE arc_native_adaptive SET state='RUNNING',driver=? WHERE id=?").run(
+        JSON.stringify({ pid: deadOwner.pid, token: "lost-fixture" }),
+        campaign.id,
+      );
+      db.prepare("UPDATE arc_job SET state='RUNNING' WHERE id=?").run(before.jobs[0].id);
+      db.prepare("UPDATE arc_campaign SET state='RUNNING' WHERE id=?").run(childId);
+    } finally {
+      db.close();
+    }
+    if (disposition === "completed") {
+      const ready = await recoverNativeAdaptive(f.runs, campaign.id);
+      assert.equal(ready.state, "PAUSED");
+      assert.equal(ready.active_driver, false);
+      assert.equal((await campaignStatus(f.runs, childId)).state, "COMPLETED");
+      await recoverNativeAdaptive(f.runs, campaign.id);
+      await transitionNativeAdaptive(f.runs, campaign.id, "resume");
+      const done = await runTestOnlyNativeAdaptive(f.runs, campaign.id, () =>
+        assert.fail("repeated dispatch"),
+      );
+      assert.equal(done.steps[0].result.child, childId);
+      assert.equal(done.budget.used.passes, 12);
+    } else {
+      await assert.rejects(recoverNativeAdaptive(f.runs, campaign.id));
+      await assert.rejects(transitionNativeAdaptive(f.runs, campaign.id, "resume"));
+      const still = await campaignStatus(f.runs, childId);
+      assert.equal(still.jobs[0].state, "UNCERTAIN");
+      assert.equal(still.budget.reservedPasses, 12);
+      assert.equal(still.budget.reservedInvocations, 5);
+      const locked = new DatabaseSync(join(dirname(f.runs), "experiments.sqlite"));
+      try {
+        assert.equal(
+          locked.prepare("SELECT job_id FROM arc_resource WHERE name='osengine'").get().job_id,
+          still.jobs[0].id,
+        );
+      } finally {
+        locked.close();
+      }
+    }
+    assert.equal(attempts, 1);
+  });
+}
