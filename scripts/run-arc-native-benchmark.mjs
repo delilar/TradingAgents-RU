@@ -1,0 +1,582 @@
+// SPDX-License-Identifier: Apache-2.0
+// Host operator only. Existing official Codex, isolated OsEngine & ARC SQLite ledger.
+// Run: node scripts/run-arc-native-benchmark.mjs prepare|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import {
+  arcConfig,
+  campaignStatus,
+  createBudgetGroup,
+  createLinkedCampaign,
+  sharedBudgetStatus,
+} from "../dist/integrations/osengine/arc-core.js";
+import { arcFingerprint } from "../dist/integrations/osengine/arc-fingerprint.js";
+import {
+  nativeBenchmarkEvidenceCampaigns,
+  withNativeBenchmarkEvaluator,
+} from "../dist/integrations/osengine/arc-native-benchmark-execution.js";
+import {
+  benchmarkArms,
+  benchmarkCandidates,
+  benchmarkPriorEvidenceIds,
+  benchmarkProtocolHash,
+  benchmarkSettingsHashes,
+  benchmarkTasks,
+  chooseNextBenchmarkCandidate,
+  benchmarkSpecification as S,
+  selectBenchmarkWinner,
+  summarizeNativeBenchmark,
+} from "../dist/integrations/osengine/arc-native-benchmark-protocol.js";
+import { ownedBinFingerprint } from "../dist/integrations/osengine/arc-owned-osengine.js";
+import { arcDb } from "../dist/integrations/osengine/arc-storage.js";
+import { developmentDataAllowed } from "../dist/integrations/osengine/data-exposure.js";
+import { readPinnedOsDataSet } from "../dist/integrations/osengine/osdata.js";
+import { researchMemory } from "../dist/integrations/osengine/research-intelligence.js";
+import {
+  listResearchRoleReports,
+  runBenchmarkResearchRoleCodex,
+} from "../dist/integrations/osengine/research-role-workflow.js";
+
+const [mode, workspace, templateArg, resourceArg, dotnetArg] = process.argv.slice(2);
+assert.ok(["prepare", "pilot", "continue", "status"].includes(mode));
+assert.ok(workspace);
+const root = resolve(workspace),
+  profile = join(root, "profile"),
+  runs = join(root, "archive/osengine-runs");
+const sha = async (p) =>
+  createHash("sha256")
+    .update(await readFile(p))
+    .digest("hex");
+const json = async (p) => JSON.parse((await readFile(p, "utf8")).replace(/^\uFEFF/, ""));
+const put = async (name, value) =>
+  writeFile(join(root, name), `${JSON.stringify(value, null, 2)}\n`, { flag: "wx" });
+const exeSha256 = "f252ad08e4d255da1af63692f2a869af90e3ba7aba6f54dbed63f0fc8f2fb837";
+const dllSha256 = "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145";
+const port = 16859,
+  limit = { machineCpuPercent: 20, committedMemoryBytes: 2147483648 };
+const tariff = {
+  provider: "codex",
+  model: S.model,
+  modelVersion: S.modelVersion,
+  version: S.tariffVersion,
+  currency: "USD",
+  billingMode: "chatgpt_subscription",
+  inputMicrosPerMillion: 0,
+  outputMicrosPerMillion: 0,
+  reasoningMicrosPerMillion: 0,
+};
+function datasetPath(task, phase) {
+  const period = task[phase];
+  const set = `Set_TA_${task.ticker}_${period.from.replaceAll("-", "")}_${period.to.replaceAll("-", "")}`;
+  return join(profile, "bin/Data", set, task.ticker, "Day", `${task.ticker}.txt`);
+}
+function cfg(task, deadline, role = false) {
+  return arcConfig.parse({
+    name: `ADR0017 paired ${task.id}${role ? " roles" : ""}`,
+    request: "Frozen paired DEVELOPMENT benchmark of reviewed strategy candidates. No final admission.",
+    mode: "STRATEGY_DISCOVERY",
+    market: "MOEX",
+    instruments: [task.ticker],
+    timeframes: ["Day"],
+    protocol: {
+      id: `ADR0017-PAIR-${task.id}`,
+      version: 1,
+      discovery: { from: task.discovery.from, to: task.discovery.to },
+      development: { from: task.development.from, to: task.development.to },
+      holdout: null,
+      data_source: "Pinned local OsData TQBR",
+      dataset_version: "ADR0017 pinned paired daily corpus",
+      engine_version: `2.0.2.0+sha256:${dllSha256}`,
+      dataset_pins: [task.discovery, task.development].map((x) => ({
+        ticker: task.ticker,
+        timeframe: "Day",
+        from: x.from,
+        to: x.to,
+        dataset_version: x.datasetVersion,
+      })),
+      commission_percent: S.commissionPercent,
+      slippage_steps: S.slippageSteps,
+      benchmark: "cash",
+      min_closed_trades: S.criteria.minClosedTrades,
+      max_drawdown_percent: S.criteria.maxDrawdownPercent,
+      min_profit_factor: S.criteria.minProfitFactor,
+      require_sealed_holdout: false,
+      require_cost_stress: true,
+      multiple_testing_control: true,
+    },
+    budget: {
+      maxHypotheses: 11,
+      maxExperimentRuns: 11,
+      maxBacktestPasses: 11,
+      maxIterations: 11,
+      maxWallTimeHours: 2,
+      deadlineUtc: deadline,
+      maxHypothesisDepth: 0,
+      maxLlmRequests: role ? 17 : 0,
+      maxTokens: role ? 1700000 : 0,
+      maxApiCost: 0,
+      maxConcurrentLlmRequests: 1,
+      maxConcurrentAgents: 1,
+      llmTariffs: role ? [tariff] : [],
+    },
+    execution: { liveTradingEnabled: false, maxConcurrentOsEngineJobs: 1 },
+  });
+}
+const outcomeName = (task, arm) => `outcome-${task.id}-${arm}.json`;
+async function outcomes() {
+  const names = (await readdir(root)).filter((n) => /^outcome-task-.*\.json$/.test(n)).sort();
+  return Promise.all(names.map((n) => json(join(root, n))));
+}
+async function checkProfile(manifest, first) {
+  assert.equal(manifest.protocolHash, benchmarkProtocolHash);
+  assert.equal(await sha(join(root, "base182.sqlite")), manifest.baseSha);
+  assert.equal(await sha(join(profile, "bin/OsEngine.dll")), dllSha256);
+  assert.equal(await sha(join(profile, "bin/OsEngine.exe")), exeSha256);
+  assert.equal(await ownedBinFingerprint(manifest.templateBin), manifest.inventory);
+  if (first) assert.equal(await ownedBinFingerprint(join(profile, "bin")), manifest.inventory);
+  for (const [strategy, digest] of Object.entries(manifest.sourcePins))
+    assert.equal(`sha256:${await sha(join(root, "reviewed-sources", `${strategy}.cs`))}`, digest);
+  for (const task of benchmarkTasks)
+    for (const phase of ["discovery", "development"]) {
+      const pin = task[phase];
+      const path = datasetPath(task, phase);
+      const checked = await readPinnedOsDataSet(
+        {
+          OSENGINE_TESTER_ISOLATED: "1",
+          OSENGINE_LOCAL_DATA_DIR: join(profile, "bin/Data"),
+          OSENGINE_BINARY_FILE: join(profile, "bin/OsEngine.dll"),
+        },
+        { ticker: task.ticker, timeframe: "Day", from: pin.from, to: pin.to },
+        { path, version: pin.datasetVersion },
+      );
+      assert.ok(await developmentDataAllowed(runs, task.ticker, pin.from, pin.to));
+      assert.equal(checked.settings_sha256, manifest.dataSettings[`${task.ticker}-${phase}`]);
+    }
+}
+if (mode === "prepare") {
+  assert.ok(templateArg && resourceArg && dotnetArg);
+  const templateBin = resolve(templateArg),
+    resourceBin = resolve(resourceArg),
+    dotnetRoot = resolve(dotnetArg);
+  assert.equal(
+    await sha(join(root, "base182.sqlite")),
+    "5f3661ce6e5955d9a2d796074440863ad4d68201f7f878789533472fd5399e24",
+  );
+  assert.equal(await sha(join(root, "archive/experiments.sqlite")), await sha(join(root, "base182.sqlite")));
+  const inventory = await ownedBinFingerprint(templateBin);
+  assert.equal(await ownedBinFingerprint(join(profile, "bin")), inventory);
+  const sourcePins = await json(join(root, "source-pins.json")),
+    dataSettings = {};
+  for (const task of benchmarkTasks)
+    for (const phase of ["discovery", "development"]) {
+      const pin = task[phase],
+        path = datasetPath(task, phase);
+      const d = await readPinnedOsDataSet(
+        {
+          OSENGINE_TESTER_ISOLATED: "1",
+          OSENGINE_LOCAL_DATA_DIR: join(profile, "bin/Data"),
+          OSENGINE_BINARY_FILE: join(profile, "bin/OsEngine.dll"),
+        },
+        { ticker: task.ticker, timeframe: "Day", from: pin.from, to: pin.to },
+        { path, version: pin.datasetVersion },
+      );
+      assert.ok(await developmentDataAllowed(runs, task.ticker, pin.from, pin.to));
+      assert.equal(d.settings_sha256, benchmarkSettingsHashes[task.ticker][phase]);
+      dataSettings[`${task.ticker}-${phase}`] = d.settings_sha256;
+    }
+  const prior = await researchMemory(runs, { before: "2024-01-01", ids: new Set(benchmarkPriorEvidenceIds) });
+  assert.deepEqual(prior.evidence.map((x) => x.id).sort(), [...benchmarkPriorEvidenceIds].sort());
+  const budget = {
+    maxHypotheses: 480,
+    maxExperimentRuns: 480,
+    maxBacktestPasses: 480,
+    maxIterations: 480,
+    maxWallTimeHours: 2,
+    maxHypothesisDepth: 2,
+    maxLlmRequests: 170,
+    maxTokens: 17000000,
+    maxApiCost: 0,
+    maxConcurrentLlmRequests: 1,
+    maxConcurrentAgents: 1,
+    llmTariffs: [tariff],
+  };
+  assert.equal(
+    benchmarkTasks.length * benchmarkArms.length * (S.maxSearchPassesPerArm + S.maxValidationPassesPerArm),
+    440,
+  );
+  const manifest = {
+    classification: "DEVELOPMENT_REPEATED_PAIRED_NATIVE_RESEARCH_ONLY",
+    protocolHash: benchmarkProtocolHash,
+    protocol: S,
+    baseSha: await sha(join(root, "base182.sqlite")),
+    inventory,
+    sourcePins,
+    dataSettings,
+    priorHash: arcFingerprint(prior.evidence),
+    budget,
+    templateBin,
+    resourceBin,
+    dotnetRoot,
+    port,
+    limit,
+    diagnosticReserve: {
+      limit: 40,
+      used: 0,
+      policy: "No automatic dispatch; separate preregister, no tuned results or reallocation",
+    },
+    operatorHash: await sha(new URL(import.meta.url)),
+    engine: { exeSha256, dllSha256 },
+  };
+  const groupId = `adaptive_${arcFingerprint(manifest).slice(0, 32)}`;
+  await checkProfile(manifest, true);
+  await put("prepared.json", { manifest, groupId });
+  console.log(
+    JSON.stringify({
+      state: "PREPARED_NOT_DISPATCHED",
+      groupId,
+      protocolHash: benchmarkProtocolHash,
+      prior: prior.evidence.length,
+      total: 440,
+      diagnostic: 40,
+      maxRoleTurns: 170,
+    }),
+  );
+  process.exit(0);
+}
+const prepared = await json(join(root, "prepared.json")),
+  manifest = prepared.manifest,
+  groupId = prepared.groupId;
+assert.equal(`adaptive_${arcFingerprint(manifest).slice(0, 32)}`, groupId);
+if (mode === "status") {
+  let group = null;
+  try {
+    group = await sharedBudgetStatus(runs, groupId);
+  } catch {
+    /* not activated */
+  }
+  console.log(
+    JSON.stringify(
+      { groupId, group, outcomes: await outcomes(), report: summarizeNativeBenchmark(await outcomes(), 0) },
+      null,
+      2,
+    ),
+  );
+  process.exit(0);
+}
+const binary = process.env.OSENGINE_ARC_CODEX_EXECUTABLE;
+assert.ok(binary);
+assert.equal(await sha(new URL(import.meta.url)), manifest.operatorHash);
+await checkProfile(manifest, !existsSync(join(profile, "owned-attempt.json")));
+const prior = await researchMemory(runs, { before: "2024-01-01", ids: new Set(benchmarkPriorEvidenceIds) });
+assert.equal(arcFingerprint(prior.evidence), manifest.priorHash);
+await createBudgetGroup(runs, groupId, manifest.budget);
+const group = await sharedBudgetStatus(runs, groupId);
+const deadline = Date.parse(group.deadlineUtc);
+assert.ok(deadline > Date.now());
+const owned = {
+  profileRoot: profile,
+  pythonExecutable: execFileSync("python", ["-I", "-S", "-c", "import sys; print(sys.executable)"], {
+    encoding: "utf8",
+  }).trim(),
+  dotnetRoot: manifest.dotnetRoot,
+  port,
+  exeSha256,
+  dllSha256,
+  mode: "IsTester",
+  startupTimeoutMs: 25000,
+  controllerId: groupId,
+  resourceSourceBin: manifest.resourceBin,
+  reprovision: { templateBin: manifest.templateBin, readyBinSha256: manifest.inventory },
+};
+const fetchOrig = globalThis.fetch;
+globalThis.fetch = (url, init) => {
+  assert.equal(new URL(url instanceof Request ? url.url : url).origin, `http://localhost:${port}`);
+  return fetchOrig(url, { ...init, redirect: "error" });
+};
+async function verifiedObservations(task, arm) {
+  return (await nativeBenchmarkEvidenceCampaigns(runs, groupId, task.id, arm)).map((x) => x.observation);
+}
+function roleReceipt(report, role) {
+  assert.equal(report.status, "REVIEW_REQUIRED");
+  assert.equal(report.role, role);
+  assert.equal(report.model, S.model);
+  assert.equal(report.modelVersion, S.modelVersion);
+  assert.equal(report.accounting.adapter, "CODEX_CHATGPT_SUBSCRIPTION");
+  assert.equal(report.accounting.actual_cost_micros, 0);
+  const rec = report.accounting.receipt;
+  assert.equal(rec.provider, "codex");
+  assert.equal(rec.subscription.authMode, "chatgpt");
+  assert.equal(rec.subscription.reasoningEffort, S.reasoningEffort);
+  return {
+    role,
+    status: "REVIEW_REQUIRED",
+    model: S.model,
+    paidCostMicros: 0,
+    reportHash: arcFingerprint(report),
+    receiptHash: arcFingerprint(rec),
+    requestKey: report.accounting.request_key,
+  };
+}
+async function callRole(task, campaign, role, key, observations, previousDecisionKey) {
+  const existing = (await listResearchRoleReports(runs, campaign)).filter((x) => x.report.key === key);
+  if (existing.length > 1) throw Error("Duplicate role report");
+  if (existing.length === 1) return existing[0].report;
+  const context = {
+    benchmarkId: groupId,
+    taskId: task.id,
+    candidates: benchmarkCandidates(task).map(({ timeframe, ...x }) => x),
+    priorIds: [...benchmarkPriorEvidenceIds],
+    measurements: observations.map((o) => ({ candidateId: o.candidateId, experimentId: o.experimentId })),
+    ...(previousDecisionKey ? { previousDecisionKey } : {}),
+  };
+  const evidenceIds = [...context.priorIds, ...context.measurements.map((m) => m.experimentId)];
+  const input = {
+    role,
+    key,
+    provider: "codex",
+    model: S.model,
+    modelVersion: S.modelVersion,
+    tariffVersion: S.tariffVersion,
+    reasoningEffort: S.reasoningEffort,
+    evidenceIds,
+    framingTokens: 40000,
+    maxOutputTokens: 16000,
+    maxReasoningTokens: 16000,
+    maxCombinedCompletionTokens: 32000,
+  };
+  const report = await runBenchmarkResearchRoleCodex(runs, campaign, input, binary, context, async (ctx) => {
+    const member = await arcDb(runs, (db) =>
+      db.prepare("SELECT group_id,logical_key FROM arc_budget_member WHERE campaign_id=?").get(campaign),
+    );
+    assert.equal(member.group_id, groupId);
+    assert.equal(member.logical_key, `benchmark:${task.id}:ARC_LLM_CODEX:roles`);
+    assert.equal(ctx.benchmarkId, groupId);
+    assert.equal(ctx.taskId, task.id);
+    const all = await verifiedObservations(task, "ARC_LLM_CODEX");
+    const actual = all
+      .filter((x) => x.phase === "DISCOVERY")
+      .map((x) => ({ candidateId: x.candidateId, experimentId: x.experimentId }));
+    assert.deepEqual(ctx.measurements, actual);
+    return new Set(actual.map((x) => x.experimentId));
+  });
+  return report;
+}
+async function runArm(task, arm, evaluate) {
+  const filename = outcomeName(task, arm);
+  if (existsSync(join(root, filename))) {
+    const old = await json(join(root, filename));
+    assert.deepEqual([...old.observations, ...old.validation], await verifiedObservations(task, arm));
+    return old;
+  }
+  const start = Date.now();
+  const all = await verifiedObservations(task, arm),
+    observations = all.filter((x) => x.phase === "DISCOVERY"),
+    validation = all.filter((x) => x.phase !== "DISCOVERY");
+  let status = "COMPLETE",
+    stopReason = null,
+    roleCampaign = null;
+  const c = cfg(task, group.deadlineUtc, false);
+  const common = {
+    task,
+    arm,
+    config: c,
+    discoveryDatasetPath: datasetPath(task, "discovery"),
+    developmentDatasetPath: datasetPath(task, "development"),
+    capital: S.capital,
+    commissionStressMultiplier: S.commissionStressMultiplier,
+    extraSlippageSteps: S.extraSlippageSteps,
+  };
+  const evalOne = async (candidate, phase, llmHypothesis) =>
+    evaluate({
+      ...common,
+      candidate,
+      phase,
+      strategyVersion: manifest.sourcePins[candidate.strategy],
+      ...(llmHypothesis ? { llmHypothesis } : {}),
+    });
+  if (arm === "ARC_LLM_CODEX")
+    roleCampaign = (
+      await createLinkedCampaign(
+        runs,
+        groupId,
+        `benchmark:${task.id}:ARC_LLM_CODEX:roles`,
+        cfg(task, group.deadlineUtc, true),
+      )
+    ).id;
+  if (!validation.length) {
+    while (observations.length < 8) {
+      let candidate = null,
+        llmHypothesis = null;
+      if (arm !== "ARC_LLM_CODEX") {
+        candidate = chooseNextBenchmarkCandidate(task, arm, observations);
+        if (!candidate) break;
+      } else {
+        const n = observations.length,
+          rr = n ? "failure" : "generator",
+          pKey = `proposal-${n}`;
+        const proposal = await callRole(
+          task,
+          roleCampaign,
+          rr,
+          pKey,
+          observations,
+          n ? `critic-${n - 1}` : undefined,
+        );
+        if ((await campaignStatus(runs, roleCampaign)).state === "PAUSED")
+          throw Error("CODEX_SUBSCRIPTION_PAUSED");
+        if (proposal.status !== "REVIEW_REQUIRED") {
+          status = n ? "COMPLETE" : "REJECTED";
+          stopReason = "MODEL_OUTPUT_REJECTED";
+          break;
+        }
+        if (proposal.content.action === "ABSTAIN" || proposal.content.action === "STOP") {
+          status = n ? "COMPLETE" : "ABSTAINED";
+          stopReason = proposal.content.action;
+          break;
+        }
+        const cKey = `critic-${n}`,
+          critic = await callRole(task, roleCampaign, "critic", cKey, observations, pKey);
+        if ((await campaignStatus(runs, roleCampaign)).state === "PAUSED")
+          throw Error("CODEX_SUBSCRIPTION_PAUSED");
+        if (critic.status !== "REVIEW_REQUIRED" || critic.content.action !== "APPROVE") {
+          status = n ? "COMPLETE" : "REJECTED";
+          stopReason = "CRITIC_REJECTED";
+          break;
+        }
+        const decision = {
+          candidateId: proposal.content.candidateId,
+          proposer: roleReceipt(proposal, rr),
+          critic: {
+            ...roleReceipt(critic, "critic"),
+            candidateId: critic.content.candidateId,
+            approved: true,
+          },
+        };
+        candidate = chooseNextBenchmarkCandidate(task, arm, observations, decision);
+        if (!candidate) throw Error("Approved Codex hypothesis not executable under frozen rules");
+        const h = proposal.content.proposals[0];
+        assert.ok(h);
+        llmHypothesis = {
+          ...h,
+          modelVersion: S.modelVersion,
+          promptVersion: "ARC-CODEX-BENCHMARK-ROLE-V1",
+          proposalReportHash: arcFingerprint(proposal),
+          criticReportHash: arcFingerprint(critic),
+          roleCampaignId: roleCampaign,
+          proposalKey: pKey,
+          criticKey: cKey,
+        };
+      }
+      const o = await evalOne(candidate, "DISCOVERY", llmHypothesis);
+      observations.push(o);
+      console.log(
+        JSON.stringify({ task: task.id, arm, phase: "DISCOVERY", candidate: candidate.id, observation: o }),
+      );
+    }
+    // At the search ceiling the last measured observation must still be interpreted by real LLM.
+    if (arm === "ARC_LLM_CODEX" && observations.length === 8) {
+      const f = await callRole(task, roleCampaign, "failure", "proposal-8", observations, "critic-7");
+      if ((await campaignStatus(runs, roleCampaign)).state === "PAUSED")
+        throw Error("CODEX_SUBSCRIPTION_PAUSED");
+      stopReason =
+        f.status === "REVIEW_REQUIRED" && f.content.action === "STOP"
+          ? "FINAL_SEARCH_CEILING_ANALYSIS"
+          : "FINAL_SEARCH_CEILING_ANALYSIS_REJECTED";
+    }
+  }
+  const winner = selectBenchmarkWinner(observations);
+  if (winner) {
+    const candidate = benchmarkCandidates(task).find((x) => x.id === winner.candidateId);
+    assert.ok(candidate);
+    for (const phase of ["DEVELOPMENT_BASE", "DEVELOPMENT_COMMISSION", "DEVELOPMENT_SLIPPAGE"].slice(
+      validation.length,
+    )) {
+      const o = await evalOne(candidate, phase);
+      validation.push(o);
+      console.log(JSON.stringify({ task: task.id, arm, phase, candidate: candidate.id, observation: o }));
+    }
+  }
+  const llm = roleCampaign ? (await campaignStatus(runs, roleCampaign)).budget.llm : null;
+  if (llm) {
+    assert.equal(llm.actualCostMicros, 0);
+    assert.equal(llm.pending, 0);
+  }
+  const outcome = {
+    taskId: task.id,
+    arm,
+    status,
+    observations,
+    validation,
+    elapsedMs: Date.now() - start,
+    llmRequests: llm?.actualRequests ?? 0,
+    llmTokens: llm?.actualTokens ?? 0,
+    paidCostMicros: 0,
+    stopReason,
+    roleCampaign,
+  };
+  summarizeNativeBenchmark([outcome], 0);
+  await put(filename, outcome);
+  console.log(
+    JSON.stringify({
+      task: task.id,
+      arm,
+      state: status,
+      search: observations.length,
+      validation: validation.length,
+      stopReason,
+    }),
+  );
+  return outcome;
+}
+try {
+  await withNativeBenchmarkEvaluator(
+    { runs, groupId, owned, strategySourceDir: join(root, "reviewed-sources"), limits: limit, deadline },
+    async (evaluate) => {
+      for (const task of mode === "pilot" ? benchmarkTasks.slice(0, 1) : benchmarkTasks) {
+        for (const arm of S.dispatchOrder) await runArm(task, arm, evaluate);
+        const snapshot = summarizeNativeBenchmark(await outcomes(), 0),
+          g = await sharedBudgetStatus(runs, groupId);
+        assert.ok(g.used.passes <= 440 && g.used.nativeInvocations <= 440 && g.used.costMicros === 0);
+        console.log(
+          JSON.stringify({
+            task: task.id,
+            state: "TASK_COMPLETED",
+            physical: g.native.actualPasses,
+            llm: g.llm.requests,
+            report: snapshot,
+          }),
+        );
+      }
+    },
+  );
+  const report = summarizeNativeBenchmark(await outcomes(), 0),
+    g = await sharedBudgetStatus(runs, groupId);
+  await put(mode === "pilot" ? "pilot-result.json" : "benchmark-result.json", {
+    protocolHash: benchmarkProtocolHash,
+    groupId,
+    report,
+    group: g,
+  });
+  console.log(
+    JSON.stringify({
+      state: "SESSION_COMPLETE",
+      groupId,
+      physical: g.native.actualPasses,
+      llmRequests: g.llm.requests,
+      paidCostMicros: g.llm.actualCostMicros,
+    }),
+  );
+} catch (error) {
+  const g = await sharedBudgetStatus(runs, groupId).catch(() => null);
+  const report = summarizeNativeBenchmark(await outcomes(), 0);
+  await put(`failure-${Date.now()}.json`, {
+    error: String(error.message).slice(0, 500),
+    group: g,
+    report,
+  });
+  throw error;
+}

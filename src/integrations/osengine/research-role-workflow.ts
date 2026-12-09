@@ -10,7 +10,7 @@ import { campaignStatus } from "./arc-core.js";
 import { arcFingerprint } from "./arc-fingerprint.js";
 import { arcDb, arcTransaction } from "./arc-storage.js";
 import { critiqueResearchProposal, researchMemory, researchRoles } from "./research-intelligence.js";
-import { researchStrategies } from "./research-strategies.js";
+import { researchPeriodsValid, researchStrategies } from "./research-strategies.js";
 
 const reference = z.string().regex(/^(?:ta|opt|val|alloc)_[0-9a-f]{32}$/);
 const role = z.enum(["director", "market", "generator", "critic", "failure"]);
@@ -42,6 +42,71 @@ const roleOutput = z.strictObject({
     )
     .max(5),
 });
+const benchmarkCandidate = z
+  .strictObject({
+    id: z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/),
+    strategy: z.enum(researchStrategies),
+    ticker: z.string().regex(/^[A-Z0-9]{1,16}$/),
+    fast: z.number().int().positive(),
+    slow: z.number().int().positive(),
+  })
+  .refine((c) => researchPeriodsValid(c.strategy, c.fast, c.fast, c.slow, c.slow));
+export const benchmarkRoleContextSchema = z.strictObject({
+  benchmarkId: z.string().min(1).max(160),
+  taskId: z.string().min(1).max(80),
+  candidates: z.array(benchmarkCandidate).min(1).max(8),
+  priorIds: z.array(reference).min(1).max(25),
+  measurements: z.array(z.strictObject({ candidateId: z.string(), experimentId: reference })).max(8),
+  previousDecisionKey: z.string().min(1).max(240).optional(),
+});
+export type BenchmarkRoleContext = z.infer<typeof benchmarkRoleContextSchema>;
+const benchmarkRoleOutput = roleOutput.extend({
+  action: z.enum(["PROPOSE", "ABSTAIN", "APPROVE", "REJECT", "CONTINUE", "STOP"]),
+  candidateId: z.string().nullable(),
+});
+type BenchmarkRoleOutput = z.infer<typeof benchmarkRoleOutput>;
+
+/** A model's reviewed candidate is a proposal, not authority to execute. */
+export function benchmarkRoleDecisionValid(
+  role: string,
+  v: BenchmarkRoleOutput,
+  context: BenchmarkRoleContext,
+  previous?: BenchmarkRoleOutput,
+) {
+  const known = new Set(context.candidates.map((c) => c.id)),
+    measured = new Set(context.measurements.map((m) => m.candidateId));
+  const candidate = v.candidateId !== null && known.has(v.candidateId) && !measured.has(v.candidateId);
+  const latest = context.measurements.at(-1)?.experimentId;
+  const dataAvailable = v.proposals.every(
+    (p) => p.requiredData.length === 1 && p.requiredData[0] === "OHLCV",
+  );
+  if (!dataAvailable) return false;
+  if (role === "generator")
+    return (
+      (v.action === "PROPOSE" && candidate && v.proposals.length === 1) ||
+      (v.action === "ABSTAIN" && v.candidateId === null && v.proposals.length === 0)
+    );
+  if (role === "critic")
+    return (
+      previous !== undefined &&
+      ((v.action === "APPROVE" &&
+        candidate &&
+        v.candidateId === previous.candidateId &&
+        v.proposals.length === 0) ||
+        (v.action === "REJECT" && v.candidateId === null && v.proposals.length === 0))
+    );
+  if (role === "failure")
+    return (
+      latest !== undefined &&
+      v.evidenceIds.includes(latest) &&
+      ((v.action === "CONTINUE" &&
+        candidate &&
+        v.proposals.length === 1 &&
+        v.proposals[0]?.evidenceIds.includes(latest)) ||
+        (v.action === "STOP" && v.candidateId === null && v.proposals.length === 0))
+    );
+  return false;
+}
 
 // Structural subset supported by strict Chat Completions. The stricter local Zod schema
 // remains authoritative for length, count, reference syntax and evidence membership.
@@ -144,12 +209,127 @@ export async function runResearchRoleCodex(
   );
 }
 
+/** Host-only benchmark specialization. A frozen paired task supplies a finite
+ * reviewed universe; the model can choose or abstain but cannot create jobs. */
+export async function runBenchmarkResearchRoleCodex(
+  runs: string,
+  campaignId: string,
+  raw: unknown,
+  executable: string,
+  rawContext: unknown,
+  verifyEvidenceScope: (context: BenchmarkRoleContext) => Promise<ReadonlySet<string>>,
+) {
+  const input = researchRoleInput.parse(raw),
+    context = benchmarkRoleContextSchema.parse(rawContext);
+  if (
+    input.provider !== "codex" ||
+    !input.reasoningEffort ||
+    !["generator", "critic", "failure"].includes(input.role)
+  )
+    throw Error("Benchmark requires frozen Codex generator/critic/failure role");
+  if (
+    new Set(context.candidates.map((c) => c.id)).size !== context.candidates.length ||
+    new Set(context.priorIds).size !== context.priorIds.length ||
+    new Set(context.measurements.map((m) => m.candidateId)).size !== context.measurements.length ||
+    new Set(context.measurements.map((m) => m.experimentId)).size !== context.measurements.length ||
+    context.measurements.some((m) => !context.candidates.some((c) => c.id === m.candidateId))
+  )
+    throw Error("Invalid frozen benchmark universe or measurement identity");
+  const own = await verifyEvidenceScope(context);
+  if (context.measurements.some((m) => !own.has(m.experimentId)))
+    throw Error("Benchmark measurement not owned and settled for this arm");
+  const expected = new Set([...context.priorIds, ...context.measurements.map((m) => m.experimentId)]);
+  if (expected.size !== input.evidenceIds.length || input.evidenceIds.some((id) => !expected.has(id)))
+    throw Error("Benchmark role must receive exact frozen prior and own measures");
+  if (input.role === "generator" && (context.measurements.length || context.previousDecisionKey))
+    throw Error("Initial role cannot inspect prior decisions or measured results");
+  let previous: BenchmarkRoleOutput | undefined;
+  if (context.previousDecisionKey) {
+    const reports = await listResearchRoleReports(runs, campaignId);
+    const matches = reports
+      .map((x) =>
+        z
+          .object({
+            key: z.string(),
+            status: z.literal("REVIEW_REQUIRED"),
+            role,
+            benchmark_scope: z.object({ benchmarkId: z.string(), taskId: z.string() }),
+            content: benchmarkRoleOutput,
+          })
+          .safeParse(x.report),
+      )
+      .filter((x) => x.success)
+      .map((x) => x.data)
+      .filter(
+        (x) =>
+          x.key === context.previousDecisionKey &&
+          x.benchmark_scope.benchmarkId === context.benchmarkId &&
+          x.benchmark_scope.taskId === context.taskId,
+      );
+    if (matches.length !== 1) throw Error("Benchmark previous role result is not uniquely archived");
+    const p = matches[0];
+    if (
+      !p ||
+      (input.role === "critic" && !["PROPOSE", "CONTINUE"].includes(p.content.action)) ||
+      (input.role === "failure" &&
+        (p.role !== "critic" ||
+          p.content.action !== "APPROVE" ||
+          p.content.candidateId !== context.measurements.at(-1)?.candidateId))
+    )
+      throw Error("Benchmark previous role result is not the required causal decision");
+    previous = p.content;
+  }
+  if (input.role !== "generator" && !previous)
+    throw Error("Benchmark role requires preceding archived decision");
+  const props = roleWireSchema.schema.properties,
+    evidence = { type: "array", items: { type: "string", enum: input.evidenceIds } };
+  const schema = {
+    ...roleWireSchema.schema,
+    required: [...roleWireSchema.schema.required, "action", "candidateId"],
+    properties: {
+      ...props,
+      evidenceIds: evidence,
+      proposals: {
+        ...props.proposals,
+        items: {
+          ...props.proposals.items,
+          properties: {
+            ...props.proposals.items.properties,
+            evidenceIds: evidence,
+            requiredData: { type: "array", items: { type: "string", enum: ["OHLCV"] } },
+          },
+        },
+      },
+      action: {
+        type: "string",
+        enum:
+          input.role === "generator"
+            ? ["PROPOSE", "ABSTAIN"]
+            : input.role === "critic"
+              ? ["APPROVE", "REJECT"]
+              : ["CONTINUE", "STOP"],
+      },
+      candidateId: { type: ["string", "null"], enum: [null, ...context.candidates.map((c) => c.id)] },
+    },
+  };
+  return interpretRole(
+    runs,
+    campaignId,
+    input,
+    "CODEX_CHATGPT_SUBSCRIPTION",
+    (request) =>
+      runBudgetedCodexSubscription(runs, campaignId, request, schema, officialCodexAppServer(executable)),
+    { context, own, ...(previous ? { previous } : {}) },
+  );
+}
+
 async function interpretRole(
   runs: string,
   campaignId: string,
   raw: unknown,
   adapter: "TRUSTED_HOST_INVOKER" | "OPENAI_STRUCTURED_CHAT_COMPLETION" | "CODEX_CHATGPT_SUBSCRIPTION",
   complete: (request: ArcLlmRequest) => Promise<ArcLlmResult<unknown>>,
+  benchmark?: { context: BenchmarkRoleContext; own: ReadonlySet<string>; previous?: BenchmarkRoleOutput },
 ) {
   const input = researchRoleInput.parse(raw),
     c = await campaignStatus(runs, campaignId);
@@ -162,10 +342,11 @@ async function interpretRole(
       j.state === "COMPLETED" && typeof j.experiment_id === "string" ? [j.experiment_id] : [],
     ),
   );
+  if (benchmark) for (const id of benchmark.own) completedIds.add(id);
   // Only an actually settled own campaign experiment can add post-discovery failure evidence.
   // A queued job or unrelated archive run is not evidence that this stage was reached.
   const cutoff =
-    input.role === "failure"
+    input.role === "failure" || (benchmark && benchmark.context.measurements.length > 0)
       ? {
           through: c.config.protocol.development.to,
           priorOnlyBefore: c.config.protocol.discovery.from,
@@ -179,21 +360,37 @@ async function interpretRole(
   const known = new Set(observations.map((e) => e.id));
   // Only reviewed strategy IDs, numeric metrics from the archive, and canonical subjects are sent.
   // Keep arbitrary archived text and unreviewed keys out of the model context.
-  const safeEvidence = observations.map((e) => ({
-    id: e.id,
-    instrument:
-      typeof e.instrument === "string" && /^[A-Z0-9:_.-]{1,32}$/.test(e.instrument) ? e.instrument : null,
-    strategy: researchStrategies.find((s) => s === e.strategy) ?? null,
-    timeframe: ["Day", "Hour1", "Min30"].find((s) => s === e.timeframe) ?? null,
-    status: ["completed", "failed"].find((s) => s === e.status) ?? null,
-    verdict: ["REJECT", "NEEDS_MORE_TESTING"].find((s) => s === e.verdict) ?? null,
-    from: typeof e.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.from) ? e.from : null,
-    to: typeof e.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.to) ? e.to : null,
-    net_profit: e.metrics.net_profit ?? null,
-    trades: e.metrics.closed_trades ?? e.metrics.trades ?? null,
-    profit_factor: e.metrics.profit_factor ?? null,
-    max_drawdown_percent: e.metrics.max_drawdown_percent ?? null,
-  }));
+  const safeEvidence = observations.map((e) => {
+    const params = z
+      .object({ fast: z.number().optional(), slow: z.number().optional() })
+      .safeParse(e.parameters);
+    return {
+      id: e.id,
+      instrument:
+        typeof e.instrument === "string" && /^[A-Z0-9:_.-]{1,32}$/.test(e.instrument) ? e.instrument : null,
+      strategy: researchStrategies.find((s) => s === e.strategy) ?? null,
+      timeframe: ["Day", "Hour1", "Min30"].find((s) => s === e.timeframe) ?? null,
+      status: ["completed", "failed"].find((s) => s === e.status) ?? null,
+      verdict: ["REJECT", "NEEDS_MORE_TESTING"].find((s) => s === e.verdict) ?? null,
+      from: typeof e.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.from) ? e.from : null,
+      to: typeof e.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.to) ? e.to : null,
+      net_profit: e.metrics.net_profit ?? null,
+      trades: e.metrics.closed_trades ?? e.metrics.trades ?? null,
+      profit_factor: e.metrics.profit_factor ?? null,
+      max_drawdown_percent: e.metrics.max_drawdown_percent ?? null,
+      ...(benchmark
+        ? {
+            native_reported_trade_count: e.metrics.trades ?? null,
+            native_reported_drawdown_percent: e.metrics.max_drawdown_percent_osengine ?? null,
+            parameters: {
+              fast: params.success ? (params.data.fast ?? null) : null,
+              slow: params.success ? (params.data.slow ?? null) : null,
+            },
+            provenance: e.reproducibility,
+          }
+        : {}),
+    };
+  });
   const prompt = JSON.stringify({
     contract: "ARC_ROLE_REVIEW_V1",
     role: input.role,
@@ -213,6 +410,24 @@ async function interpretRole(
       min_closed_trades: c.config.protocol.min_closed_trades,
     },
     observations: safeEvidence,
+    ...(benchmark
+      ? {
+          benchmark: {
+            taskId: benchmark.context.taskId,
+            candidates: benchmark.context.candidates,
+            measured: benchmark.context.measurements,
+            previousDecision: benchmark.previous ?? null,
+            evidenceMeaning:
+              'Prior results are previously exposed historical observations, not independent profitability evidence; cross-instrument and different timeframe evidence is not the same as current instrument data. Native reported trade count and drawdown may be unreconciled; absent metrics stay null. A falsifiable hypothesis can be warranted by a prior negative result, but not asserted profitable. You may abstain. All choices stay within the reviewed listed candidates. The available market input is pinned daily OHLCV only; every proposal must request exactly ["OHLCV"]. If requiring other data, abstain or reject.',
+            decisionRule:
+              input.role === "generator"
+                ? "PROPOSE one unmeasured candidateId and exactly one hypothesis proposal citing allowed actual evidence; otherwise ABSTAIN null and empty proposals."
+                : input.role === "critic"
+                  ? "APPROVE exactly the preceding candidateId if its hypothesis has a falsifiable basis and permissible data; otherwise REJECT null; do not generate another proposal. In either case proposals must be empty."
+                  : "Assess the latest own measured run and explicitly cite its experimentId. CONTINUE with one different unmeasured candidateId and one falsifiable proposal citing that result; or STOP null with empty proposals.",
+          },
+        }
+      : {}),
   });
   const requestKey = `role:${input.role}:${input.key}`;
   const result = await complete({
@@ -244,9 +459,11 @@ async function interpretRole(
     cost_basis: settled.budget.llm.costBasis,
     ...(adapter === "CODEX_CHATGPT_SUBSCRIPTION"
       ? {
-          prompt_version: "ARC-CODEX-ROLE-V1",
+          prompt_version: benchmark ? "ARC-CODEX-BENCHMARK-ROLE-V1" : "ARC-CODEX-ROLE-V1",
           prompt_sha256: arcFingerprint(prompt),
-          output_contract_version: "ARC_RESEARCH_ROLE_CODEX_EVIDENCE_V1",
+          output_contract_version: benchmark
+            ? "ARC_RESEARCH_ROLE_CODEX_BENCHMARK_V1"
+            : "ARC_RESEARCH_ROLE_CODEX_EVIDENCE_V1",
         }
       : {}),
   };
@@ -258,10 +475,18 @@ async function interpretRole(
     call.receipt.subscription !== undefined &&
     call.receipt.subscription.limitsAfter?.allowed !== true;
   const interpretable = dispatchable || archivableAfterQuotaPause;
-  const parsed = roleOutput.safeParse(result.value);
+  const parsed = (benchmark ? benchmarkRoleOutput : roleOutput).safeParse(result.value);
   const valid =
     interpretable &&
     parsed.success &&
+    (!benchmark ||
+      ("action" in parsed.data &&
+        benchmarkRoleDecisionValid(
+          input.role,
+          benchmarkRoleOutput.parse(parsed.data),
+          benchmark.context,
+          benchmark.previous,
+        ))) &&
     parsed.data.evidenceIds.every((id) => known.has(id)) &&
     parsed.data.proposals.every(
       (p) =>
@@ -281,6 +506,16 @@ async function interpretRole(
           tariffVersion: input.tariffVersion,
           accounting,
           content: parsed.data,
+          ...(benchmark
+            ? {
+                benchmark_scope: {
+                  benchmarkId: benchmark.context.benchmarkId,
+                  taskId: benchmark.context.taskId,
+                },
+                benchmark_context_hash: arcFingerprint(benchmark.context),
+                benchmark_previous_decision_key: benchmark.context.previousDecisionKey ?? null,
+              }
+            : {}),
           evidence: safeEvidence.filter(
             (e) =>
               parsed.data.evidenceIds.includes(e.id) ||
