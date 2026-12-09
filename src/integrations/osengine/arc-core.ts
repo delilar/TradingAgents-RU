@@ -961,6 +961,7 @@ export async function transitionCampaign(
   runs: string,
   campaignId: string,
   action: "start" | "pause" | "resume" | "cancel",
+  resumeGuard?: (db: DatabaseSync) => void,
 ) {
   await arcDb(runs, (db) =>
     arcTransaction(db, () => {
@@ -990,6 +991,10 @@ export async function transitionCampaign(
             .get(campaignId))
       )
         throw new Error("Reconcile external operations before resuming");
+      if (resumeGuard) {
+        if (action !== "resume") throw Error("Recovery evidence guard is only valid for resume");
+        resumeGuard(db);
+      }
       db.prepare("UPDATE arc_campaign SET state=?, started_at=COALESCE(started_at,?) WHERE id=?").run(
         next[c.state]!,
         new Date().toISOString(),

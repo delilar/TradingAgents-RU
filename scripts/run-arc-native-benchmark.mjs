@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Host operator only. Existing official Codex, isolated OsEngine & ARC SQLite ledger.
-// Run: node scripts/run-arc-native-benchmark.mjs prepare|amend-catalog|amend-idempotency|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
+// Run: node scripts/run-arc-native-benchmark.mjs prepare|amend-catalog|amend-idempotency|amend-preflight|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -42,7 +42,17 @@ import {
 } from "../dist/integrations/osengine/research-role-workflow.js";
 
 const [mode, workspace, templateArg, resourceArg, dotnetArg] = process.argv.slice(2);
-assert.ok(["prepare", "amend-catalog", "amend-idempotency", "pilot", "continue", "status"].includes(mode));
+assert.ok(
+  [
+    "prepare",
+    "amend-catalog",
+    "amend-idempotency",
+    "amend-preflight",
+    "pilot",
+    "continue",
+    "status",
+  ].includes(mode),
+);
 assert.ok(workspace);
 const root = resolve(workspace),
   profile = join(root, "profile"),
@@ -352,9 +362,45 @@ if (existsSync(amendmentPath) && mode !== "status") {
     process.exit(0);
   }
   if (existsSync(keyAmendmentPath)) {
-    const fix = await json(keyAmendmentPath);
-    assert.deepEqual(fix, await verifyIdempotencyCorrection(a));
-    operatorHash = fix.operatorHash;
+    const fix = await json(keyAmendmentPath),
+      verified = await verifyIdempotencyCorrection(a);
+    const retryFile = "preflight-amendment.json",
+      retryPath = join(root, retryFile);
+    const verifyRetry = async () => {
+      assert.deepEqual({ ...verified, operatorHash: fix.operatorHash }, fix);
+      const failurePath = join(root, "preflight-failure-proof.json"),
+        failure = await json(failurePath);
+      assert.equal(failure.group.id, groupId);
+      assert.equal(failure.error, "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:subscription_credits");
+      return {
+        groupId,
+        protocolHash: benchmarkProtocolHash,
+        previousOperatorAmendmentSha: await sha(keyAmendmentPath),
+        failureSha: await sha(failurePath),
+        operatorHash: verified.operatorHash,
+        change:
+          "Resolve an operator-authorized one-shot alias only for a NOT_DISPATCHED role; retain original causal decision and group limits",
+      };
+    };
+    if (mode === "amend-preflight") {
+      assert.ok(!existsSync(retryPath));
+      const g = await sharedBudgetStatus(runs, groupId),
+        failure = await json(join(root, "preflight-failure-proof.json"));
+      assert.deepEqual(g.native, failure.group.native);
+      assert.deepEqual(g.llm, failure.group.llm);
+      const r = await verifyRetry();
+      await put(retryFile, r);
+      console.log(JSON.stringify({ state: "PREFLIGHT_RECOVERY_PREREGISTERED", ...r }));
+      process.exit(0);
+    }
+    if (existsSync(retryPath)) {
+      const r = await json(retryPath);
+      assert.deepEqual(r, await verifyRetry());
+      operatorHash = r.operatorHash;
+    } else {
+      assert.deepEqual(fix, verified);
+      operatorHash = fix.operatorHash;
+    }
   } else assert.deepEqual(a, await verifyCatalogCorrection());
   manifest = { ...frozenManifest, operatorHash, templateBin: a.templateBin, inventory: a.inventory };
 }
@@ -431,8 +477,39 @@ function roleReceipt(report, role) {
 function scopedRoleKey(task, key) {
   return task.id === benchmarkTasks[0].id ? key : `${task.id}:${key}`;
 }
+async function authorizedRoleKey(task, campaign, logicalKey) {
+  const base = scopedRoleKey(task, logicalKey);
+  return arcDb(runs, (db) => {
+    const aliases = db
+      .prepare("SELECT body FROM arc_decision WHERE campaign_id=? ORDER BY id")
+      .all(campaign)
+      .map((x) => JSON.parse(x.body))
+      .filter(
+        (x) =>
+          x.action === "CODEX_SUBSCRIPTION_QUOTA_RECHECK" &&
+          typeof x.retryKey === "string" &&
+          typeof x.key === "string" &&
+          x.key.endsWith(`:${base}`),
+      );
+    if (!aliases.length) return base;
+    assert.equal(aliases.length, 1);
+    const x = aliases[0];
+    assert.equal(x.retryKey, `${x.key}:retry1`);
+    const original = db
+      .prepare(
+        "SELECT state,error,actual_tokens,actual_micros,receipt FROM arc_llm_ledger WHERE campaign_id=? AND request_key=?",
+      )
+      .get(campaign, x.key);
+    assert.equal(original.state, "NOT_DISPATCHED");
+    assert.equal(original.error, "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:subscription_credits");
+    assert.equal(original.actual_tokens, 0);
+    assert.equal(original.actual_micros, 0);
+    assert.equal(original.receipt, null);
+    return `${base}:retry1`;
+  });
+}
 async function callRole(task, campaign, role, logicalKey, observations, previousDecisionKey) {
-  const key = scopedRoleKey(task, logicalKey);
+  const key = await authorizedRoleKey(task, campaign, logicalKey);
   const existing = (await listResearchRoleReports(runs, campaign)).filter((x) => x.report.key === key);
   if (existing.length > 1) throw Error("Duplicate role report");
   if (existing.length === 1) return existing[0].report;
@@ -442,7 +519,9 @@ async function callRole(task, campaign, role, logicalKey, observations, previous
     candidates: benchmarkCandidates(task).map(({ timeframe, ...x }) => x),
     priorIds: [...benchmarkPriorEvidenceIds],
     measurements: observations.map((o) => ({ candidateId: o.candidateId, experimentId: o.experimentId })),
-    ...(previousDecisionKey ? { previousDecisionKey: scopedRoleKey(task, previousDecisionKey) } : {}),
+    ...(previousDecisionKey
+      ? { previousDecisionKey: await authorizedRoleKey(task, campaign, previousDecisionKey) }
+      : {}),
   };
   const evidenceIds = [...context.priorIds, ...context.measurements.map((m) => m.experimentId)];
   const input = {
