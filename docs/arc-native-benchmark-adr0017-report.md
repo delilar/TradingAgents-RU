@@ -1,6 +1,6 @@
 # ADR-0017 — Actual Native ARC Benchmark V1
 
-Current status: **RUNNING / DEVELOPMENT ONLY**. This report is not final admission, an independent Holdout evaluation, or a claim of profitability. The experiment database for this controlled comparison is isolated as `work/arc/arc-adr0017/actual-benchmark-v1/archive/experiments.sqlite`; it starts from a verified complete 182-experiment snapshot. All repetitions are registered there rather than silently inflating the primary independent trial family. The primary archive is unchanged.
+Current status: **PILOT COMPLETE / REMAINING TASKS RUNNING / DEVELOPMENT ONLY**. This report is not final admission, an independent Holdout evaluation, or a claim of profitability. The experiment database for this controlled comparison is isolated as `work/arc/arc-adr0017/actual-benchmark-v1/archive/experiments.sqlite`; it starts from a verified complete 182-experiment snapshot. All repetitions are registered there rather than silently inflating the primary independent trial family. The primary archive is unchanged.
 
 - [Frozen protocol and search space](arc-native-benchmark-preregistration-adr0017.md): `sha256:8ac18f9ccb4824ab9b8cc713cc8421c8a40e27a8101083ba7a9c2bf7b096c4d1`.
 - Shared group `adaptive_e30c06370d152ff9cdbda5af238abffe`: physical main 440, segregated diagnostics 40 (no automatic dispatch); subscription roles ≤170, local token envelope 17M, $0 additional paid spend. One historical Windows-owned IsTester (20% CPU, 2 GiB), no real trading, no final cohort access.
@@ -11,7 +11,22 @@ Current status: **RUNNING / DEVELOPMENT ONLY**. This report is not final admissi
 ## Verification
 
 - Previous CI [48367928349](https://github.com/delilar/TradingAgents-RU/actions/runs/48367928349): Windows/macOS passed, Linux failed cleanup `ENOTEMPTY` after rejected concurrent archive work. Fixed both parallel rejection boundaries by awaiting each unit; no rule/test disabled. [48373631021](https://github.com/delilar/TradingAgents-RU/actions/runs/48373631021) green on all three systems. Latest recovery cross-platform CI [48375503575](https://github.com/delilar/TradingAgents-RU/actions/runs/48375503575) in progress at checkpoint.
-- Windows recovery revision 814 passed / 6 skipped / 0 failed, TS check/build passed; focused read-only quota refresh suite 12/12. Independent re-review confirmed measured successful retry, exact original artifacts, no duplicate role calls, scope and prior rows preserved.
+- Windows final revision 815 passed / 6 skipped / 0 failed (821 total), TS check/build, lint with 0 errors passed; focused read-only quota refresh suite 12/12. Independent re-review confirmed measured successful retry, exact original artifacts, no duplicate role calls, scope and prior rows preserved.
 - Report metrics are **closed-position diagnostics**; no claim of causal mark-to-market equity/DD, corporate-event completeness, liquidity/fill certainty, or native slippage-stress effectiveness. The 10 paired tasks reuse only three historical sources; report paired descriptive comparisons, no independent p-values. Actual Codex decisions are archived as assumptions; they never authorize admission or live trade.
+
+## Task 01 — SBER / seed 11, complete operational cycle
+
+| Arm               | Discovery | Validation | Selected | Best discovery RUB | Closed positions | Cash-PnL PF | Development result |
+| ----------------- | --------: | ---------: | -------- | -----------------: | ---------------: | ----------: | ------------------ |
+| Grid              |         8 |          3 | c03      |           69.40182 |               30 |     3.54110 | not comparable     |
+| Random            |         8 |          3 | c03      |           69.40182 |               30 |     3.54110 | not comparable     |
+| ARC Deterministic |         2 |          3 | c03      |           69.40182 |               30 |     3.54110 | not comparable     |
+| ARC Codex         |         6 |          3 | c03      |           69.40182 |               30 |     3.54110 | not comparable     |
+
+36 actual passes, 24 discovery (8 distinct instrument/candidate combinations, 16 repeats by design), 12 validation; diagnostic reserve untouched; one separate prestart zero-pass failure. No candidate met the frozen gate (30 < 50 trades for c03). The development winner had three closed positions and one ignored/unfilled native state that independent equity could not explain: all three stress variants for all four arms stay null, not zero. For discovery, several other candidates had a position still open. No supported comparative full-return metric or slippage-robustness conclusion. Same c03 selected by all methods, but no claim of LLM advantage from this pilot.
+
+The LLM selected c01, c02, c07, c03, c05, c06 and explicitly STOPped based on measured negative results and sparse trades. 13 settled subscription turns, 194,574 actual tokens (187,458 input, 7,116 output incl. 826 reasoning), 264.937 seconds of provider-reported duration, $0 paid API, quota 58–59% observed. The interrupted/restarted cell wall-time in `outcome` excludes earlier segments; provider durations and timestamped ledger give full resource accounting. Remaining tasks continue under original same group; no reset or new budget. Pilot report fingerprint `8e3e549e3493e4fdd21384431d0417851770795f7a63740d857e5ed0be15520a`.
+
+Isolated archive after pilot: 219 experiments (182 original + 1 failed prestart + 36 measured), 182 original statistical trials, 1716 artifacts. All 182 original experiment rows, trial rows and 1318 original artifact rows exactly unchanged. SQLite integrity OK/FK 0; primary SQLite SHA unchanged.
 
 The final table and resource totals will be appended after the active campaign reaches a terminal or externally blocked state.
