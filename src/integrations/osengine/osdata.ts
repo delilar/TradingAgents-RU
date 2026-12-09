@@ -381,8 +381,20 @@ export async function readPinnedOsDataSet(
     throw Error("Pinned OsData directory does not belong to this isolated engine.");
   const setName = `Set_${osDataSlug(spec, timeframe)}`;
   const expected = join(root, setName, spec.ticker, timeframe, `${spec.ticker}.txt`);
-  if (relative(expected, resolve(pin.path)) !== "")
+  // Windows runners may expose the same trusted parent via a DOS short name or
+  // junction. Bind the exact requested suffix to that configured path OR its
+  // canonical counterpart; localSnapshot below still rejects leaf redirection.
+  const configuredExpected = join(
+    resolve(env.OSENGINE_LOCAL_DATA_DIR),
+    setName,
+    spec.ticker,
+    timeframe,
+    `${spec.ticker}.txt`,
+  );
+  if (relative(expected, resolve(pin.path)) !== "" && relative(configuredExpected, resolve(pin.path)) !== "")
     throw Error("Pinned OsData path does not match the requested set.");
+  if (relative(expected, await realpath(pin.path)) !== "")
+    throw Error("Pinned OsData path resolves outside the requested set.");
   const local = await localSnapshot(root, setName, spec, timeframe, 60, true);
   if (`sha256:${local.manifest.sha256}` !== pin.version) throw Error("Pinned OsData candle SHA-256 changed.");
   signal?.throwIfAborted();

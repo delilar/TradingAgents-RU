@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -45,6 +45,20 @@ test("TEST_ONLY existing pinned OsData reads exact candles offline and rechecks 
     assert.equal(r.calendar_verified, false);
     assert.equal(r.quality.status, "UNAVAILABLE_OFFLINE");
     assert.equal(r.quality_sha256, undefined);
+    // Windows CI temp paths can use an alias for the root (8.3 or junction).
+    // The same trusted root and exact suffix must work; arbitrary aliases to
+    // other leaf files must not bypass exact localSnapshot checks.
+    const alias = join(dir, "alias-data");
+    await symlink(data, alias, process.platform === "win32" ? "junction" : "dir");
+    const aliasPin = { ...pin, path: join(alias, set, "FIX", "Day", "FIX.txt") };
+    const throughAlias = await readPinnedOsDataSet(
+      { ...env, OSENGINE_LOCAL_DATA_DIR: alias },
+      spec,
+      aliasPin,
+    );
+    assert.equal(throughAlias.sha256, r.sha256);
+    assert.equal(throughAlias.pin.path, r.pin.path);
+    await assert.rejects(readPinnedOsDataSet(env, spec, aliasPin), /requested set/);
     const selected = { source_type: "Set", type_tester_data: "Candle", set_name: set.slice(4) };
     await verifyPinnedOsDataBeforeStart(env, spec, pin, r.settings_sha256, selected);
     await assert.rejects(
