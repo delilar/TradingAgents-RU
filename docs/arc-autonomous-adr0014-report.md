@@ -3,6 +3,7 @@
 Дата 2026-12-09. Ветка codex/arc-autonomous-2026-12-09, parent 189da51. Базовая линия Windows 726 pass/6 skip, Linux 713/19, lint 0. Архив: 140 experiments, 140 trials, 947 artifacts. [ADR](adr/0014-arc-autonomous-and-reliability.md), [TRACEABILITY](requirements/TRACEABILITY.md), [GAPS](requirements/GAPS.md).
 
 ## Технические результаты
+
 - A — [runtime](arc-budget-adr0014.md): транзакционное распределение стадий, deadline, hard Windows Job Object для собственных процессов, принудительное прекращение дерева; доверенный transport receipt с frozen tariff. Внешний OsEngine без процесса-владельца не включён в quota; real provider validation остаётся отдельной задачей. Платные запросы не выполнялись.
 - B/C — [intelligence](arc-intelligence-adr0014.md): структурированный intent из явно заданных требований, read-only prior memory, предположения отделены от наблюдений; 140-record copy, 134 visible, 34 prior. Bounded TEST_ONLY полный compound с измеряемой причиной перехода, сохраняемым протоколом и восстановлением. Не утверждается наличие реального рынка.
 - D — [topology diagnostics](generation-reliability-adr0014.md): ограниченное исследование прежних событий и native startup; блокировки непроверенных MTF/Pair сохранены.
@@ -10,9 +11,11 @@
 - ARC-9 — новый compare-campaigns через штатный JSON CLI/chat: операционные снимки 2–10 разных незакрытых кампаний, бюджет/инструменты/версия протокола; результаты и ranking намеренно не включены. Closed Holdout/final workflow не допускаются. Проверено на изолированной БД.
 
 ## Исследование и сохранность
+
 - Primary experiment archive unchanged: [all original rows verified](evidence/arc-autonomous-adr0014-archive-integrity.json). Checkpoint SHA256 b845ff908b7317b45fb1c695db2fe605f027b00502213390037e465a9bc9ac05. No synthetic records imported into market experiments.
 - All prior baselines SHA256 match manifest. No paid operation, real order, real holdout or real final certificate was created.
 - Paper separate protocol and storage left unchanged; final operational review depends on actual observation duration.
 
 ## Остатки исходных этапов
+
 ARC-6 FINAL-REAL-01 and EXEC-SBER-50S require trusted sufficient real evidence (no rerun or development against closed Holdout). ARC-7 real native multi-family adaptive and non-reproducible topology remain partial. ARC-8 PA-REAL-01 waits independently validated ACCEPT; the shared ledger path remains technically tested. ARC-9 underlying UI/CLI support expanded; operational comparison is not a quantitative ranking. ARC-10 full new market campaign depends on dedicated native tester ownership and verified pins; mock pilot is distinct. ARC-11 current local and CI results recorded separately, endurance pending. Absence of ACCEPT is not a technical blocker.

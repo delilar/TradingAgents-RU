@@ -3,6 +3,7 @@
 ## ADR-0014 — дальнейшая приёмка OSENGINE-1.0 и ARC-1.0 (2026-12-09)
 
 [Матрица 2.1](requirements/TRACEABILITY.md), [отчёт](arc-autonomous-adr0014-report.md). Уровни проверки TEST_ONLY и real market раздельны.
+
 - ARC-1: обеспечить собственную worker-квоту и stage reserve; закрытие external native process ownership и реальных receipts зависит от отдельного trusted adapter/доступного бюджета.
 - ARC-4/5/7/10: измеряемая эволюция и адаптивный bounded compound fixture; следующая интеграционная задача — безопасный native multi-family/multi-instrument pilot с сертифицированными development pins и изоляцией.
 - PORTFOLIO-CORPORATE-REPLAY-01: V3 TEST_ONLY multiple fills; production signed source, cash-in-lieu и достоверные корпоративные события оставлены отдельными задачами.
