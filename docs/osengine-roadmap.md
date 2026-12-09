@@ -1,5 +1,9 @@
 # Roadmap OsEngine
 
+## ADR-0017 — actual paired benchmark V1
+
+[Matrix 2.7](requirements/TRACEABILITY.md), [preregistration](arc-native-benchmark-preregistration-adr0017.md), [actual report](arc-native-benchmark-adr0017-report.md). Native catalog repair and guarded same-group prestart retry verified; actual Codex decisions now generate and critique measured discovery hypotheses, without paid API or trading. Continue the sequential paired campaign and archive all terminal/failed cells; if quota or evidence blocks, preserve state and report an incomplete benchmark. Do not use sealed Holdout or grant ACCEPT from this development comparison.
+
 ## ADR-0017 — Codex subscription route
 
 [Matrix 2.6](requirements/TRACEABILITY.md), [report](arc-codex-subscription-adr0017-report.md). Genuine Codex role transport verified with managed ChatGPT and zero incremental API spend. Full four-arm native benchmark still needs frozen physical task runner; total 480 passes and $0 paid API fixed. Existing gates remain.
