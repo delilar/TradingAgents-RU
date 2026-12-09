@@ -41,8 +41,9 @@ export type UpdateDeps = {
   /** Starts a file with arguments and gives what it printed. */
   run?: (file: string, args: string[]) => Promise<string>;
   signal?: AbortSignal;
-  /** Tests may select the target platform without running that OS. */
+  /** Tests may select the target platform and architecture without running that OS/CPU. */
   platform?: NodeJS.Platform;
+  arch?: NodeJS.Architecture;
   env?: NodeJS.ProcessEnv;
 };
 
@@ -130,7 +131,7 @@ export async function selfUpdate(deps: UpdateDeps): Promise<UpdateResult> {
     !configured ||
     !deps.lookup ||
     deps.lookup.url !== configured.url ||
-    deps.lookup.asset !== releaseAsset(deps.platform ?? process.platform)
+    deps.lookup.asset !== releaseAsset(deps.platform ?? process.platform, deps.arch ?? process.arch)
   )
     return refused("RU self-update is disabled until an explicit fork release repository is configured.");
   if ((deps.platform ?? process.platform) === "win32")

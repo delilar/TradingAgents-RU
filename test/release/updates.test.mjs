@@ -83,6 +83,7 @@ test("Windows update refuses before file, network or executable access", async (
     lookup: { url, asset },
     lockPath: "unused",
     platform: "win32",
+    arch: "x64",
     env,
     fetch: async () => {
       assert.fail("no download");
@@ -98,6 +99,21 @@ test("Windows update refuses before file, network or executable access", async (
     env: {},
   });
   assert.equal(disabled.kind, "refused");
+});
+
+test("release validation rejects a target from a different CPU architecture before I/O", async () => {
+  const result = await selfUpdate({
+    execPath: "unused",
+    current: "1.0.1",
+    lookup: { url, asset: "tradingagents-darwin-x64" },
+    lockPath: "unused",
+    platform: "darwin",
+    arch: "arm64",
+    env,
+    fetch: async () => assert.fail("mismatched architecture must not download"),
+  });
+  assert.equal(result.kind, "refused");
+  assert.match(result.reason, /disabled/);
 });
 
 test("artifact checksums require one exact entry and accept CRLF", () => {
@@ -120,6 +136,7 @@ test("configured npm builds get their own update hint; other managed files remai
       lookup: { url, asset: "tradingagents-linux-x64" },
       lockPath: join(temp, "unused-lock"),
       platform: "linux",
+      arch: "x64",
       env: { ...env, TRADINGAGENTS_NPM_PACKAGE: npmName },
       fetch: async () => assert.fail("managed binaries never download"),
     });
