@@ -11,3 +11,7 @@ Baseline: Windows 726 pass/6 skip; Linux 713/19; lint zero; SQLite 140 experimen
 - F: full regression, independent review, preserve archive and paper, isolated CI branch; report actual coverage not estimates.
 
 No real trading; no changes to historical experiments or acceptance gates.
+
+## Implementation checkpoint
+
+See [technical report](../arc-autonomous-adr0014-report.md) and [TRACEABILITY 2.1](../requirements/TRACEABILITY.md) for completed scopes, TEST_ONLY boundaries, external dependencies and cross-review corrections.

@@ -16,6 +16,12 @@
 - All prior baselines SHA256 match manifest. No paid operation, real order, real holdout or real final certificate was created.
 - Paper separate protocol and storage left unchanged; final operational review depends on actual observation duration.
 
+## Независимое ревью и локальная регрессия
+
+Windows: 752 tests, 746 pass / 6 skip / 0 fail; production build and typecheck successful (151.5 s test suite). Lint: 0 errors; 318 warnings / 186 infos. Initial formatter violations were corrected without disabling rules. The tested code changes add 20 tests to the baseline. Native execution evidence and controlled fixtures are distinguished.
+
+Cross-review corrections: V3 replay rejects pre-fill cumulative volume inconsistent with totals; runtime no longer charges negative development or silently exceeds combined token caps; stage scheduling includes aggregate limits; Windows deadline watchdog covers process creation; a separate independent invocation/iteration reserve protects local headroom but cannot transfer to final campaigns; compound enforces cross-campaign depth, frozen manifest, post-insert hypothesis identity and absolute deadline. Archive evidence is read-only. See focused reports.
+
 ## Остатки исходных этапов
 
 ARC-6 FINAL-REAL-01 and EXEC-SBER-50S require trusted sufficient real evidence (no rerun or development against closed Holdout). ARC-7 real native multi-family adaptive and non-reproducible topology remain partial. ARC-8 PA-REAL-01 waits independently validated ACCEPT; the shared ledger path remains technically tested. ARC-9 underlying UI/CLI support expanded; operational comparison is not a quantitative ranking. ARC-10 full new market campaign depends on dedicated native tester ownership and verified pins; mock pilot is distinct. ARC-11 current local and CI results recorded separately, endurance pending. Absence of ACCEPT is not a technical blocker.
