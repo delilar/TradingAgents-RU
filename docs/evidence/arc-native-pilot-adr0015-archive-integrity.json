@@ -1,0 +1,119 @@
+{
+  "checkpoint_sha256": "b845ff908b7317b45fb1c695db2fe605f027b00502213390037e465a9bc9ac05",
+  "original_rows_verified": {
+    "agent_report": 39,
+    "arc_campaign": 7,
+    "arc_data_exposure": 103,
+    "arc_decision": 27,
+    "arc_hypothesis": 8,
+    "arc_job": 18,
+    "arc_ledger": 13,
+    "arc_llm_ledger": 0,
+    "arc_loop": 2,
+    "arc_report": 0,
+    "arc_resource": 0,
+    "arc_retry_authorization": 1,
+    "arc_runtime_observation": 1,
+    "arc_staged": 1,
+    "arc_statistical_trial": 140,
+    "artifact": 947,
+    "dataset": 28,
+    "experiment": 140,
+    "experiment_dataset": 121,
+    "replay": 3,
+    "strategy": 13,
+    "strategy_version": 13
+  },
+  "additional_experiments": [
+    {
+      "id": "opt_1e113dcce0494bd98c0b55ba5f3b9e09",
+      "kind": "optimization",
+      "status": "completed"
+    },
+    {
+      "id": "opt_2d38ca60a3f44e7891e897d7d1594f33",
+      "kind": "optimization",
+      "status": "completed"
+    },
+    {
+      "id": "opt_cfedd329b097493bb6a91fe4c7a95329",
+      "kind": "optimization",
+      "status": "completed"
+    },
+    {
+      "id": "ta_0aaea808296647b08febfe2f8fe6df4b",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_2e7380e26c6240cfbc0ca052e1e354f8",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_2ff62cd735ae4528bb9dbf4ea1a1fb39",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_3b738baeaf394382abd2b9c35f8b1cfa",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_58c8c71aabaf473fbfaa55823acffd52",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_5ab1786d7dd4402985b0d2b2d23db0e5",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_66a841cfe2ca4e5d8b1a88a1809eee41",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_b50583e98f124fbc9fbbf27f50bcfab8",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_bb2d33a9c4b54937a4dc42b2319f87e4",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_c355367f7115426a821e7ad448e7b651",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_d7312e6aed48401bb6ab636e54926b29",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_f1492e9b635749578b48516d2f084d58",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "val_238cc7c819134c09ace262e8163522b5",
+      "kind": "validation",
+      "status": "completed"
+    },
+    {
+      "id": "val_9dcde5287973472c9495d38bd0056b35",
+      "kind": "validation",
+      "status": "completed"
+    },
+    {
+      "id": "val_fe39272b03924cde9a3ab1a673d1822e",
+      "kind": "validation",
+      "status": "completed"
+    }
+  ]
+}

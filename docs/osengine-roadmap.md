@@ -1,5 +1,15 @@
 # Roadmap OsEngine
 
+## ADR-0015 — Native adaptive ARC (2026-12-09)
+
+[Матрица 2.2](requirements/TRACEABILITY.md), [отчёт](arc-native-adaptive-adr0015-report.md).
+
+- ARC-1: owned native lifecycle and shared budget proven in scoped tests; external provider, compiler containment and fresh-profile crash recovery remain.
+- ARC-4/5/7/9: linked evidence-driven controller, controlled roles and user command support; three actual linked native cycles proven on SBER/GAZP/LKOH; TEST_ONLY covers alternate family.
+- ARC-6/8: trusted FINAL-REAL-01 / PA-REAL-01 remain gated; no sealed window opened.
+- ARC-10: native-development pilot 36/36 passes and 15/15 calls, no ACCEPT; exact rerun separately budgeted, archived observation replay verified.
+- ARC-11: regression, paper endurance independent; next ARC Benchmark and final technical acceptance with remaining dependencies explicit.
+
 ## ADR-0014 — дальнейшая приёмка OSENGINE-1.0 и ARC-1.0 (2026-12-09)
 
 [Матрица 2.1](requirements/TRACEABILITY.md), [отчёт](arc-autonomous-adr0014-report.md). Уровни проверки TEST_ONLY и real market раздельны.

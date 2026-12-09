@@ -1,0 +1,248 @@
+{
+  "scope": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+  "campaign": "adaptive_091d9c35192a46d49538847614e36827",
+  "protocol_hash": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+  "startedUtc": "2026-12-09T16:08:05.108Z",
+  "finishedUtc": "2026-12-09T16:12:53.699Z",
+  "seconds": 288.591,
+  "limits": {
+    "cpuPercent": 20,
+    "memoryBytes": 2147483648,
+    "deadlineMinutes": 25
+  },
+  "steps": [
+    {
+      "ticker": "SBER",
+      "model": "sma_cross",
+      "validation": "val_fe39272b03924cde9a3ab1a673d1822e",
+      "workflow": "workflow_350cc9f99ce643858eec0fbede587a5e",
+      "parent": null,
+      "diagnosis": "LOW_TRADE_COUNT",
+      "verdict": "NEEDS_MORE_TESTING",
+      "closed_trades": 4,
+      "net_profit": 0.419645,
+      "drawdown": 0.0028151262000734676,
+      "reconciled": true,
+      "passes": 12,
+      "invocations": 5,
+      "summary_hash": "140cb7a9b7cd7aa8d88a1408cad67c6cbfee6af12658f80f12663b68a78a088c"
+    },
+    {
+      "ticker": "GAZP",
+      "model": "sma_cross",
+      "validation": "val_238cc7c819134c09ace262e8163522b5",
+      "workflow": "workflow_474e22c63d794ce5964d88454c32b6c3",
+      "parent": "val_fe39272b03924cde9a3ab1a673d1822e",
+      "diagnosis": "LOW_TRADE_COUNT",
+      "verdict": "NEEDS_MORE_TESTING",
+      "closed_trades": 3,
+      "net_profit": 0.31336,
+      "drawdown": 0.0031470100000005915,
+      "reconciled": true,
+      "passes": 12,
+      "invocations": 5,
+      "summary_hash": "86ccac690d6e2e7b5ff3e9d4b130c989160ff7973ed5279fd792361c562f78ce"
+    },
+    {
+      "ticker": "LKOH",
+      "model": "sma_cross",
+      "validation": "val_9dcde5287973472c9495d38bd0056b35",
+      "workflow": "workflow_23b61ee9dfb54b7e9edca9aa574e2be0",
+      "parent": "val_238cc7c819134c09ace262e8163522b5",
+      "diagnosis": "INSUFFICIENT_EVIDENCE",
+      "verdict": "NEEDS_MORE_TESTING",
+      "closed_trades": 2,
+      "net_profit": 256.03275,
+      "drawdown": null,
+      "reconciled": false,
+      "passes": 12,
+      "invocations": 5,
+      "summary_hash": "d035c506b37757094df9167b5a3ddbe41893b1d5b3aac502d13537c8e5163a32"
+    }
+  ],
+  "ledger": {
+    "runs": 3,
+    "reservedInvocations": 0,
+    "actualInvocations": 15,
+    "stagePasses": {
+      "screening": 3,
+      "detailed": 24,
+      "development": 9,
+      "independent": 0
+    },
+    "nonFinalUsage": {
+      "nativeInvocations": 15,
+      "queueIterations": 3
+    },
+    "reservedPasses": 0,
+    "actualPasses": 36
+  },
+  "remaining": {
+    "passes": 4,
+    "nativeInvocations": 1,
+    "queueIterations": 1,
+    "hypotheses": 1,
+    "llmRequests": 0,
+    "tokens": 0,
+    "costMicros": 0,
+    "wallTimeMs": 1197675
+  },
+  "llm": {
+    "requests": 0,
+    "pendingLlm": 0,
+    "uncertainLlm": 0,
+    "actualTokens": 0,
+    "actualCostMicros": 0,
+    "reservedTokens": 0,
+    "reservedCostMicros": 0,
+    "pendingNative": 0,
+    "uncertainNative": 0
+  },
+  "archive": {
+    "experiments": 18,
+    "statistical_trials": 18,
+    "artifacts": 159,
+    "records": [
+      {
+        "id": "opt_1e113dcce0494bd98c0b55ba5f3b9e09",
+        "kind": "optimization",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "SBER"
+      },
+      {
+        "id": "opt_2d38ca60a3f44e7891e897d7d1594f33",
+        "kind": "optimization",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "LKOH"
+      },
+      {
+        "id": "opt_cfedd329b097493bb6a91fe4c7a95329",
+        "kind": "optimization",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "GAZP"
+      },
+      {
+        "id": "ta_0aaea808296647b08febfe2f8fe6df4b",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "GAZP"
+      },
+      {
+        "id": "ta_2e7380e26c6240cfbc0ca052e1e354f8",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "LKOH"
+      },
+      {
+        "id": "ta_2ff62cd735ae4528bb9dbf4ea1a1fb39",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "LKOH"
+      },
+      {
+        "id": "ta_3b738baeaf394382abd2b9c35f8b1cfa",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "SBER"
+      },
+      {
+        "id": "ta_58c8c71aabaf473fbfaa55823acffd52",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "LKOH"
+      },
+      {
+        "id": "ta_5ab1786d7dd4402985b0d2b2d23db0e5",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "GAZP"
+      },
+      {
+        "id": "ta_66a841cfe2ca4e5d8b1a88a1809eee41",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "SBER"
+      },
+      {
+        "id": "ta_b50583e98f124fbc9fbbf27f50bcfab8",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "GAZP"
+      },
+      {
+        "id": "ta_bb2d33a9c4b54937a4dc42b2319f87e4",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "GAZP"
+      },
+      {
+        "id": "ta_c355367f7115426a821e7ad448e7b651",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "SBER"
+      },
+      {
+        "id": "ta_d7312e6aed48401bb6ab636e54926b29",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "SBER"
+      },
+      {
+        "id": "ta_f1492e9b635749578b48516d2f084d58",
+        "kind": "backtest",
+        "status": "completed",
+        "verdict": null,
+        "instrument": "LKOH"
+      },
+      {
+        "id": "val_238cc7c819134c09ace262e8163522b5",
+        "kind": "validation",
+        "status": "completed",
+        "verdict": "NEEDS_MORE_TESTING",
+        "instrument": "GAZP"
+      },
+      {
+        "id": "val_9dcde5287973472c9495d38bd0056b35",
+        "kind": "validation",
+        "status": "completed",
+        "verdict": "NEEDS_MORE_TESTING",
+        "instrument": "LKOH"
+      },
+      {
+        "id": "val_fe39272b03924cde9a3ab1a673d1822e",
+        "kind": "validation",
+        "status": "completed",
+        "verdict": "NEEDS_MORE_TESTING",
+        "instrument": "SBER"
+      }
+    ]
+  },
+  "offline_reconstruction": {
+    "status": "MATCHED",
+    "new_native_dispatches": 0,
+    "not_native_repeat": true
+  },
+  "cleanup": {
+    "jobEmpty": true,
+    "remainingListeners": 0,
+    "remainingExactImage": 0
+  },
+  "criteria_unchanged": true,
+  "permits_admission": false,
+  "holdout_opened": false,
+  "real_orders": 0
+}

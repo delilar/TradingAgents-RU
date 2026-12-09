@@ -1,5 +1,19 @@
 # Матрица соответствия
 
+## Версия 2.2 — ADR-0015 (OSENGINE-1.0 / ARC-1.0)
+
+[ADR-0015](../adr/0015-native-adaptive-arc.md), [отчёт](../arc-native-adaptive-adr0015-report.md). Базовые тексты и критерии ACCEPT неизменны.
+
+| Требование                              | Реализация                                                                                                      | Тест / доказательство                                                                                          | Статус                                                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A, ARC-1 §§4,13,15                      | [Owned instance](../../src/integrations/osengine/arc-owned-osengine.ts), Job Object                             | [Native smoke](../evidence/arc-owned-osengine-adr0015.json), 25 focused tests                                  | VERIFIED owned idle native tester; compiler external to job, mode transitions independently gated                 |
+| B, ARC-1 §§13,15                        | [Shared budget](../../src/integrations/osengine/arc-shared-budget.ts), core/SQLite/final escrow                 | [73 focused tests](../arc-parent-budget-adr0015.md)                                                            | VERIFIED controlled, no production final authorization                                                            |
+| C, ARC-4 §§4–8 / ARC-1                  | [Structured role transport](../arc-structured-roles-adr0015.md)                                                 | 11 fixture tests                                                                                               | VERIFIED controlled, real paid provider smoke deferred                                                            |
+| D/F, ARC-5/7/9                          | [Native adaptive controller](../../src/integrations/osengine/arc-native-adaptive.ts), command/chat, owned guard | [Generation cycle tests](../../test/mcp/osengine-arc-generation-cycle.test.mjs), adaptive linked fixture       | VERIFIED native three linked historical iterations / 36 passes; TEST_ONLY pause/resume; crash reprovision pending |
+| E, ARC-10                               | [Six pinned OsData inputs](../evidence/arc-native-pilot-adr0015-inputs.json)                                    | [Native result](../evidence/arc-native-pilot-adr0015-result.json), 3 ticker iterations, archive reconstruction | DEVELOPMENT_ONLY, 18 experiments / 18 trials / 159 artifacts; one family actually selected, no admission          |
+| G, OSENGINE §15 and portfolio corporate | Existing topology and shared ledger                                                                             | ADR-0014 evidence; no new trusted multi-fill or reproducible MTF/Pair proof                                    | PARTIAL / gated                                                                                                   |
+| H, ARC-11                               | CI and archive checkpoint                                                                                       | [Report](../arc-native-adaptive-adr0015-report.md)                                                             | technical regression and paper separate                                                                           |
+
 ## Версия 2.1 — ADR-0014 / OSENGINE-1.0 и ARC-1.0
 
 Контрольная точка 189da51; базовые спецификации неизменны. [ADR-0014](../adr/0014-arc-autonomous-and-reliability.md), [отчёт](../arc-autonomous-adr0014-report.md).
