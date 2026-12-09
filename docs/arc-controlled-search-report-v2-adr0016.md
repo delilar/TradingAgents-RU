@@ -10,12 +10,12 @@ The v1 PF was positive/negative fractional-return sum. v2 is gross positive/abso
 
 Observed v2-v1 comparison of every task and method: **zero changed discovery eligibility statuses, candidate sequences, winners, stop reasons, development or stress eligibility**. Numeric PF values and identity hashes change by design. Thus the v1 scientific interpretation and totals remain unchanged even with corrected arithmetic.
 
-| Method | Discovery passes /96 | Total passes /120 | Selection | Development eligibility | Development+stress eligibility | Availability at checkpoints 1/2/4/8 |
-|---|---:|---:|---:|---:|---:|---|
-| GRID | 96 | 112 | 8 | 3 | 3 | 12/12/12/12 tasks |
-| RANDOM | 96 | 112 | 8 | 3 | 3 | 12/12/12/12 tasks |
-| ARC_DETERMINISTIC | 24 | 36 | 6 | 3 | 0 | 12/6/1/1 tasks |
-| ARC_LLM_CONTROLLED | 20 | 34 | 7 | 3 | 3 | 12/4/2/0 tasks |
+| Method             | Discovery passes /96 | Total passes /120 | Selection | Development eligibility | Development+stress eligibility | Availability at checkpoints 1/2/4/8 |
+| ------------------ | -------------------: | ----------------: | --------: | ----------------------: | -----------------------------: | ----------------------------------- |
+| GRID               |                   96 |               112 |         8 |                       3 |                              3 | 12/12/12/12 tasks                   |
+| RANDOM             |                   96 |               112 |         8 |                       3 |                              3 | 12/12/12/12 tasks                   |
+| ARC_DETERMINISTIC  |                   24 |                36 |         6 |                       3 |                              0 | 12/6/1/1 tasks                      |
+| ARC_LLM_CONTROLLED |                   20 |                34 |         7 |                       3 |                              3 | 12/4/2/0 tasks                      |
 
 Maximum allowances match; actual consumed passes do not. Checkpoint availability counts are not eligibility counts. This is not a matched-pass or statistical-superiority experiment. Synthetic controlled prior ranker still finds the injected persistent edge in 3/3 tasks while deterministic ARC misses it in 3/3. Grid/Random/controlled-anchor selected reversal candidate fails subsequent development; all arms have no eligible candidate in scarcity. All 48 task outcomes remain descriptive; DSR NOT_APPLICABLE, no ACCEPT and no independent trial-count claim. Mock usage 12 requests, 2,640 simulated tokens and USD 0.00408 computed mock tariff cost; actual paid requests/tokens/cost, native invocations and real orders all 0.
 

@@ -1,4 +1,5 @@
 # ADR-0016 — Reproducibility, recovery, and comparative benchmark
+
 Date: 2026-12-09. Starting checkout 5b324f5, source CI 978887e. Separate branch codex/arc-benchmark-2026-12-09. Original OSENGINE-1.0 / ARC-1.0 acceptance thresholds remain frozen.
 
 - A: separate explicitly authorized native replay, exact frozen engine/data/parameters and equality-guarded SBER → GAZP → LKOH SMA choices. Compare authoritative archive artifacts per matched child/stage, preserve order and execution semantics; exclude only run-local opaque names/IDs, report raw differences separately. Signals inferred from exported order/position fields must not be mistaken for independently recorded indicator callbacks. Repeats are not independent research trials.

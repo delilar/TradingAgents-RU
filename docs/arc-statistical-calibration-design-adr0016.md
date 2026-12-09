@@ -6,18 +6,18 @@ Frozen 2026-12-09 before simulation. Baseline code commit `5b324f5f846f7cebfcf93
 
 Run campaigns 0..199 in each row, 256 observations, per-observation zero cash benchmark, 252 synthetic sessions/year. Replay the existing SHA-256 counter uniform process, U on (-0.01,0.01), with SHA-256 of `arc6-d1/<family>/<campaign>/<role>` as domain-separated seed. Roles are evaluation, walk-forward and neighbours. Independent indexed columns supply trial draws. For a grid select the greatest sample per-period Sharpe on the evaluation panel itself. This deliberately tests same-panel winner selection. The four sequential 64-observation walk-forward blocks and three prescribed neighbourhood perturbations use independent confirmation streams, never re-enter selection. Neighbour paths have the winner's drift, except in the fragile-neighbour row. Calculate all dollar profits from one round trip per synthetic session at the preceding equity. Base return is after modeled costs. Calculate net wealth and drawdown from the return path. Commission and slippage independently reduce every return by the fixed amounts below. Treat the resulting stress outputs and non-statistical linkage flags solely as in-memory stand-ins for a fully evidenced policy invocation.
 
-| Row | Family | Width | Evaluation model |
-| --- | --- | ---: | --- |
-| null-iid | null1 | 1 | zero drift |
-| null-grid | grid | 8 | independent columns, zero drift |
-| edge-moderate | edge | 1 | +0.00065 per observation |
-| edge-strong | edge | 1 | +0.0015 per observation |
-| edge-grid | grid | 8 | first column +0.0015, others +0.00065 |
-| null-correlated-grid | correlated | 8 | zero drift, sqrt(.75) common shock plus sqrt(.25) independent shock |
-| edge-ar | ar | 1 | +0.0015 plus AR(1) noise, phi=.65, scaled innovations sqrt(1-phi²); discard 128 initial observations |
-| regime-reversal | regime | 1 | first half +0.002, second half -0.002 |
-| edge-high-cost | edge | 1 | paired strong path, commission surcharge 0.002 rather than 0.00010 |
-| edge-fragile-neighbours | edge | 1 | paired strong path, three prescribed neighbours all drift -0.0015 |
+| Row                     | Family     | Width | Evaluation model                                                                                     |
+| ----------------------- | ---------- | ----: | ---------------------------------------------------------------------------------------------------- |
+| null-iid                | null1      |     1 | zero drift                                                                                           |
+| null-grid               | grid       |     8 | independent columns, zero drift                                                                      |
+| edge-moderate           | edge       |     1 | +0.00065 per observation                                                                             |
+| edge-strong             | edge       |     1 | +0.0015 per observation                                                                              |
+| edge-grid               | grid       |     8 | first column +0.0015, others +0.00065                                                                |
+| null-correlated-grid    | correlated |     8 | zero drift, sqrt(.75) common shock plus sqrt(.25) independent shock                                  |
+| edge-ar                 | ar         |     1 | +0.0015 plus AR(1) noise, phi=.65, scaled innovations sqrt(1-phi²); discard 128 initial observations |
+| regime-reversal         | regime     |     1 | first half +0.002, second half -0.002                                                                |
+| edge-high-cost          | edge       |     1 | paired strong path, commission surcharge 0.002 rather than 0.00010                                   |
+| edge-fragile-neighbours | edge       |     1 | paired strong path, three prescribed neighbours all drift -0.0015                                    |
 
 Use slippage surcharge 0.00020 in all rows. Positive-control truth is the three sustainable IID edge rows (moderate, strong and grid). the AR row has positive drift but unsupported sampling assumptions. Cost-fragile and parameter-fragile rows have a positive base drift but deliberately violate robustness conditions. Report those policy rejections separately. For regime reversal, unconditional arithmetic drift averages zero across the two halves; a common stationary mean is inapplicable.
 
