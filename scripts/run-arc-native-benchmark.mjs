@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Host operator only. Existing official Codex, isolated OsEngine & ARC SQLite ledger.
-// Run: node scripts/run-arc-native-benchmark.mjs prepare|amend-catalog|amend-idempotency|amend-preflight|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
+// Run: node scripts/run-arc-native-benchmark.mjs prepare|amend-catalog|amend-idempotency|amend-preflight|amend-preflight-v2|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -48,6 +48,7 @@ assert.ok(
     "amend-catalog",
     "amend-idempotency",
     "amend-preflight",
+    "amend-preflight-v2",
     "pilot",
     "continue",
     "status",
@@ -394,9 +395,45 @@ if (existsSync(amendmentPath) && mode !== "status") {
       process.exit(0);
     }
     if (existsSync(retryPath)) {
-      const r = await json(retryPath);
-      assert.deepEqual(r, await verifyRetry());
-      operatorHash = r.operatorHash;
+      const r = await json(retryPath),
+        v = await verifyRetry();
+      const nextFile = "preflight-amendment-v2.json",
+        nextPath = join(root, nextFile);
+      const verifyNext = async () => {
+        assert.deepEqual({ ...v, operatorHash: r.operatorHash }, r);
+        const proofPath = join(root, "preflight-included-usage-proof.json"),
+          proof = await json(proofPath);
+        assert.equal(proof.group.id, groupId);
+        assert.equal(proof.error, "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:included_usage");
+        return {
+          groupId,
+          protocolHash: benchmarkProtocolHash,
+          priorAmendmentSha: await sha(retryPath),
+          proofSha: await sha(proofPath),
+          operatorHash: v.operatorHash,
+          change:
+            "Both documented pre-turn quota read stages support one-shot confirmed NOT_DISPATCHED retry; never retry an uncertain turn",
+        };
+      };
+      if (mode === "amend-preflight-v2") {
+        assert.ok(!existsSync(nextPath));
+        const g = await sharedBudgetStatus(runs, groupId),
+          p = await json(join(root, "preflight-included-usage-proof.json"));
+        assert.deepEqual(g.native, p.group.native);
+        assert.deepEqual(g.llm, p.group.llm);
+        const n = await verifyNext();
+        await put(nextFile, n);
+        console.log(JSON.stringify({ state: "PREFLIGHT_RECOVERY_V2_PREREGISTERED", ...n }));
+        process.exit(0);
+      }
+      if (existsSync(nextPath)) {
+        const n = await json(nextPath);
+        assert.deepEqual(n, await verifyNext());
+        operatorHash = n.operatorHash;
+      } else {
+        assert.deepEqual(r, v);
+        operatorHash = r.operatorHash;
+      }
     } else {
       assert.deepEqual(fix, verified);
       operatorHash = fix.operatorHash;
@@ -501,7 +538,12 @@ async function authorizedRoleKey(task, campaign, logicalKey) {
       )
       .get(campaign, x.key);
     assert.equal(original.state, "NOT_DISPATCHED");
-    assert.equal(original.error, "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:subscription_credits");
+    assert.ok(
+      [
+        "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:subscription_credits",
+        "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:included_usage",
+      ].includes(original.error),
+    );
     assert.equal(original.actual_tokens, 0);
     assert.equal(original.actual_micros, 0);
     assert.equal(original.receipt, null);

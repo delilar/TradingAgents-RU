@@ -53,7 +53,12 @@ const verify = (db) => {
   assert.equal(latest.receipt, null);
   assert.equal(latest.actual_tokens, 0);
   assert.equal(latest.actual_micros, 0);
-  assert.equal(latest.error, "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:subscription_credits");
+  assert.ok(
+    [
+      "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:subscription_credits",
+      "CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:included_usage",
+    ].includes(latest.error),
+  );
   assert.ok(!requestKey.endsWith(":retry1"), "One verified preflight retry only");
   const retryKey = `${requestKey}:retry1`;
   assert.ok(
