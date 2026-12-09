@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
+import { reconcileCorporatePortfolio } from "./allocation-corporate-replay.js";
 import { allocationSettings, computeAllocation, type ReturnSeries } from "./allocation-math.js";
 import { nativeAllocation } from "./allocation-native.js";
 import {
@@ -22,6 +23,7 @@ import {
 } from "./final-admission.js";
 import { loadFinalEvidence } from "./final-evidence.js";
 import { replaySyntheticStatisticalTrial } from "./final-statistical-evidence.js";
+import { readTestOnlyPortfolioInterval, signedPortfolioInterval } from "./final-v4-portfolio.js";
 import { parseOsDataCandles } from "./osdata.js";
 
 const day = z.iso.date();
@@ -147,6 +149,112 @@ export async function previewTestOnlyFinalAllocation(root: string, raw: unknown)
     periods: keys,
     reference_design: design,
     allocation,
+  };
+}
+
+/** Isolated TEST_ONLY execution replay, using signed archive bytes on both sides
+ * of a strict calibration/evaluation split. Has no access to approval or trading. */
+export function previewTestOnlySignedCorporateAllocation(raw: unknown) {
+  const input = z
+    .strictObject({
+      classification: z.literal("TEST_ONLY"),
+      protocol_hash: z.string().regex(/^[a-f0-9]{64}$/),
+      settings: allocationSettings,
+      limits: replayLimits,
+      candidates: z
+        .array(
+          z.strictObject({
+            id: seriesId,
+            calibration: signedPortfolioInterval,
+            evaluation: signedPortfolioInterval,
+          }),
+        )
+        .min(2)
+        .max(20),
+    })
+    .parse(raw);
+  const seen = new Set<string>(),
+    instruments = new Set<string>(),
+    runs = new Set<string>();
+  const candidates = input.candidates.map((c) => {
+    const calibration = readTestOnlyPortfolioInterval(c.calibration, input.protocol_hash, c.id, false);
+    const evaluation = readTestOnlyPortfolioInterval(c.evaluation, input.protocol_hash, c.id, true);
+    if (
+      seen.has(c.id) ||
+      instruments.has(calibration.instrument) ||
+      runs.has(calibration.run) ||
+      runs.has(evaluation.run) ||
+      calibration.run === evaluation.run ||
+      calibration.strategy_key !== evaluation.strategy_key ||
+      calibration.to >= evaluation.from
+    )
+      throw Error(
+        "Portfolio needs distinct signed candidates, matching parameters and nonoverlapping calibration and evaluation",
+      );
+    seen.add(c.id);
+    instruments.add(calibration.instrument);
+    runs.add(calibration.run);
+    runs.add(evaluation.run);
+    return { id: c.id, calibration, evaluation };
+  });
+  const first = candidates[0]!;
+  for (const c of candidates) {
+    for (const kind of ["calibration", "evaluation"] as const) {
+      if (
+        c[kind].from !== first[kind].from ||
+        c[kind].to !== first[kind].to ||
+        c[kind].quotes.length !== first[kind].quotes.length ||
+        c[kind].quotes.some((q, i) => q.date !== first[kind].quotes[i]!.date)
+      )
+        throw Error("Portfolio requires aligned signed daily raw mark grids");
+    }
+  }
+  const periods = between(first.calibration.from, first.calibration.to, input.settings.period);
+  const series = candidates.map(({ id, calibration: c }) => {
+    let previous = c.capital;
+    const factors = new Map<string, number>();
+    for (const [i, p] of c.points.entries()) {
+      const key = periodKey(c.quotes[i]!.date, input.settings.period);
+      factors.set(key, ((factors.get(key) ?? 1) * p.equity) / previous);
+      previous = p.equity;
+    }
+    return {
+      id,
+      returns: periods.map((k) => {
+        if (!factors.has(k)) throw Error("Calibration period lacks signed marks");
+        return factors.get(k)! - 1;
+      }),
+    };
+  });
+  const allocation = computeAllocation(series, input.settings),
+    intervals = candidates.map((c) => c.evaluation);
+  const shared = replayPortfolio(
+    intervals.flatMap((c) => c.trades),
+    intervals.flatMap((c) => c.quotes),
+    allocation.weights,
+    input.limits,
+    intervals.flatMap((c) => c.dividends),
+    { positions: intervals.flatMap((c) => c.positions), rebases: intervals.flatMap((c) => c.rebases) },
+  );
+  if (shared.status !== "COMPLETE") throw Error("Funded corporate evaluation remains incomplete");
+  const result = reconcileCorporatePortfolio(
+    shared,
+    intervals.map((c) => c.corporate),
+    input.limits.capital,
+  );
+  return {
+    ...result,
+    permits_allocation: false,
+    periods,
+    allocation,
+    calibration_returns: series,
+    sources: candidates.map((c) => ({
+      id: c.id,
+      calibration: c.calibration.receipt_hash,
+      evaluation: c.evaluation.receipt_hash,
+      calibration_run: c.calibration.run,
+      evaluation_run: c.evaluation.run,
+    })),
   };
 }
 

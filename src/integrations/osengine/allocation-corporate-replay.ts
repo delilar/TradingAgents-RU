@@ -83,14 +83,23 @@ export function replayTestOnlyDividendPortfolio(raw: unknown) {
   }
   if (seen.size !== instruments.size)
     throw Error("Every traded instrument requires its own raw corporate interval");
-  const shared = replayPortfolio(x.trades, x.quotes, x.weights, x.limits, dividends),
-    actual = shared.corporate!;
+  const shared = replayPortfolio(x.trades, x.quotes, x.weights, x.limits, dividends);
+  return reconcileCorporatePortfolio(shared, x.corporate, x.limits.capital);
+}
+
+type ScopedLedger = Omit<z.infer<typeof corporateLedgerInput>, "capital" | "fills">;
+export function reconcileCorporatePortfolio(
+  shared: ReturnType<typeof replayPortfolio>,
+  corporate: ScopedLedger[],
+  initialCapital: number,
+) {
+  const actual = shared.corporate!;
   // Independent per-symbol virtual ledgers use enough reference cash to make their
   // deltas comparable; only shared replay can spend its actual initial capital.
-  const reports = x.corporate.map((c) => {
+  const reports = corporate.map((c) => {
     const funded = actual.funded_fills.filter((f) => f.instrument === c.identity.ticker);
     const capital =
-      x.limits.capital + funded.reduce((s, f) => s + Math.max(0, f.quantity) * f.price + f.fee, 0);
+      initialCapital + funded.reduce((s, f) => s + Math.max(0, f.quantity) * f.price + f.fee, 0);
     const fills = funded.map(({ instrument: _, time, ...f }, i) => ({
       ...f,
       time: stamp(time),
@@ -101,13 +110,31 @@ export function replayTestOnlyDividendPortfolio(raw: unknown) {
       throw Error("Independent per-symbol corporate ledger unavailable: " + reconstructed.reason);
     return { symbol: c.identity.ticker, capital, points: reconstructed.points };
   });
-  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-7, Math.abs(b) * 1e-10);
-  for (let i = 0; i < dates.length; i++) {
-    const equity = x.limits.capital + reports.reduce((s, r) => s + r.points[i]!.equity - r.capital, 0);
+  const near = (a: number, b: number) =>
+    Math.abs(a - b) <= Math.max(1e-7, Math.abs(b) * Number.EPSILON * 128);
+  for (let i = 0; i < shared.equity_curve.length; i++) {
+    const equity = initialCapital + reports.reduce((s, r) => s + r.points[i]!.equity - r.capital, 0);
     if (!near(equity, shared.equity_curve[i]!.equity))
       throw Error("Shared and independently reconstructed corporate equity differ");
+    const b = actual.balances?.[i];
+    if (b) {
+      const cash = initialCapital + reports.reduce((s, r) => s + r.points[i]!.cash - r.capital, 0);
+      if (
+        !near(cash, b.cash) ||
+        (["dividend_receivable", "dividend_cash_received", "market_value"] as const).some(
+          (k) =>
+            !near(
+              b[k],
+              reports.reduce((s, r) => s + r.points[i]![k], 0),
+            ),
+        )
+      )
+        throw Error(
+          "Shared daily cash, receivables, payments or marked holdings differ from independent ledgers",
+        );
+    }
   }
-  const cash = x.limits.capital + reports.reduce((s, r) => s + r.points.at(-1)!.cash - r.capital, 0);
+  const cash = initialCapital + reports.reduce((s, r) => s + r.points.at(-1)!.cash - r.capital, 0);
   const receivable = reports.reduce((s, r) => s + r.points.at(-1)!.dividend_receivable, 0);
   const received = reports.reduce((s, r) => s + r.points.at(-1)!.dividend_cash_received, 0);
   if (

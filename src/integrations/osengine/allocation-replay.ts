@@ -37,7 +37,18 @@ export type ReplayDividend = {
   payment: string;
   net_per_share: number;
 };
-type DividendOperation = { type: "entitlement" | "payment"; time: string; event: ReplayDividend };
+export type ReplayRebase = {
+  instrument: string;
+  id: string;
+  effective: string;
+  new_shares: number;
+  old_shares: number;
+};
+export type ExecutionLeg = { id: string; shares: number; lot: number; fee: number; before_volume: number };
+export type ExactPosition = { open: ExecutionLeg; close: ExecutionLeg };
+type CorporateOperation =
+  | { type: "entitlement" | "payment"; time: string; event: ReplayDividend }
+  | { type: "rebase"; time: string; event: ReplayRebase };
 type Funded = { shares: number; reserved: number; trade: ReplayTrade };
 type Event = { type: "open" | "close"; time: string; trade: ReplayTrade; index: number };
 const quoteKey = ({ instrument, date }: { instrument: string; date: string }) => `${instrument}/${date}`;
@@ -49,7 +60,10 @@ export function replayPortfolio(
   weights: Record<string, number>,
   limits: Limits,
   dividends?: readonly ReplayDividend[],
+  exact?: { positions: readonly ExactPosition[]; rebases: readonly ReplayRebase[] },
 ) {
+  if (exact && (!dividends || exact.positions.length !== trades.length))
+    throw Error("Exact corporate replay needs a bound execution pair for each position");
   const totalWeight = Object.values(weights).reduce((a, b) => a + b, 0);
   if (Math.abs(totalWeight - 1) > 1e-6 || Object.values(weights).some((w) => !Number.isFinite(w) || w < 0))
     throw new Error("Portfolio weights must be finite, nonnegative and sum to one.");
@@ -85,7 +99,9 @@ export function replayPortfolio(
       a.index - b.index,
   );
   const terminalDate = [...new Set(quotes.map((q) => q.date))].sort().at(-1);
-  const corporateOps: DividendOperation[] = [];
+  if (exact && events.some((event, i) => i > 0 && event.time === events[i - 1]!.time))
+    throw Error("Same-time MyTrades across the shared account require independently attested sequence");
+  const corporateOps: CorporateOperation[] = [];
   const dividendKeys = new Set<string>();
   for (const event of dividends ?? []) {
     const key = event.instrument + "/" + event.id;
@@ -101,9 +117,11 @@ export function replayPortfolio(
     if (terminalDate && event.payment.slice(0, 10) <= terminalDate)
       corporateOps.push({ type: "payment", time: event.payment, event });
   }
+  for (const event of exact?.rebases ?? [])
+    corporateOps.push({ type: "rebase", time: event.effective, event });
   const observedDays = new Set(quotes.map((q) => q.date));
   if (
-    corporateOps.some((op) => !observedDays.has(op.time.slice(0, 10))) ||
+    (!exact && corporateOps.some((op) => !observedDays.has(op.time.slice(0, 10)))) ||
     corporateOps.some((op) => events.some((e) => e.time === op.time))
   )
     throw Error("Ambiguous corporate/trade simultaneity or missing valuation date");
@@ -126,6 +144,13 @@ export function replayPortfolio(
   const rejected: { trade: number; type: "open" | "close"; reason: string }[] = [];
   const filled: { trade: number; shares: number; net_pnl: number }[] = [];
   const equityCurve: { date: string; equity: number }[] = [];
+  const balances: {
+    date: string;
+    cash: number;
+    dividend_receivable: number;
+    dividend_cash_received: number;
+    market_value: number;
+  }[] = [];
   const dates = [...new Set(quotes.map(({ date }) => date))].sort();
   const quotesByDate = new Map<string, ReplayQuote[]>();
   for (const quote of quotes) {
@@ -141,8 +166,19 @@ export function replayPortfolio(
     incomplete = false;
   function processCorporate(through: string) {
     while (corporateCursor < corporateOps.length && corporateOps[corporateCursor]!.time <= through) {
-      const op = corporateOps[corporateCursor++]!,
-        event = op.event,
+      const op = corporateOps[corporateCursor++]!;
+      if (op.type === "rebase") {
+        for (const holding of invested.values()) {
+          if (holding.trade.instrument !== op.event.instrument) continue;
+          const numerator = BigInt(holding.shares) * BigInt(op.event.new_shares);
+          if (numerator % BigInt(op.event.old_shares) !== 0n)
+            throw Error("Funded rebase needs fractional shares or cash-in-lieu evidence");
+          holding.shares = Number(numerator / BigInt(op.event.old_shares));
+          if (!Number.isSafeInteger(holding.shares)) throw Error("Funded rebase overflows safe shares");
+        }
+        continue;
+      }
+      const event = op.event,
         key = event.instrument + "/" + event.id;
       if (op.type === "entitlement") {
         const qty = [...invested.values()]
@@ -168,28 +204,36 @@ export function replayPortfolio(
       processCorporate(time);
       const key = quoteKey({ instrument: trade.instrument, date });
       const quote = pricing.get(key) as ReplayQuote;
+      const leg = exact?.positions[index]?.[type];
       const remainingVolume =
-        Math.floor(quote.volume_shares * limits.max_volume_fraction) - (usedVolume.get(key) ?? 0);
+        Math.floor((leg?.before_volume ?? quote.volume_shares) * limits.max_volume_fraction) -
+        (usedVolume.get(key) ?? 0);
       if (type === "close") {
         const holding = invested.get(index);
         if (!holding) continue;
+        if (leg && (holding.shares > leg.shares || holding.shares % leg.lot !== 0))
+          throw Error("Funded exit exceeds the archived fill or violates the dated exit lot");
         if (holding.shares > remainingVolume) {
           incomplete = true;
           rejected.push({ trade: index, type, reason: "exit_volume_limit_no_supported_fill" });
           continue;
         }
         usedVolume.set(key, (usedVolume.get(key) ?? 0) + holding.shares);
-        const net = (trade.exit_price - trade.entry_price - trade.cost_per_share) * holding.shares;
-        cash += holding.reserved + net;
+        const exitFee = leg ? leg.fee * (holding.shares / leg.shares) : 0;
+        const proceeds = trade.exit_price * holding.shares - exitFee;
+        const net = leg
+          ? proceeds - holding.reserved
+          : (trade.exit_price - trade.entry_price - trade.cost_per_share) * holding.shares;
+        cash += leg ? proceeds : holding.reserved + net;
         invested.delete(index);
         if (dividends)
           fundedFills.push({
-            id: index + "/close",
+            id: leg?.id ?? index + "/close",
             instrument: trade.instrument,
             time,
             quantity: -holding.shares,
             price: trade.exit_price,
-            fee: 0,
+            fee: exitFee,
           });
         filled.push({ trade: index, shares: holding.shares, net_pnl: net });
         continue;
@@ -206,7 +250,8 @@ export function replayPortfolio(
         if (funded.trade.instrument === trade.instrument) symbolReserved += funded.reserved;
         if (trade.sector && funded.trade.sector === trade.sector) sectorReserved += funded.reserved;
       }
-      const reservePerShare = trade.entry_price + trade.cost_per_share;
+      const entryFee = leg ? leg.fee / leg.shares : trade.cost_per_share;
+      const reservePerShare = trade.entry_price + entryFee;
       const budget = Math.min(
         cash,
         limits.capital * limits.max_position_fraction,
@@ -218,7 +263,9 @@ export function replayPortfolio(
       );
       const shares = Math.max(
         0,
-        Math.floor(Math.min(budget / reservePerShare, remainingVolume) / trade.lot_size) * trade.lot_size,
+        Math.floor(
+          Math.min(budget / reservePerShare, remainingVolume, leg?.shares ?? Infinity) / trade.lot_size,
+        ) * trade.lot_size,
       );
       if (!shares) {
         rejected.push({ trade: index, type, reason: "capital_lot_or_volume_limit" });
@@ -229,12 +276,12 @@ export function replayPortfolio(
       invested.set(index, { shares, reserved, trade });
       if (dividends)
         fundedFills.push({
-          id: index + "/open",
+          id: leg?.id ?? index + "/open",
           instrument: trade.instrument,
           time,
           quantity: shares,
           price: trade.entry_price,
-          fee: shares * trade.cost_per_share,
+          fee: shares * entryFee,
         });
       usedVolume.set(key, (usedVolume.get(key) ?? 0) + shares);
       maximumConcurrent = Math.max(maximumConcurrent, invested.size);
@@ -247,6 +294,14 @@ export function replayPortfolio(
     peak = Math.max(equity, peak);
     drawdown = Math.max(drawdown, (peak - equity) / peak);
     equityCurve.push({ date, equity });
+    if (exact)
+      balances.push({
+        date,
+        cash,
+        dividend_receivable: receivable,
+        dividend_cash_received: dividendCash,
+        market_value: equity - cash - receivable,
+      });
   }
   const final = equityCurve.at(-1)?.equity ?? limits.capital;
   return {
@@ -264,14 +319,16 @@ export function replayPortfolio(
     ...(dividends
       ? {
           corporate: {
-            model: "DIVIDEND_SHARED_CASH_V1",
+            model: exact ? "DATED_EXECUTION_SHARED_CASH_V2" : "DIVIDEND_SHARED_CASH_V1",
+            ...(exact ? { balances } : {}),
             receivable,
             cash_received: dividendCash,
             funded_fills: fundedFills,
           },
         }
       : {}),
-    model:
-      "Historical long-only position replay, static HRP budgets, observed daily market-volume caps, daily close equity with last observed price carried on nontrading dates; no execution after an unresolved exit.",
+    model: exact
+      ? "Signed raw daily marks and dated MyTrades, bounded by observed executions and pre-fill market volume; funded per-leg fees and shared cash."
+      : "Historical long-only position replay, static HRP budgets, observed daily market-volume caps, daily close equity with last observed price carried on nontrading dates; no execution after an unresolved exit.",
   };
 }

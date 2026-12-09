@@ -61,6 +61,26 @@ export const v4MarketEvidence = envelope(
     coverage_method: z.literal("INDEPENDENT_COMPLETE_REGISTRY_AND_SESSION_RECONCILIATION"),
     events: corporateLedgerInput.shape.events,
     taxes: z.array(tax),
+    portfolio_execution: z
+      .strictObject({
+        model: z.literal("DATED_MYTRADES_SHARED_CASH_V2"),
+        currency: z.literal("RUB"),
+        volume_unit: z.literal("SHARES"),
+        archive_hash: digest,
+        sector: z.string().trim().min(1).max(80),
+        dated_lots: z
+          .array(z.strictObject({ date: z.iso.date(), shares_per_lot: z.number().int().positive() }))
+          .min(1),
+        liquidity: z.array(
+          z.strictObject({
+            execution_id: z.string().min(1),
+            observed_at: stamp,
+            available_at: stamp,
+            cumulative_session_shares: z.number().int().nonnegative(),
+          }),
+        ),
+      })
+      .optional(),
     sources: refs,
   }),
 );
