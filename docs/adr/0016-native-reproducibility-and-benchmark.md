@@ -8,6 +8,8 @@ Date: 2026-12-09. Starting checkout 5b324f5, source CI 978887e. Separate branch 
 - D/E/F: preregister statistical calibration and benchmark TEST_ONLY, controlled LLM transport, fair exposure/budgets, no actual paid calls; report limitations and proposed real benchmark budget rather than inventing superiority.
 - G: independent review, archive proof 158/158/1106, paper unchanged, cross-platform regression, explicit external dependencies.
 
+B follow-up: [native Price Channel pilot](../arc-price-channel-native-adr0016-report.md) executed after separate approval. Frozen cessation rule preserved; 12/24 passes, 5/10 calls, no admission. Actual family transition not demonstrated; no extra dispatch. See TRACEABILITY 2.4.
+
 Checkpoint SQLite SHA256 755d9f4b47355dbe1f27771e46fb0ec1cb130c44a6ae0941eee5491dc18ada49.
 
 Implementation evidence: [report](../arc-native-replay-adr0016-report.md), [recovery](../arc-recovery-adr0016.md), [calibration](../arc-statistical-calibration-report-adr0016.md) and [benchmark v2](../arc-controlled-search-report-v2-adr0016.md). Independent review required explicit late-link exclusion, real compiled-resource resolution, actual corpus identity and cash-denominated PF; no baseline change.

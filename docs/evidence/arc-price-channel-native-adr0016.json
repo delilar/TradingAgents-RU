@@ -1,0 +1,368 @@
+{
+  "classification": "DEVELOPMENT_ONLY",
+  "permits_admission": false,
+  "controller_id": "adaptive_281b1c2a7a1bb80b3e63b6f77f9647d7",
+  "manifest_hash": "281b1c2a7a1bb80b3e63b6f77f9647d7c39280e4f90e00279af1e4f431d0e1e6",
+  "protocol_id": "ADR0016-PRICE-CHANNEL-DEVELOPMENT-01",
+  "freeze": {
+    "templateSha256": "41994abbc36afec032d6e45ecde63611fe0bf117b8c7050d1f6e15d773f0f274",
+    "inventory": "ed1b3242834d9e77ce45707a27499b84180d2d4d475befdc08db75d7a858efb8",
+    "runtimeHash": "80fe58a9a1b8ba37b564242a05194ce3dc3c2e842487932dd3bb2c20880502d1",
+    "port": 16856,
+    "budget": {
+      "passes": 24,
+      "invocations": 10
+    },
+    "minutes": 25,
+    "cpu": 20,
+    "commitBytes": 2147483648
+  },
+  "source_archive_sha256": "9e21add66033bdb36de28527d20ecf701afc4453d4480a69bc3235853583a84c",
+  "registered_archive_sha256": "84201dc027db031d41d2e07084646f95fc2878bda9640b98582b1f8c4a0fa836",
+  "runtime": {
+    "start": "2026-12-09T17:07:37.983Z",
+    "end": "2026-12-09T17:09:24.999Z",
+    "elapsed_seconds": 107.016,
+    "owned_job_empty": true,
+    "cleanup": {
+      "owned_exact_image_count": 0,
+      "listener_count": 0
+    }
+  },
+  "budget": {
+    "max_development_passes": 24,
+    "actual_passes": 12,
+    "max_development_invocations": 10,
+    "actual_invocations": 5,
+    "actual_iterations": 1,
+    "max_iterations": 2,
+    "pending_or_uncertain": 0,
+    "llm_calls": 0,
+    "api_cost_usd": 0
+  },
+  "dataset_pins": [
+    {
+      "ticker": "SBER",
+      "phase": "discovery",
+      "candles": 574,
+      "version": "sha256:145ec6ea26d2015291d44e819a501463dfd2f42cfbd9f031f7ee7d1bbe1ca9ba",
+      "settings_sha256": "388b763d0bf21f2f5df1344ecb89367854c9e7b52bb9f56b6aea7bd1ba5112d4"
+    },
+    {
+      "ticker": "SBER",
+      "phase": "development",
+      "candles": 103,
+      "version": "sha256:5d2701d3eb1c7fc440ba05d8f2d78b70750d4baf2f6ab88b6317ceecd84fe433",
+      "settings_sha256": "1d8905e4146285f8a6e1e25a20af91e85ae751f94ba0beb61b7a8a6ffa1a1a36"
+    },
+    {
+      "ticker": "GAZP",
+      "phase": "discovery",
+      "candles": 574,
+      "version": "sha256:6c664e06e5eab12c872878da0df4ce732ef6b40f378cabf84d40da103fef65aa",
+      "settings_sha256": "3eb2c621f88bda5d933cab3b5717497b04e20e5ea584bcd2c153ceacae7c7235"
+    },
+    {
+      "ticker": "GAZP",
+      "phase": "development",
+      "candles": 103,
+      "version": "sha256:18531455a902315070a5bf9e4b027d29c279cf374f75209beb6d085651069dba",
+      "settings_sha256": "7fb8c47c9f4f9b41e79f01ec31fe206acc4752ff2ecff33d8428fc1080be20fb"
+    },
+    {
+      "ticker": "LKOH",
+      "phase": "discovery",
+      "candles": 574,
+      "version": "sha256:8fd068fb246c900c26b038c02a26cab6cc5eb6052939da5b39bad5d560438b65",
+      "settings_sha256": "e9ccd2cc94bc223c434061826933b8429464eb30419f9c42a131f55041fcedeb"
+    },
+    {
+      "ticker": "LKOH",
+      "phase": "development",
+      "candles": 103,
+      "version": "sha256:03e07dc9a4782d2d4bb2d2a5abb2cb0e008b1103d833e9243bfd22c343a250b0",
+      "settings_sha256": "2d5c0294217513533a6171096270b5abf76558bdad91cc9d5b862a5f7c339f1f"
+    }
+  ],
+  "result": {
+    "ticker": "SBER",
+    "model": "price_channel",
+    "diagnosis": "INSUFFICIENT_EVIDENCE",
+    "verdict": "NEEDS_MORE_TESTING",
+    "reasons": [
+      "There is insufficient comparable holdout, stress, walk-forward or benchmark evidence."
+    ],
+    "validation": "val_16b5dd26fd35491091a25ee4004f97d6",
+    "selected": {
+      "fast": 5,
+      "slow": 15,
+      "eligible": true,
+      "trades": 7,
+      "net_profit": -21.523115,
+      "net_profit_percent": -0.021523115,
+      "max_drawdown_percent": 0.075814,
+      "profit_factor": 0.754642,
+      "sharpe": -24.909
+    },
+    "folds": [
+      {
+        "from": "2024-01-03T00:00:00",
+        "to": "2025-04-01T00:00:00",
+        "selected": {
+          "fast": 5,
+          "slow": 15,
+          "eligible": true,
+          "trades": 5,
+          "net_profit": 17.98075,
+          "net_profit_percent": 0.01798075,
+          "max_drawdown_percent": 0.051397,
+          "profit_factor": 1.382062,
+          "sharpe": -28.4289
+        },
+        "forward_from": "2025-04-02T00:00:00",
+        "forward_to": "2025-08-15T00:00:00",
+        "forward": {
+          "fast": 5,
+          "slow": 15,
+          "eligible": false,
+          "trades": 2,
+          "net_profit": -5.706975,
+          "net_profit_percent": -0.005706975,
+          "max_drawdown_percent": 0.014152,
+          "profit_factor": 0.620939,
+          "sharpe": -3.6152
+        },
+        "profitable_neighbours": 1,
+        "neighbours": 1
+      },
+      {
+        "from": "2024-05-18T00:00:00",
+        "to": "2025-08-15T00:00:00",
+        "selected": {
+          "fast": 5,
+          "slow": 15,
+          "eligible": true,
+          "trades": 7,
+          "net_profit": -21.523115,
+          "net_profit_percent": -0.021523115,
+          "max_drawdown_percent": 0.075814,
+          "profit_factor": 0.754642,
+          "sharpe": -24.909
+        },
+        "forward_from": "2025-08-16T00:00:00",
+        "forward_to": "2025-12-29T00:00:00",
+        "forward": {
+          "fast": 5,
+          "slow": 15,
+          "eligible": false,
+          "trades": 2,
+          "net_profit": -1.96232,
+          "net_profit_percent": -0.00196232,
+          "max_drawdown_percent": 0.009698,
+          "profit_factor": 0.855165,
+          "sharpe": -23.1233
+        },
+        "profitable_neighbours": 0,
+        "neighbours": 1
+      }
+    ],
+    "benchmark_status": "UNAVAILABLE_OFFLINE_PINNED",
+    "base_and_higher_slippage_native_positions_equal_excluding_run_local_ids": true,
+    "scenarios": [
+      {
+        "name": "base",
+        "id": "ta_8aea44770634408cb46509866fc62c13",
+        "metrics": {
+          "source": "OsTester statistics_full, verified against robot result and journal",
+          "net_profit": 6.802275,
+          "net_profit_percent_osengine": 0.0068,
+          "trades": 2,
+          "commission": 0.4577,
+          "profit_factor": 2.1084,
+          "max_drawdown_percent_osengine": -0.0069,
+          "sharpe_osengine": -2.3646,
+          "win_rate_percent": 50,
+          "capital_utilization_percent": 0.1658
+        },
+        "closed_equity": {
+          "reconciled": false,
+          "closed_trades": 1,
+          "unsettled_positions": 1,
+          "ignored_unfilled_orders": 0,
+          "drawdown_percent": null,
+          "drawdown_basis": "Closed positions by Moscow date, including reported commissions; no intraday mark-to-market",
+          "monthly_net_pnl_rub": {
+            "2026-02": -6.854725
+          },
+          "largest_positive_month_share": null
+        },
+        "terminal_reconciliation": {
+          "ignored_unfilled_count": 0,
+          "ignored_unfilled": [],
+          "rule_version": "OSENGINE_TERMINAL_CLOSE_ATTRIBUTION_V1",
+          "primary_metrics_changed": false,
+          "native_reconciled": false,
+          "status": "EXPLAINED_NONCAUSAL_TERMINAL_MARK",
+          "delta": -0.27999999999338776,
+          "attributed_delta": -0.2799999999999727,
+          "residual": 6.5849548036567285e-12,
+          "native_snapshot_time": "2026-04-29T21:01:00.000Z",
+          "requested_cutoff": "2026-04-29T21:00:00.000Z",
+          "snapshot_after_requested_cutoff": true,
+          "components": [
+            {
+              "position_number": 2,
+              "quantity": 1,
+              "causal_price": 320.09,
+              "native_implied_price": 319.81,
+              "delta": -0.2799999999999727,
+              "terminal_bar_start": "2026-04-29T21:00:00.000Z",
+              "terminal_bar_available_at": "2026-04-30T21:00:00.000Z",
+              "terminal_close_causally_available": false
+            }
+          ]
+        }
+      },
+      {
+        "name": "higher_commission",
+        "id": "ta_39964b40f5c742be8979312394865e05",
+        "metrics": {
+          "source": "OsTester statistics_full, verified against robot result and journal",
+          "net_profit": 6.34455,
+          "net_profit_percent_osengine": 0.0063,
+          "trades": 2,
+          "commission": 0.9154,
+          "profit_factor": 2.1084,
+          "max_drawdown_percent_osengine": -0.0072,
+          "sharpe_osengine": -2.3516,
+          "win_rate_percent": 50,
+          "capital_utilization_percent": 0.1658
+        },
+        "closed_equity": {
+          "reconciled": false,
+          "closed_trades": 1,
+          "unsettled_positions": 1,
+          "ignored_unfilled_orders": 0,
+          "drawdown_percent": null,
+          "drawdown_basis": "Closed positions by Moscow date, including reported commissions; no intraday mark-to-market",
+          "monthly_net_pnl_rub": {
+            "2026-02": -7.15945
+          },
+          "largest_positive_month_share": null
+        },
+        "terminal_reconciliation": {
+          "ignored_unfilled_count": 0,
+          "ignored_unfilled": [],
+          "rule_version": "OSENGINE_TERMINAL_CLOSE_ATTRIBUTION_V1",
+          "primary_metrics_changed": false,
+          "native_reconciled": false,
+          "status": "EXPLAINED_NONCAUSAL_TERMINAL_MARK",
+          "delta": -0.27999999999317815,
+          "attributed_delta": -0.2799999999999727,
+          "residual": 6.794564910705958e-12,
+          "native_snapshot_time": "2026-04-29T21:01:00.000Z",
+          "requested_cutoff": "2026-04-29T21:00:00.000Z",
+          "snapshot_after_requested_cutoff": true,
+          "components": [
+            {
+              "position_number": 4,
+              "quantity": 1,
+              "causal_price": 320.09,
+              "native_implied_price": 319.81,
+              "delta": -0.2799999999999727,
+              "terminal_bar_start": "2026-04-29T21:00:00.000Z",
+              "terminal_bar_available_at": "2026-04-30T21:00:00.000Z",
+              "terminal_close_causally_available": false
+            }
+          ]
+        }
+      },
+      {
+        "name": "higher_slippage",
+        "id": "ta_337c525a8cc64eb98b766e480431ef37",
+        "metrics": {
+          "source": "OsTester statistics_full, verified against robot result and journal",
+          "net_profit": 6.802275,
+          "net_profit_percent_osengine": 0.0068,
+          "trades": 2,
+          "commission": 0.4577,
+          "profit_factor": 2.1084,
+          "max_drawdown_percent_osengine": -0.0069,
+          "sharpe_osengine": -2.3646,
+          "win_rate_percent": 50,
+          "capital_utilization_percent": 0.1658
+        },
+        "closed_equity": {
+          "reconciled": false,
+          "closed_trades": 1,
+          "unsettled_positions": 1,
+          "ignored_unfilled_orders": 0,
+          "drawdown_percent": null,
+          "drawdown_basis": "Closed positions by Moscow date, including reported commissions; no intraday mark-to-market",
+          "monthly_net_pnl_rub": {
+            "2026-02": -6.854725
+          },
+          "largest_positive_month_share": null
+        },
+        "terminal_reconciliation": {
+          "ignored_unfilled_count": 0,
+          "ignored_unfilled": [],
+          "rule_version": "OSENGINE_TERMINAL_CLOSE_ATTRIBUTION_V1",
+          "primary_metrics_changed": false,
+          "native_reconciled": false,
+          "status": "EXPLAINED_NONCAUSAL_TERMINAL_MARK",
+          "delta": -0.27999999999338776,
+          "attributed_delta": -0.2799999999999727,
+          "residual": 6.5849548036567285e-12,
+          "native_snapshot_time": "2026-04-29T21:01:00.000Z",
+          "requested_cutoff": "2026-04-29T21:00:00.000Z",
+          "snapshot_after_requested_cutoff": true,
+          "components": [
+            {
+              "position_number": 6,
+              "quantity": 1,
+              "causal_price": 320.09,
+              "native_implied_price": 319.81,
+              "delta": -0.2799999999999727,
+              "terminal_bar_start": "2026-04-29T21:00:00.000Z",
+              "terminal_bar_available_at": "2026-04-30T21:00:00.000Z",
+              "terminal_close_causally_available": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "archive_import": {
+    "baseline_preserved": true,
+    "source_sha256": "84201dc027db031d41d2e07084646f95fc2878bda9640b98582b1f8c4a0fa836",
+    "inserted": {
+      "strategy": 1,
+      "strategy_version": 1,
+      "dataset": 0,
+      "arc_campaign": 1,
+      "arc_budget_group": 1,
+      "arc_native_adaptive": 1,
+      "arc_hypothesis": 1,
+      "arc_job": 1,
+      "arc_budget_member": 1,
+      "arc_ledger": 1,
+      "arc_decision": 2,
+      "arc_data_exposure": 16,
+      "arc_runtime_observation": 1,
+      "agent_report": 1,
+      "experiment": 6,
+      "experiment_dataset": 6,
+      "artifact": 53,
+      "arc_statistical_trial": 6,
+      "arc_native_adaptive_step": 1
+    },
+    "counts": {
+      "experiment": 182,
+      "arc_statistical_trial": 182,
+      "artifact": 1318
+    },
+    "integrity": "ok",
+    "foreign_keys": "ok"
+  }
+}

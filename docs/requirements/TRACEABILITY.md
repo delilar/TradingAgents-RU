@@ -1,5 +1,13 @@
 # Матрица соответствия
 
+## Дополнение 2.4 — ADR-0016 B (отдельный нативный пилот)
+
+| Требование | Реализация                                                                        | Тест / доказательство                                                                                                               | Статус                                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| B ARC-7/10 | Native adaptive controller, Price Channel generation, optimization and validation | [Actual native pilot](../arc-price-channel-native-adr0016-report.md), [evidence](../evidence/arc-price-channel-native-adr0016.json) | Native second family VERIFIED DEVELOPMENT_ONLY; within-campaign family transition not observed; stopped on insufficient evidence |
+| C ARC-1    | Controlled recovery and compiler job containment                                  | ADR-0016 C and packaging smoke, no new crash exercise                                                                               | PARTIAL; actual native crash pending                                                                                             |
+| G ARC-11   | Transactional new archive append and owned process cleanup                        | Pilot report, CI 48354852704                                                                                                        | 182/182/1318; baseline preserved; Windows/Linux pass; macOS cancelled                                                            |
+
 ## Редакция 2.3 — ADR-0016
 
 [ADR](../adr/0016-native-reproducibility-and-benchmark.md), [отчёт](../arc-native-replay-adr0016-report.md). Исходные спецификации и критерии ACCEPT неизменны.

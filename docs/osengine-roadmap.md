@@ -1,5 +1,9 @@
 # Roadmap OsEngine
 
+## ADR-0016 B — Price Channel pilot complete within frozen scope
+
+[Matrix 2.4](requirements/TRACEABILITY.md), [pilot report](arc-price-channel-native-adr0016-report.md). Native second-family research completed 12/24 passes, 5/10 calls, no ACCEPT; family transition withheld by insufficient evidence. Archive 182/182/1318. Next C: actual isolated native crash recovery, separate bounded test protocol. Real benchmark requires separate approval. No sealed Holdout or live trading.
+
 ## ADR-0016 — Native reproducibility and ARC Benchmark
 
 [Matrix 2.3](requirements/TRACEABILITY.md), [report](arc-native-replay-adr0016-report.md). Repeat archived (176/176/1265); controlled recovery and statistical/benchmark fixtures. Next: separately approved PriceChannel pilot and real comparative benchmark with tariff, stage and compute budget. Keep FINAL-REAL-01, PA-REAL-01, EXEC-SBER-50S, MTF and Pair Optimizer gated. Paper endurance unchanged.
