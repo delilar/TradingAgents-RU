@@ -1,0 +1,47 @@
+{
+  "classification": "UNACTIVATED_SHARED_BUDGET_TEMPLATE",
+  "budget": {
+    "maxHypotheses": 480,
+    "maxExperimentRuns": 480,
+    "maxBacktestPasses": 480,
+    "maxIterations": 480,
+    "maxWallTimeHours": 2,
+    "maxHypothesisDepth": 2,
+    "maxLlmRequests": 12,
+    "maxTokens": 1200000,
+    "maxApiCost": 0,
+    "maxConcurrentLlmRequests": 1,
+    "maxConcurrentAgents": 1,
+    "llmTariffs": [
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "modelVersion": "gpt-6.2-sol",
+        "version": "CODEX_CHATGPT_SUBSCRIPTION_V1",
+        "currency": "USD",
+        "inputMicrosPerMillion": 0,
+        "outputMicrosPerMillion": 0,
+        "reasoningMicrosPerMillion": 0,
+        "billingMode": "chatgpt_subscription"
+      }
+    ]
+  },
+  "budgetHash": "d1ff37774ad1e6b605ad4358763dee5375eba8709979cd98f5e9c5e6441e1b37",
+  "authorization": {
+    "physicalPasses": 480,
+    "paidApiUsd": 0,
+    "additionalPaidCredits": false
+  },
+  "runtimeProposal": {
+    "cpuPercent": 20,
+    "commitBytes": 2147483648
+  },
+  "activation": "Freeze paired native tasks, then create one existing SQLite shared budget group and link every arm; deadline starts at activation.",
+  "validationAccounting": {
+    "earlierProposal": 480,
+    "actualExistingValidationUses": 3,
+    "unprunedPhysicalPasses": 528,
+    "required": "Re-preregister balanced physical work plan without weakening three native stress scenarios, or reduce task count. Do not dispatch from this template."
+  },
+  "actualPhysicalPasses": 0
+}
