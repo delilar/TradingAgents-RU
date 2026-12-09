@@ -1,0 +1,111 @@
+{
+  "baseline": {
+    "commit": "1044c23",
+    "ci_source": "170b35b",
+    "sha256": "b845ff908b7317b45fb1c695db2fe605f027b00502213390037e465a9bc9ac05",
+    "counts": {
+      "experiment": 140,
+      "arc_statistical_trial": 140,
+      "artifact": 947
+    },
+    "integrity": "ok"
+  },
+  "source_commit": "978887ed7194ebf5d03166d0ff4ca75f634db771",
+  "branch": "codex/arc-native-2026-12-09",
+  "ci_branch": "codex/arc-native-ci-2026-12-09",
+  "ci_run": 48347527451,
+  "ci_status": "WINDOWS_LINUX_SUCCESS_MACOS_QUEUED",
+  "local_windows": {
+    "tests": 783,
+    "pass": 777,
+    "skip": 6,
+    "fail": 0,
+    "typecheck": true,
+    "build": true,
+    "compile": true,
+    "smoke": true
+  },
+  "lint_errors": 0,
+  "archive": {
+    "experiment": 158,
+    "arc_statistical_trial": 158,
+    "artifact": 1106,
+    "prior_140_unchanged": true,
+    "integrity": "ok",
+    "foreign_key_errors": 0
+  },
+  "pilot": {
+    "iterations": 3,
+    "passes": 36,
+    "nativeInvocations": 15,
+    "seconds": 288.591,
+    "native_job_cpu_limit_percent": 20,
+    "native_job_commit_limit_bytes": 2147483648,
+    "native_peak_usage_measured": false,
+    "controller_observations": {
+      "elapsed_ms": [
+        95934,
+        90447,
+        91084
+      ],
+      "rss_bytes": [
+        141475840,
+        153083904,
+        160829440
+      ],
+      "cpu_percent": [
+        157.43692683118823,
+        224.3300248871392,
+        221.37943779003285
+      ],
+      "scope": "orchestrator process, not native Job tree peak"
+    },
+    "llm_tokens": 0,
+    "api_cost_micros": 0,
+    "accept": 0
+  },
+  "paper": {
+    "status": "PENDING_OPERATIONAL_REVIEW",
+    "wall_hours": 4.681206111111111,
+    "distinct_quotes": 210,
+    "feed_failures": 39,
+    "reconciled": true,
+    "protocol_sha256": "f4fa2e45bb205f64921281d6a8fbe3fabdea6e6a96fd9be9983a31e693037758"
+  },
+  "windows_exe_sha256": "7d8991c2d0445969c8a0851b849af05c9d099790809b6ed0e7867bf196071e6a",
+  "real_orders": 0,
+  "holdout_opened": false,
+  "ci_results": {
+    "windows": {
+      "job": 148458666776,
+      "status": "success",
+      "tests": 783,
+      "pass": 775,
+      "skip": 8,
+      "fail": 0
+    },
+    "linux": {
+      "job": 148458665907,
+      "status": "success",
+      "tests": 783,
+      "pass": 756,
+      "skip": 27,
+      "fail": 0
+    },
+    "macos": {
+      "job": 148458666562,
+      "status": "queued"
+    }
+  },
+  "replay": {
+    "status": "PREPARED_AWAITING_EXPLICIT_NEW_BUDGET",
+    "port": 16855,
+    "template_sha256": "f0d7361e9acb2c9f2e4bd9c0e334cca1a605da36cbd54c38e82c803125b4cb8f",
+    "expected_choices": [
+      "SBER/sma_cross",
+      "GAZP/sma_cross",
+      "LKOH/sma_cross"
+    ],
+    "native_dispatches": 0
+  }
+}
