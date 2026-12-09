@@ -128,6 +128,70 @@ async function inspectTerminal(
   }
 }
 
+// The same trusted Python as the job guardian. Both exclusive wildcard binds are
+// held while inspecting candidate processes, and released by helper exit.
+const inspectHost = `
+import ctypes as c, os, socket, sys
+from ctypes import wintypes as w
+
+class Entry(c.Structure):
+    _fields_ = [('size', w.DWORD), ('usage', w.DWORD), ('pid', w.DWORD),
+                ('heap', c.c_size_t), ('module', w.DWORD), ('threads', w.DWORD),
+                ('parent', w.DWORD), ('priority', w.LONG), ('flags', w.DWORD),
+                ('exe', c.c_wchar * 260)]
+
+dll = c.WinDLL('kernel32', use_last_error=True)
+def api(name, result, *params):
+    fn = getattr(dll, name)
+    fn.restype, fn.argtypes = result, params
+    return fn
+
+def inspect():
+    expected, port = sys.argv[1], int(sys.argv[2])
+    with socket.socket(socket.AF_INET6) as v6, socket.socket(socket.AF_INET) as v4:
+        v6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        for sock, host in [(v6, '::'), (v4, '0.0.0.0')]:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                sock.bind((host, port))
+            except OSError as exc:
+                if exc.winerror in (10048, 10013):
+                    return 'PORT_UNAVAILABLE'
+                raise
+        snapshot = api('CreateToolhelp32Snapshot', w.HANDLE, w.DWORD, w.DWORD)(2, 0)
+        if snapshot == w.HANDLE(-1).value:
+            raise c.WinError(c.get_last_error())
+        close = api('CloseHandle', w.BOOL, w.HANDLE)
+        try:
+            entry = Entry()
+            entry.size = c.sizeof(entry)
+            ok = api('Process32FirstW', w.BOOL, w.HANDLE, c.POINTER(Entry))(snapshot, c.byref(entry))
+            advance = api('Process32NextW', w.BOOL, w.HANDLE, c.POINTER(Entry))
+            while ok:
+                if entry.exe.casefold() == os.path.basename(expected).casefold():
+                    handle = api('OpenProcess', w.HANDLE, w.DWORD, w.BOOL, w.DWORD)(0x1000, False, entry.pid)
+                    if not handle:
+                        return 'IMAGE_OCCUPIED'
+                    try:
+                        size = w.DWORD(32768)
+                        path = c.create_unicode_buffer(size.value)
+                        if not api('QueryFullProcessImageNameW', w.BOOL, w.HANDLE, w.DWORD, w.LPWSTR,
+                                   c.POINTER(w.DWORD))(handle, 0, path, c.byref(size)):
+                            return 'IMAGE_OCCUPIED'
+                        if os.path.normcase(os.path.realpath(path.value)) == os.path.normcase(expected):
+                            return 'IMAGE_OCCUPIED'
+                    finally:
+                        close(handle)
+                ok = advance(snapshot, c.byref(entry))
+            if c.get_last_error() != 18:  # ERROR_NO_MORE_FILES
+                raise c.WinError(c.get_last_error())
+            return 'FREE'
+        finally:
+            close(snapshot)
+
+print(inspect())
+`;
+
 async function describeService(
   spec: OwnedOsEngineSpec,
   signal: AbortSignal,
@@ -153,21 +217,11 @@ async function describeService(
     throw Error("Owned profile requires a fresh empty Engine directory");
   const systemRoot = absolutePath.parse(process.env.SystemRoot);
   const { stdout } = await promisify(execFile)(
-    join(systemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"),
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "$ErrorActionPreference='Stop'; if([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains [int]$env:TA_OWNED_PORT){Write-Output 'PORT_OCCUPIED';exit 0}; foreach($p in @(Get-Process -Name OsEngine -ErrorAction SilentlyContinue)){ if(!$p.Path -or $p.Path -eq $env:TA_OWNED_PATH){Write-Output 'IMAGE_OCCUPIED';exit 0} }; Write-Output 'FREE';exit 0",
-    ],
-    {
-      windowsHide: true,
-      timeout: 5000,
-      signal,
-      env: { SystemRoot: process.env.SystemRoot, TA_OWNED_PATH: exe, TA_OWNED_PORT: String(spec.port) },
-    },
+    spec.pythonExecutable,
+    ["-I", "-S", "-c", inspectHost, exe, String(spec.port)],
+    { windowsHide: true, signal: AbortSignal.any([signal, AbortSignal.timeout(spec.startupTimeoutMs)]) },
   );
-  if (stdout.trim() === "PORT_OCCUPIED") throw Error("Dedicated port occupied");
+  if (stdout.trim() === "PORT_UNAVAILABLE") throw Error("Dedicated port occupied or unavailable");
   if (stdout.trim() !== "FREE") throw Error("Unknown or occupied OsEngine image");
   const attempt = randomUUID(),
     marker = join(root, "owned-attempt.json");

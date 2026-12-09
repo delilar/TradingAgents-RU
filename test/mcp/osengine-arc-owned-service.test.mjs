@@ -61,7 +61,8 @@ async function fixture(t, scenario = "ready") {
     source,
     `using System; using System.IO; using System.Diagnostics;
 class Fixture {
- static void Main() {
+ static void Main(string[] args) {
+  if(args.Length==1 && args[0]=="fixture-incumbent"){Console.WriteLine("READY");Console.Out.Flush();System.Threading.Thread.Sleep(60000);return;}
   var self=Process.GetCurrentProcess();
   var psi=new ProcessStartInfo(@"${process.execPath.replaceAll('"', '""')}", "fixture.cjs " + self.StartTime.ToUniversalTime().ToString("o"));
   psi.UseShellExecute=false; psi.CreateNoWindow=true;
@@ -212,6 +213,28 @@ test(
     await assert.rejects(readFile(join(f.root, "owned-attempt.json")), { code: "ENOENT" });
   },
 );
+
+test("refuses an active same-image incumbent even when the port is free", win, async (t) => {
+  const f = await fixture(t);
+  const incumbent = spawn(join(f.bin, "OsEngine.exe"), ["fixture-incumbent"], {
+    stdio: ["ignore", "pipe", "ignore"],
+    cwd: f.bin,
+    windowsHide: true,
+  });
+  const closed = once(incumbent, "close");
+  try {
+    assert.match(String((await once(incumbent.stdout, "data"))[0]), /READY/);
+    await assert.rejects(
+      f.run(() => assert.fail("must not launch")),
+      /occupied OsEngine image/,
+    );
+    assert.equal(incumbent.exitCode, null);
+    await assert.rejects(readFile(join(f.root, "owned-attempt.json")), { code: "ENOENT" });
+  } finally {
+    incumbent.kill();
+    await closed;
+  }
+});
 
 test("owner loss closes the Windows job without using saved PIDs for cleanup", win, async (t) => {
   const f = await fixture(t);
