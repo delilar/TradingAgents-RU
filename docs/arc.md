@@ -85,3 +85,14 @@ Statistical evidence v3 records a reconstruction of 249 SBER returns, but zero r
 ## Денежная сверка и условные заявки
 
 Операторская команда `audit-execution-pair` читает два архивных прогона разработки, проверяет единственное изменение в настройках проскальзывания и сохраняет воспроизводимый результат в SQLite. Для SBER за 2023 год результат содержит проверку исторического лота, исполнения условных заявок и учёт активной заявки в момент окончания теста. [Пример команды и фактические результаты](arc-sber-stops-terminal.md)
+
+## ADR-0013 runtime checkpoint
+
+See [current report](arc-runtime-adr0013-report.md), [budget contract](arc-runtime-budget-adr0013.md) and [TRACEABILITY 2.0](requirements/TRACEABILITY.md).
+
+- `research` JSON operation `budget-status`, or chat tool `research_budget_status_campaign`, reports actual/reserved native passes and invocations, LLM usage and tariff, capacity, uncertain reservations and the local-process monitoring scope. Usage without a trusted provider receipt remains unknown.
+- `intent-preview` takes an existing empty DRAFT campaign and explicit capital, discovery dataset pins/paths and reviewed source versions. `intent-prepare` requires the returned `preview_hash` as `expected_preview_hash`; `loop-run` accepts its immutable `loop`. No inferred data, budget or final results.
+- `role-reports` lists validated, unconfirmed role interpretations. The role API accepts only a trusted bounded adapter; real external provider usage metering remains unverified.
+- Operator-only `generation-cycle-plan` takes `{hypothesis_id, cycle}`, where `cycle` contains the existing `generationWorkflowInput` under `workflow`, `discovery_dataset_path`, `discovery_dataset_version`, `development_dataset_path`, `development_dataset_version`. Declare exact matching dataset pins and engine hash in the campaign, plus the initial + full optimizer grid + three stress reserves. `generation-cycle-run` dispatches only this owner-bound frozen job, with an isolated engine and exact existing local canonical OsData files. The generic `start` action cannot bypass this controller. The pinned route never downloads unpinned data/benchmarks. Native cached byte attestation remains unavailable; independent final admission is separate.
+
+The first actual SBER development compound completed 12/12 passes and 5/5 native invocations, no unresolved reservation, REJECT. All six new experiments are archived. The original criteria were not relaxed; no real orders or closed final exposure occurred.

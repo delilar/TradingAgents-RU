@@ -1,0 +1,57 @@
+{
+  "checkpoint_sha256": "a84caf331c0215b6cd1933c2eb51d75d4137a79c62f9de20b96718c47ed77e74",
+  "original_rows_verified": {
+    "agent_report": 38,
+    "arc_campaign": 6,
+    "arc_data_exposure": 97,
+    "arc_decision": 25,
+    "arc_hypothesis": 7,
+    "arc_job": 17,
+    "arc_ledger": 12,
+    "arc_loop": 2,
+    "arc_report": 0,
+    "arc_resource": 0,
+    "arc_retry_authorization": 1,
+    "arc_staged": 1,
+    "arc_statistical_trial": 134,
+    "artifact": 894,
+    "dataset": 28,
+    "experiment": 134,
+    "experiment_dataset": 115,
+    "replay": 3,
+    "strategy": 13,
+    "strategy_version": 13
+  },
+  "additional_experiments": [
+    {
+      "id": "opt_5407b786ca744bf48de27d906cca8943",
+      "kind": "optimization",
+      "status": "completed"
+    },
+    {
+      "id": "ta_2f896c71ac8844f6a51654cd885f9e82",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_53e94cb5184f4d6984095aca0ebad833",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_66225bb0b7e6469c9a22a087fc80c244",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "ta_ca26cd559bad4822adf3c7c6c1b3fe96",
+      "kind": "backtest",
+      "status": "completed"
+    },
+    {
+      "id": "val_c47c6d8cf1c64537ba06bb4a8dcc18af",
+      "kind": "validation",
+      "status": "completed"
+    }
+  ]
+}

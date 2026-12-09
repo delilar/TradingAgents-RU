@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-09",
+  "branch": "codex/arc-runtime-2026-12-09",
+  "code_commit": "243938d",
+  "baseline": {
+    "branch": "codex/arc-runtime-2026-12-09",
+    "ci_commit": "3b0662baec1932c61c7df3f2a2ec46b5f2d53891",
+    "ci_run": 48308335568,
+    "windows": {
+      "pass": 666,
+      "skip": 8
+    },
+    "linux": {
+      "pass": 655,
+      "skip": 19
+    },
+    "macos": {
+      "pass": 655,
+      "skip": 19
+    },
+    "lint_errors": 0,
+    "checkpoint_sha256": "a84caf331c0215b6cd1933c2eb51d75d4137a79c62f9de20b96718c47ed77e74",
+    "experiment": 134,
+    "arc_statistical_trial": 134,
+    "artifact": 894
+  },
+  "local_final": {
+    "windows": {
+      "tests": 732,
+      "pass": 726,
+      "skip": 6,
+      "fail": 0,
+      "typecheck": true,
+      "build": true,
+      "executable_smoke": true
+    },
+    "linux": {
+      "tests": 732,
+      "pass": 713,
+      "skip": 19,
+      "fail": 0,
+      "typecheck": true,
+      "build": true,
+      "executable_smoke": true
+    },
+    "macos_current": "NOT_RUN_ON_CURRENT_REVISION",
+    "lint_errors": 0,
+    "executable_sha256": "74755991733cdc224b57ee08d0b6e64b92c04886c101db92e580e3a087d003a4"
+  },
+  "actual_compound": {
+    "campaign": "arc_dd65233994b6488ab4fc1ff40456d1ca",
+    "job": "job_4238a7f923ba4833b1c1bd03ca1009ce",
+    "workflow": "workflow_81adf1ec03484c96a38f4f8db1958ca6",
+    "state": "COMPLETED",
+    "actual_passes": 12,
+    "actual_invocations": 5,
+    "reserved_passes": 0,
+    "reserved_invocations": 0,
+    "scope": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+    "archive_sha256": "aedae9533d404424ee3e37798d2bb3ad2cec897c2f5798e0f5fa7609c6714869",
+    "verdict": "REJECT",
+    "remote_fetches": 0
+  },
+  "archive": {
+    "experiments": 140,
+    "statistical_trials": 140,
+    "artifacts": 947,
+    "original_rows_unchanged": true,
+    "artifact_sha_verified": 947,
+    "trial_sha_verified": 140,
+    "integrity": "ok",
+    "foreign_key_errors": 0
+  },
+  "paper": {
+    "status": "PENDING_OPERATIONAL_REVIEW",
+    "protocol_sha256": "f4fa2e45bb205f64921281d6a8fbe3fabdea6e6a96fd9be9983a31e693037758",
+    "distinct_quotes": 123,
+    "feed_failures": 17,
+    "measured_wall_hours": 2.6196,
+    "reconciled": true,
+    "worker_pid": 45912,
+    "protocol_unchanged": true
+  },
+  "real_trading": false,
+  "real_holdout_opened": false
+}

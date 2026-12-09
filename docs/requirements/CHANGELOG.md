@@ -1,5 +1,7 @@
 # Change Log требований и решений
 
+2026-12-09 — ADR-0013: отдельный branch и immutable baseline CI 48308335568, signed corporate replay v2, native topology verification, версионирование budget/receipt и native invocations, безопасный prior-memory intent и bounded role workflow. Уточнение не меняет исходные ТЗ или критерии ACCEPT. [Отчёт](../arc-runtime-adr0013-report.md) · [Трассировка 2.0](TRACEABILITY.md).
+
 2026-12-09 — ADR-0012 продолжает ADR-0011: событийное архивируемое исследование, raw-v4 evidence, отдельный TEST_ONLY positive admission/HRP, пять шаблонов и проверяемые границы topology, устранение исходных lint errors, сохранение изолированной paper-кампании. Причины, оставшиеся зависимости, реализация и проверки зафиксированы в [TRACEABILITY 1.9](TRACEABILITY.md) и [отчёте](../osengine-remaining-acceptance.md). Основные ТЗ не изменены.
 
 2026-12-09 — ADR-0011 фиксирует план общей технической приёмки 0–11, начальный SQLite checkpoint и разделение исторических/эксплуатационных зависимостей. Добавлены доказательства для Registry, данных, событийного ledger, статистического gate, генерации и paper. Базовые требования OSENGINE-1.0 и ARC-1.0 остаются неизменными. [Матрица](TRACEABILITY.md)

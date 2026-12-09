@@ -1,0 +1,392 @@
+{
+  "scope": "DEVELOPMENT_DIAGNOSTIC_ONLY",
+  "campaign": "arc_dd65233994b6488ab4fc1ff40456d1ca",
+  "job": "job_4238a7f923ba4833b1c1bd03ca1009ce",
+  "workflow": "workflow_81adf1ec03484c96a38f4f8db1958ca6",
+  "state": "COMPLETED",
+  "job_state": "COMPLETED",
+  "counts": {
+    "experiment": 6,
+    "arc_statistical_trial": 6,
+    "artifact": 53
+  },
+  "experiments": [
+    {
+      "id": "ta_ca26cd559bad4822adf3c7c6c1b3fe96",
+      "kind": "backtest",
+      "status": "completed",
+      "engine_version": "2.0.2.0+sha256:a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "strategy_version": "sha256:f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5"
+    },
+    {
+      "id": "opt_5407b786ca744bf48de27d906cca8943",
+      "kind": "optimization",
+      "status": "completed",
+      "engine_version": "2.0.2.0+sha256:a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "strategy_version": "sha256:f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5"
+    },
+    {
+      "id": "ta_66225bb0b7e6469c9a22a087fc80c244",
+      "kind": "backtest",
+      "status": "completed",
+      "engine_version": "2.0.2.0+sha256:a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "strategy_version": "sha256:f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5"
+    },
+    {
+      "id": "ta_53e94cb5184f4d6984095aca0ebad833",
+      "kind": "backtest",
+      "status": "completed",
+      "engine_version": "2.0.2.0+sha256:a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "strategy_version": "sha256:f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5"
+    },
+    {
+      "id": "ta_2f896c71ac8844f6a51654cd885f9e82",
+      "kind": "backtest",
+      "status": "completed",
+      "engine_version": "2.0.2.0+sha256:a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "strategy_version": "sha256:f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5"
+    },
+    {
+      "id": "val_c47c6d8cf1c64537ba06bb4a8dcc18af",
+      "kind": "validation",
+      "status": "completed",
+      "engine_version": "2.0.2.0+sha256:a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+      "strategy_version": "sha256:f66439c2717dfcdbb4daccdc389e70607a6585ecad6f9637f3c35193a4cb3ce5"
+    }
+  ],
+  "optimizer": [
+    {
+      "type": "InSample",
+      "rows": 2,
+      "trades": [
+        1,
+        1
+      ]
+    },
+    {
+      "type": "OutOfSample",
+      "rows": 2,
+      "trades": [
+        0,
+        0
+      ]
+    },
+    {
+      "type": "InSample",
+      "rows": 2,
+      "trades": [
+        1,
+        1
+      ]
+    },
+    {
+      "type": "OutOfSample",
+      "rows": 2,
+      "trades": [
+        0,
+        0
+      ]
+    }
+  ],
+  "validation": {
+    "verdict": "REJECT",
+    "benchmark_status": "UNAVAILABLE_OFFLINE_PINNED",
+    "scenarios": [
+      {
+        "status": "completed",
+        "name": "base",
+        "run": "ta_66225bb0b7e6469c9a22a087fc80c244",
+        "data": {
+          "setName": "Set_TA_SBER_20250109_20250530",
+          "ticker": "SBER",
+          "board": "TQBR",
+          "timeframe": "Day",
+          "source": "MoexDataServer",
+          "requested_from": "2025-01-09",
+          "requested_to": "2025-05-30",
+          "candles": 118,
+          "first": "2025-01-09",
+          "last": "2025-05-30",
+          "sha256": "632317ecde92250299098ba776f526e2a0a43fada3228cfcce6b95fd3f201aad",
+          "settings_sha256": "5bfe81ef547d0b830d81e3de94fdbaa186d064fc1cedd4af45226539b362032f",
+          "corporate_adjustments": "not_applied",
+          "calendar_verified": false,
+          "quality": {
+            "status": "UNAVAILABLE_OFFLINE",
+            "reason": "PINNED_LOCAL_DATASET"
+          },
+          "pin": {
+            "path": "C:\\Users\\delil\\Documents\\Codex\\2026-12-03\\referenced-chatgpt-conversation-this-is-an\\work\\arc\\arc-runtime-adr0013\\compound-native\\bin\\Data\\Set_TA_SBER_20250109_20250530\\SBER\\Day\\SBER.txt",
+            "version": "sha256:632317ecde92250299098ba776f526e2a0a43fada3228cfcce6b95fd3f201aad"
+          },
+          "name": "SBER.txt"
+        },
+        "metrics": {
+          "source": "OsTester statistics_full, verified against robot result and journal",
+          "net_profit": -10.452835,
+          "net_profit_percent_osengine": -0.0105,
+          "trades": 4,
+          "commission": 0.9228,
+          "profit_factor": 0,
+          "max_drawdown_percent_osengine": 0,
+          "sharpe_osengine": -60.8376,
+          "win_rate_percent": 0,
+          "capital_utilization_percent": 0.2063
+        },
+        "equity": {
+          "reconciled": true,
+          "closed_trades": 3,
+          "unsettled_positions": 0,
+          "ignored_unfilled_orders": 1,
+          "drawdown_percent": 0.010452835000003689,
+          "drawdown_basis": "Closed positions by Moscow date, including reported commissions; no intraday mark-to-market",
+          "monthly_net_pnl_rub": {
+            "2025-03": -0.71571,
+            "2025-05": -9.737125
+          },
+          "largest_positive_month_share": null
+        },
+        "independent_equity": {
+          "status": "NOT_APPLICABLE",
+          "reason": "Unknown native position state cannot be ignored",
+          "aggregate": {
+            "closed_trades": 3,
+            "open_positions": 0,
+            "ignored_unfilled_positions": 1,
+            "reported_net": -10.452835,
+            "position_net_sum": -10.452835,
+            "position_commission_sum": 0.9228350000000001,
+            "net_matches": true,
+            "commission_matches": true
+          },
+          "ignored_unfilled_count": 0,
+          "ignored_unfilled": [],
+          "realized_pnl": null,
+          "unrealized_pnl": null,
+          "net_pnl": null,
+          "fees": null,
+          "commission_reconciled": null,
+          "equity_complete": false,
+          "native_reconciled": null,
+          "points": null,
+          "cash": null,
+          "market_value": null,
+          "accounting_identity_reconciled": null,
+          "fee_basis": null,
+          "quantity_basis": null,
+          "execution_normalization_reason": "Missing, incomplete or unsupported native execution export metadata",
+          "position_inventories": null,
+          "metrics": null,
+          "metrics_status": "PROVISIONAL_CALENDAR_AND_CORPORATE_ACTIONS_UNVERIFIED",
+          "confirmed_drawdown": null,
+          "mark_basis": "MOEX_MOSCOW_BAR_END_NO_CARRY_FORWARD",
+          "cutoff": "2025-05-29T21:00:00Z",
+          "available_marks": 117,
+          "excluded_incomplete_bars": 1
+        },
+        "execution_coverage": {
+          "verified": false,
+          "reason": "Missing native fill, market or cost evidence"
+        },
+        "return_on_start_capital_percent": -0.010452835
+      },
+      {
+        "status": "completed",
+        "name": "higher_commission",
+        "run": "ta_53e94cb5184f4d6984095aca0ebad833",
+        "data": {
+          "setName": "Set_TA_SBER_20250109_20250530",
+          "ticker": "SBER",
+          "board": "TQBR",
+          "timeframe": "Day",
+          "source": "MoexDataServer",
+          "requested_from": "2025-01-09",
+          "requested_to": "2025-05-30",
+          "candles": 118,
+          "first": "2025-01-09",
+          "last": "2025-05-30",
+          "sha256": "632317ecde92250299098ba776f526e2a0a43fada3228cfcce6b95fd3f201aad",
+          "settings_sha256": "5bfe81ef547d0b830d81e3de94fdbaa186d064fc1cedd4af45226539b362032f",
+          "corporate_adjustments": "not_applied",
+          "calendar_verified": false,
+          "quality": {
+            "status": "UNAVAILABLE_OFFLINE",
+            "reason": "PINNED_LOCAL_DATASET"
+          },
+          "pin": {
+            "path": "C:\\Users\\delil\\Documents\\Codex\\2026-12-03\\referenced-chatgpt-conversation-this-is-an\\work\\arc\\arc-runtime-adr0013\\compound-native\\bin\\Data\\Set_TA_SBER_20250109_20250530\\SBER\\Day\\SBER.txt",
+            "version": "sha256:632317ecde92250299098ba776f526e2a0a43fada3228cfcce6b95fd3f201aad"
+          },
+          "name": "SBER.txt"
+        },
+        "metrics": {
+          "source": "OsTester statistics_full, verified against robot result and journal",
+          "net_profit": -11.37567,
+          "net_profit_percent_osengine": -0.0114,
+          "trades": 4,
+          "commission": 1.8457,
+          "profit_factor": 0,
+          "max_drawdown_percent_osengine": 0,
+          "sharpe_osengine": -60.5774,
+          "win_rate_percent": 0,
+          "capital_utilization_percent": 0.2063
+        },
+        "equity": {
+          "reconciled": true,
+          "closed_trades": 3,
+          "unsettled_positions": 0,
+          "ignored_unfilled_orders": 1,
+          "drawdown_percent": 0.011375670000008541,
+          "drawdown_basis": "Closed positions by Moscow date, including reported commissions; no intraday mark-to-market",
+          "monthly_net_pnl_rub": {
+            "2025-03": -1.03142,
+            "2025-05": -10.34425
+          },
+          "largest_positive_month_share": null
+        },
+        "independent_equity": {
+          "status": "NOT_APPLICABLE",
+          "reason": "Unknown native position state cannot be ignored",
+          "aggregate": {
+            "closed_trades": 3,
+            "open_positions": 0,
+            "ignored_unfilled_positions": 1,
+            "reported_net": -11.37567,
+            "position_net_sum": -11.37567,
+            "position_commission_sum": 1.8456700000000001,
+            "net_matches": true,
+            "commission_matches": true
+          },
+          "ignored_unfilled_count": 0,
+          "ignored_unfilled": [],
+          "realized_pnl": null,
+          "unrealized_pnl": null,
+          "net_pnl": null,
+          "fees": null,
+          "commission_reconciled": null,
+          "equity_complete": false,
+          "native_reconciled": null,
+          "points": null,
+          "cash": null,
+          "market_value": null,
+          "accounting_identity_reconciled": null,
+          "fee_basis": null,
+          "quantity_basis": null,
+          "execution_normalization_reason": "Missing, incomplete or unsupported native execution export metadata",
+          "position_inventories": null,
+          "metrics": null,
+          "metrics_status": "PROVISIONAL_CALENDAR_AND_CORPORATE_ACTIONS_UNVERIFIED",
+          "confirmed_drawdown": null,
+          "mark_basis": "MOEX_MOSCOW_BAR_END_NO_CARRY_FORWARD",
+          "cutoff": "2025-05-29T21:00:00Z",
+          "available_marks": 117,
+          "excluded_incomplete_bars": 1
+        },
+        "execution_coverage": {
+          "verified": false,
+          "reason": "Missing native fill, market or cost evidence"
+        },
+        "return_on_start_capital_percent": -0.011375670000000001
+      },
+      {
+        "status": "completed",
+        "name": "higher_slippage",
+        "run": "ta_2f896c71ac8844f6a51654cd885f9e82",
+        "data": {
+          "setName": "Set_TA_SBER_20250109_20250530",
+          "ticker": "SBER",
+          "board": "TQBR",
+          "timeframe": "Day",
+          "source": "MoexDataServer",
+          "requested_from": "2025-01-09",
+          "requested_to": "2025-05-30",
+          "candles": 118,
+          "first": "2025-01-09",
+          "last": "2025-05-30",
+          "sha256": "632317ecde92250299098ba776f526e2a0a43fada3228cfcce6b95fd3f201aad",
+          "settings_sha256": "5bfe81ef547d0b830d81e3de94fdbaa186d064fc1cedd4af45226539b362032f",
+          "corporate_adjustments": "not_applied",
+          "calendar_verified": false,
+          "quality": {
+            "status": "UNAVAILABLE_OFFLINE",
+            "reason": "PINNED_LOCAL_DATASET"
+          },
+          "pin": {
+            "path": "C:\\Users\\delil\\Documents\\Codex\\2026-12-03\\referenced-chatgpt-conversation-this-is-an\\work\\arc\\arc-runtime-adr0013\\compound-native\\bin\\Data\\Set_TA_SBER_20250109_20250530\\SBER\\Day\\SBER.txt",
+            "version": "sha256:632317ecde92250299098ba776f526e2a0a43fada3228cfcce6b95fd3f201aad"
+          },
+          "name": "SBER.txt"
+        },
+        "metrics": {
+          "source": "OsTester statistics_full, verified against robot result and journal",
+          "net_profit": -10.452835,
+          "net_profit_percent_osengine": -0.0105,
+          "trades": 4,
+          "commission": 0.9228,
+          "profit_factor": 0,
+          "max_drawdown_percent_osengine": 0,
+          "sharpe_osengine": -60.8376,
+          "win_rate_percent": 0,
+          "capital_utilization_percent": 0.2063
+        },
+        "equity": {
+          "reconciled": true,
+          "closed_trades": 3,
+          "unsettled_positions": 0,
+          "ignored_unfilled_orders": 1,
+          "drawdown_percent": 0.010452835000003689,
+          "drawdown_basis": "Closed positions by Moscow date, including reported commissions; no intraday mark-to-market",
+          "monthly_net_pnl_rub": {
+            "2025-03": -0.71571,
+            "2025-05": -9.737125
+          },
+          "largest_positive_month_share": null
+        },
+        "independent_equity": {
+          "status": "NOT_APPLICABLE",
+          "reason": "Unknown native position state cannot be ignored",
+          "aggregate": {
+            "closed_trades": 3,
+            "open_positions": 0,
+            "ignored_unfilled_positions": 1,
+            "reported_net": -10.452835,
+            "position_net_sum": -10.452835,
+            "position_commission_sum": 0.9228350000000001,
+            "net_matches": true,
+            "commission_matches": true
+          },
+          "ignored_unfilled_count": 0,
+          "ignored_unfilled": [],
+          "realized_pnl": null,
+          "unrealized_pnl": null,
+          "net_pnl": null,
+          "fees": null,
+          "commission_reconciled": null,
+          "equity_complete": false,
+          "native_reconciled": null,
+          "points": null,
+          "cash": null,
+          "market_value": null,
+          "accounting_identity_reconciled": null,
+          "fee_basis": null,
+          "quantity_basis": null,
+          "execution_normalization_reason": "Missing, incomplete or unsupported native execution export metadata",
+          "position_inventories": null,
+          "metrics": null,
+          "metrics_status": "PROVISIONAL_CALENDAR_AND_CORPORATE_ACTIONS_UNVERIFIED",
+          "confirmed_drawdown": null,
+          "mark_basis": "MOEX_MOSCOW_BAR_END_NO_CARRY_FORWARD",
+          "cutoff": "2025-05-29T21:00:00Z",
+          "available_marks": 117,
+          "excluded_incomplete_bars": 1
+        },
+        "execution_coverage": {
+          "verified": false,
+          "reason": "Missing native fill, market or cost evidence"
+        },
+        "return_on_start_capital_percent": -0.010452835
+      }
+    ]
+  },
+  "archive_sha256": "aedae9533d404424ee3e37798d2bb3ad2cec897c2f5798e0f5fa7609c6714869"
+}
