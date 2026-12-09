@@ -35,6 +35,9 @@ export const arcBudgetSchema = z
     maxIterations: count.positive(),
     localWorkerLimits: localWorkerLimits.optional(),
     stagePassLimits: stagePassLimits.optional(),
+    independentReserve: z
+      .strictObject({ nativeInvocations: count.positive(), queueIterations: count.positive() })
+      .optional(),
     deadlineUtc: z.iso.datetime().optional(),
     maxWallTimeHours: z.number().positive(),
     maxHypothesisDepth: count,
@@ -57,6 +60,13 @@ export const arcBudgetSchema = z
       Object.values(x.stagePassLimits).reduce((n, limit) => n + BigInt(limit), 0n) <=
         BigInt(x.maxBacktestPasses),
     "Stage allocations exceed total backtest pass limit",
+  )
+  .refine(
+    (x) =>
+      !x.independentReserve ||
+      (x.independentReserve.nativeInvocations <= x.maxExperimentRuns &&
+        x.independentReserve.queueIterations <= x.maxIterations),
+    "Independent reserve exceeds campaign budget",
   )
   .refine(
     (x) =>

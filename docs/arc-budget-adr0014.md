@@ -21,3 +21,9 @@ The optional `budget.stagePassLimits` object accepts `screening`, `detailed`, `d
 Local Windows evidence uses a temporary SQLite archive and a harmless Python process tree. A child queried its kernel-enforced CPU hard cap, failed to allocate 240 MiB under a 192 MiB job limit, and its detached child disappeared after campaign cancellation. The uncertain native reservation remained locked. The focused tests also cover deadline expiry, stage-aware selection, partial compound charges and fixture receipt accounting. No primary database, closed holdout or trading account participated.
 
 Final focused run on Windows, 2026-12-09: isolated TypeScript production build succeeded; Node 22.22.0, 29 tests passed, zero failures and zero skips across osengine-arc-runtime-budget (18), osengine-arc-core (8) and osengine-arc-retry (3).
+
+### Invocation and iteration headroom clarification before amendment
+
+Stage pass limits alone do not protect the invocation and iteration budgets. Add an optional campaign-local reserve for independent native invocations and queue iterations. Non-final reservations cannot consume that share. Only a frozen registered final plan qualifies. Final workflow creation requires its own empty DRAFT campaign, so this headroom cannot be transferred from a discovery campaign without a separately designed parent budget/transfer ledger.
+
+Implemented as the optional `budget.independentReserve` object with positive `nativeInvocations` and `queueIterations`. Each must fit the campaign total. Transactions charge pending/unknown research at its invocation upper bound and settled research at measured usage or its historical conservative bound. Status exposes `nonFinalUsage`. Focused follow-up verification: production TypeScript build and 31/31 Windows tests (19 runtime, 9 core and 3 retry), zero skips/failures.

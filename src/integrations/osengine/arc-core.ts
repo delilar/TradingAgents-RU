@@ -401,6 +401,7 @@ function budget(db: DatabaseSync, campaignId: string) {
       FROM arc_ledger l JOIN arc_job j ON l.job_id=j.id WHERE l.campaign_id=?`)
     .all(campaignId);
   const stagePasses = { screening: 0, detailed: 0, development: 0, independent: 0 };
+  const nonFinalUsage = { nativeInvocations: 0, queueIterations: 0 };
   const totals = rows.reduce<{ runs: number; reservedInvocations: number; actualInvocations: number }>(
     (n, row) => {
       if (row.state === "NOT_DISPATCHED") return n;
@@ -416,6 +417,11 @@ function budget(db: DatabaseSync, campaignId: string) {
       }
       for (const stage of Object.keys(stagePasses) as (keyof StagePasses)[])
         stagePasses[stage] += charge[stage];
+      if (typeof plan.execution.final_cohort !== "string") {
+        nonFinalUsage.queueIterations++;
+        nonFinalUsage.nativeInvocations +=
+          row.actual_passes === null || typeof actual !== "number" ? bound : actual;
+      }
       if (row.actual_passes === null) n.reservedInvocations += bound;
       else {
         n.actualInvocations += typeof actual === "number" ? actual : bound;
@@ -428,6 +434,7 @@ function budget(db: DatabaseSync, campaignId: string) {
   return {
     ...totals,
     stagePasses,
+    nonFinalUsage,
     reservedPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? Number(r.reserved_passes) : 0), 0),
     actualPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? 0 : Number(r.actual_passes)), 0),
   };
@@ -759,6 +766,13 @@ export async function runCampaign(
         const queued = db
           .prepare("SELECT * FROM arc_job WHERE campaign_id=? AND state='QUEUED' ORDER BY rowid")
           .all(campaignId);
+        const reserve = c.config.budget.independentReserve;
+        const fitsIndependentReserve = (plan: ArcPlan) =>
+          !reserve ||
+          typeof plan.execution.final_cohort === "string" ||
+          (used.nonFinalUsage.queueIterations < c.config.budget.maxIterations - reserve.queueIterations &&
+            BigInt(used.nonFinalUsage.nativeInvocations) + BigInt(nativeInvocationBound(plan)) <=
+              BigInt(c.config.budget.maxExperimentRuns - reserve.nativeInvocations));
         const fitsAggregate = (plan: ArcPlan) =>
           used.runs < c.config.budget.maxIterations &&
           BigInt(used.actualInvocations) +
@@ -767,12 +781,17 @@ export async function runCampaign(
             BigInt(c.config.budget.maxExperimentRuns) &&
           BigInt(used.actualPasses) + BigInt(used.reservedPasses) + BigInt(plan.estimatedPasses) <=
             BigInt(c.config.budget.maxBacktestPasses);
-        const row = limits
-          ? queued.find((entry) => {
-              const plan = arcPlan.parse(JSON.parse(String(entry.body)));
-              return fitsAggregate(plan) && fitsStages(used.stagePasses, plan, limits);
-            })
-          : queued[0];
+        const row =
+          limits || reserve
+            ? queued.find((entry) => {
+                const plan = arcPlan.parse(JSON.parse(String(entry.body)));
+                return (
+                  fitsAggregate(plan) &&
+                  fitsIndependentReserve(plan) &&
+                  (!limits || fitsStages(used.stagePasses, plan, limits))
+                );
+              })
+            : queued[0];
         if (!row) {
           const pending = db
             .prepare("SELECT id FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN')")

@@ -699,3 +699,39 @@ test("early compound failure and legacy aggregate cannot credit a stage with neg
     assert.deepEqual([screening, detailed, development, independent], [...expected, 0]);
   }
 });
+test("independent invocation and queue-iteration reserves constrain discovery separately", async (t) => {
+  for (const [runsCap, iterationsCap, reserve, kind] of [
+    [4, 9, { nativeInvocations: 3, queueIterations: 1 }, "validation"],
+    [9, 1, { nativeInvocations: 3, queueIterations: 1 }, "screening"],
+  ]) {
+    const f = await fixture(t, {
+      maxExperimentRuns: runsCap,
+      maxIterations: iterationsCap,
+      independentReserve: reserve,
+    });
+    await queue(f.runs, f.id, kind);
+    const stop = await runCampaign(f.runs, f.id, async () => assert.fail("spent protected headroom"));
+    assert.equal(stop.state, "BUDGET_EXHAUSTED");
+    assert.equal(stop.budget.runs, 0);
+    assert.equal(stop.budget.nonFinalUsage.nativeInvocations, 0);
+  }
+  const f = await fixture(t, {
+    maxExperimentRuns: 4,
+    maxIterations: 2,
+    independentReserve: { nativeInvocations: 3, queueIterations: 1 },
+  });
+  await queue(f.runs, f.id, "screening", ["validation"]);
+  const out = await runCampaign(f.runs, f.id, async (job) => {
+    assert.equal(job.plan.kind, "screening");
+    return native();
+  });
+  assert.deepEqual(out.budget.nonFinalUsage, { nativeInvocations: 1, queueIterations: 1 });
+  assert.deepEqual(
+    out.jobs.map((j) => j.state),
+    ["COMPLETED", "QUEUED"],
+  );
+  await assert.rejects(
+    createCampaign(f.runs, config({ independentReserve: { nativeInvocations: 4, queueIterations: 1 } })),
+    /reserve exceeds/,
+  );
+});
