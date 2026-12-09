@@ -44,6 +44,11 @@ export async function configureHistoricalSimpleTabs(call: NativeCall, target: Mo
     (request.kind !== "single" && request.kind !== "TEST_ONLY")
   )
     throw new Error("Unsupported historical binding request.");
+  if (
+    request.kind === "single" &&
+    ["EnginePair", "TA_TestOnlyTwin", "TA_TestOnlyMtfTrace"].includes(request.strategy)
+  )
+    throw new Error("This robot cannot use the single Simple tab execution path.");
   async function checkMode() {
     const status = await call("terminal_get_status");
     if (!isRecord(status) || status.mode !== target.mode)

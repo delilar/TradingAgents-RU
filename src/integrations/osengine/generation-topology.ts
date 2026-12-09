@@ -197,6 +197,21 @@ export function runGenerationTopologyCheck(raw: unknown) {
     if (new Set(selected.filter((s) => s.timeframe === frame).map((s) => s.closedAt)).size > 1)
       return result("UNDETERMINED", "UNSYNCHRONIZED_EQUAL_FREQUENCY_CLOSES");
   }
+  if (input.topology === "multi_timeframe") {
+    const duration = { Min30: 1800000, Hour1: 3600000, Day: 86400000 };
+    const primary = selected.find((s) => s.tab === exec[0]!.id)!;
+    for (const signal of tabs.filter((t) => t.role === "SIGNAL")) {
+      if (duration[signal.timeframe] <= duration[exec[0]!.timeframe])
+        return result("UNSUPPORTED", "HIGHER_TIMEFRAME_FILTER_REQUIRED");
+      const bar = history.get(signal.id)!.at(-1)!;
+      if (bar.closedAt > primary.closedAt) return result("UNDETERMINED", "SIGNAL_CLOSE_AFTER_EXECUTION_BAR");
+      // Intraday intervals have a fixed length. A complete additional interval
+      // since the selected close means this filter missed a scheduled update.
+      // Daily sessions need an exchange calendar and retain their explicit maxAge.
+      if (signal.timeframe !== "Day" && primary.closedAt - bar.closedAt >= duration[signal.timeframe])
+        return result("UNDETERMINED", "EXPECTED_HIGHER_TIMEFRAME_CLOSE_MISSING");
+    }
+  }
   const rule = input.signalRule;
   if (input.topology === "pairs" && rule?.kind !== "pair_log_ratio_zscore")
     return result("UNSUPPORTED", "PAIR_RULE_REQUIRED");

@@ -102,6 +102,27 @@ test("multiple tabs share total cash and risk; paired shorts, one missing leg or
   assert.equal(runGenerationTopologyCheck(f).reason, "INVALID_OR_STALE_PORTFOLIO_MARK");
   assert.throws(() => runGenerationTopologyCheck({ ...f, code: "arbitrary C#" }));
 });
+
+test("MTF refuses a delayed Hour1 close at its boundary, a newer signal than the execution bar, and reversed roles", () => {
+  const f = fixture();
+  f.topology = "multi_timeframe";
+  f.proposals = [];
+  const primary = leg("primary", "SBER", "Min30");
+  primary.bars = [{ ...bar(), startAt: closed - 1800000 }];
+  const filter = leg("filter", "SBER", "Hour1", "SIGNAL");
+  filter.bars = [bar(95, closed - 3600000), bar(100, closed, decision + 1)];
+  f.tabs = [primary, filter];
+  const waiting = runGenerationTopologyCheck(f);
+  assert.equal(waiting.reason, "EXPECTED_HIGHER_TIMEFRAME_CLOSE_MISSING");
+  assert.equal(waiting.permits_order_submission, false);
+  f.decisionAt++;
+  assert.equal(runGenerationTopologyCheck(f).status, "SYNCHRONIZED_PLAN_ONLY");
+  primary.bars = [{ ...bar(100, closed - 1800000), startAt: closed - 3600000 }];
+  assert.equal(runGenerationTopologyCheck(f).reason, "SIGNAL_CLOSE_AFTER_EXECUTION_BAR");
+  filter.role = "EXECUTION";
+  primary.role = "SIGNAL";
+  assert.equal(runGenerationTopologyCheck(f).reason, "HIGHER_TIMEFRAME_FILTER_REQUIRED");
+});
 test("planned sale proceeds cannot finance another leg before a confirmed fill", () => {
   const f = fixture();
   f.proposals[0].side = "SELL";

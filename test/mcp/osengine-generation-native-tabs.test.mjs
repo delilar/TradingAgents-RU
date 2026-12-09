@@ -34,6 +34,24 @@ function terminal(mode, options = {}) {
   return { call, state, calls };
 }
 const request = { kind: "TEST_ONLY", topology: "multi_tab" };
+test("a filtered optimizer inventory cannot route Pair or TEST_ONLY probes onto the single-tab execution path", async () => {
+  for (const strategy of ["EnginePair", "TA_TestOnlyTwin", "TA_TestOnlyMtfTrace"]) {
+    const api = terminal("IsOsOptimizer", { names: ["only"], robot: strategy });
+    await assert.rejects(
+      configureHistoricalSimpleTabs(
+        api.call,
+        { mode: "IsOsOptimizer" },
+        {
+          kind: "single",
+          strategy,
+          binding: { security: "FIXA.txt", timeframe: "Min30" },
+        },
+      ),
+      /single Simple tab/,
+    );
+    assert.deepEqual(api.calls, []);
+  }
+});
 for (const mode of ["IsTester", "IsOsOptimizer"]) {
   const target = mode === "IsTester" ? { mode, bot: "twin", commission: 0.05 } : { mode };
   test(`${mode} binds explicit twin roles in reverse discovery order and verifies both after the final write`, async () => {
