@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Host operator only. Existing official Codex, isolated OsEngine & ARC SQLite ledger.
-// Run: node scripts/run-arc-native-benchmark.mjs prepare|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
+// Run: node scripts/run-arc-native-benchmark.mjs prepare|amend-catalog|pilot|continue|status <workspace> <template-bin> <resource-bin> <dotnet-root>
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -42,7 +42,7 @@ import {
 } from "../dist/integrations/osengine/research-role-workflow.js";
 
 const [mode, workspace, templateArg, resourceArg, dotnetArg] = process.argv.slice(2);
-assert.ok(["prepare", "pilot", "continue", "status"].includes(mode));
+assert.ok(["prepare", "amend-catalog", "pilot", "continue", "status"].includes(mode));
 assert.ok(workspace);
 const root = resolve(workspace),
   profile = join(root, "profile"),
@@ -248,9 +248,80 @@ if (mode === "prepare") {
   process.exit(0);
 }
 const prepared = await json(join(root, "prepared.json")),
-  manifest = prepared.manifest,
+  frozenManifest = prepared.manifest,
   groupId = prepared.groupId;
-assert.equal(`adaptive_${arcFingerprint(manifest).slice(0, 32)}`, groupId);
+assert.equal(`adaptive_${arcFingerprint(frozenManifest).slice(0, 32)}`, groupId);
+const amendmentFile = "catalog-amendment-v2.json",
+  amendmentPath = join(root, amendmentFile);
+async function treeHashes(dir, prefix = "") {
+  const out = {};
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const key = `${prefix}${entry.name}`;
+    if (entry.isDirectory()) Object.assign(out, await treeHashes(join(dir, entry.name), `${key}/`));
+    else {
+      assert.ok(entry.isFile());
+      out[key] = await sha(join(dir, entry.name));
+    }
+  }
+  return out;
+}
+async function verifyCatalogCorrection() {
+  const templateBin = join(root, "corrected-template-bin"),
+    retired = join(root, "profile-failed-original");
+  assert.equal(await ownedBinFingerprint(frozenManifest.templateBin), frozenManifest.inventory);
+  const old = await treeHashes(frozenManifest.templateBin),
+    corrected = await treeHashes(templateBin);
+  const files = [...new Set([...Object.keys(old), ...Object.keys(corrected)])]
+    .filter((k) => old[k] !== corrected[k])
+    .sort();
+  const expected = [
+    "BotsDescription.txt",
+    ...Object.keys(frozenManifest.sourcePins).map((x) => `Custom/Robots/${x}.cs`),
+  ].sort();
+  assert.deepEqual(files, expected);
+  assert.equal(
+    corrected["BotsDescription.txt"],
+    await sha(join(frozenManifest.resourceBin, "BotsDescription.txt")),
+  );
+  for (const [strategy, digest] of Object.entries(frozenManifest.sourcePins)) {
+    assert.equal(old[`Custom/Robots/${strategy}.cs`], undefined);
+    assert.equal(`sha256:${corrected[`Custom/Robots/${strategy}.cs`]}`, digest);
+  }
+  const closed = await json(join(retired, "owned-closed.json"));
+  assert.equal(closed.controllerId, groupId);
+  assert.equal(closed.jobEmpty, true);
+  return {
+    groupId,
+    originalManifestHash: arcFingerprint(frozenManifest),
+    protocolHash: benchmarkProtocolHash,
+    operatorHash: await sha(new URL(import.meta.url)),
+    templateBin,
+    inventory: await ownedBinFingerprint(templateBin),
+    retiredClosedSha: await sha(join(retired, "owned-closed.json")),
+    previousAmendmentSha: await sha(join(root, "catalog-amendment.json")),
+    changes: files.map((file) => ({ file, before: old[file] ?? null, after: corrected[file] })),
+  };
+}
+if (mode === "amend-catalog") {
+  assert.ok(!existsSync(amendmentPath));
+  const a = await verifyCatalogCorrection();
+  assert.equal(await ownedBinFingerprint(join(profile, "bin")), a.inventory);
+  await checkProfile({ ...frozenManifest, templateBin: a.templateBin, inventory: a.inventory }, true);
+  await put(amendmentFile, a);
+  console.log(JSON.stringify({ state: "CATALOG_RECOVERY_PREREGISTERED", ...a }));
+  process.exit(0);
+}
+let manifest = frozenManifest;
+if (existsSync(amendmentPath) && mode !== "status") {
+  const a = await json(amendmentPath);
+  assert.deepEqual(a, await verifyCatalogCorrection());
+  manifest = {
+    ...frozenManifest,
+    operatorHash: a.operatorHash,
+    templateBin: a.templateBin,
+    inventory: a.inventory,
+  };
+}
 if (mode === "status") {
   let group = null;
   try {
@@ -429,7 +500,7 @@ async function runArm(task, arm, evaluate) {
         if ((await campaignStatus(runs, roleCampaign)).state === "PAUSED")
           throw Error("CODEX_SUBSCRIPTION_PAUSED");
         if (proposal.status !== "REVIEW_REQUIRED") {
-          status = n ? "COMPLETE" : "REJECTED";
+          status = "REJECTED";
           stopReason = "MODEL_OUTPUT_REJECTED";
           break;
         }
@@ -443,7 +514,7 @@ async function runArm(task, arm, evaluate) {
         if ((await campaignStatus(runs, roleCampaign)).state === "PAUSED")
           throw Error("CODEX_SUBSCRIPTION_PAUSED");
         if (critic.status !== "REVIEW_REQUIRED" || critic.content.action !== "APPROVE") {
-          status = n ? "COMPLETE" : "REJECTED";
+          status = "REJECTED";
           stopReason = "CRITIC_REJECTED";
           break;
         }
@@ -486,6 +557,7 @@ async function runArm(task, arm, evaluate) {
         f.status === "REVIEW_REQUIRED" && f.content.action === "STOP"
           ? "FINAL_SEARCH_CEILING_ANALYSIS"
           : "FINAL_SEARCH_CEILING_ANALYSIS_REJECTED";
+      if (stopReason === "FINAL_SEARCH_CEILING_ANALYSIS_REJECTED") status = "REJECTED";
     }
   }
   const winner = selectBenchmarkWinner(observations);
