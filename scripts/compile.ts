@@ -14,6 +14,12 @@
  * the import, so it resolves here to an empty module.
  */
 
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+const provisioner = await readFile(
+  new URL("../native/osengine/provision-native-resources.ps1", import.meta.url),
+);
 const outfile = process.argv[2] ?? "dist-bin/tradingagents";
 const target = process.argv[3] as Bun.Build.CompileTarget | undefined;
 const executablePath = process.argv[4];
@@ -22,7 +28,11 @@ const result = await Bun.build({
   entrypoints: ["dist/cli/bootstrap.js"],
   minify: true,
   // React's production build: its development build checks and warns as it renders.
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    ARC_BUNDLED_PROVISIONER: JSON.stringify(provisioner.toString("base64")),
+    ARC_BUNDLED_PROVISIONER_SHA256: JSON.stringify(createHash("sha256").update(provisioner).digest("hex")),
+  },
   plugins: [
     {
       name: "no-react-devtools",

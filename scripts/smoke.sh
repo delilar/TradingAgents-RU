@@ -21,6 +21,10 @@ fi
 "$bin" --version | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+'
 "$bin" --help | grep -q 'tradingagents -p'
 
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) node "$(dirname "$0")/smoke-owned-resources.mjs" "$bin" ;;
+esac
+
 # A server that answers every chat request with one fixed sentence, streamed as chat completions are.
 rm -f "$scratch/port"
 node -e '

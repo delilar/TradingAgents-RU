@@ -13,6 +13,7 @@ import {
   ownedBinFingerprint,
   withOwnedOsEngine,
 } from "../../dist/integrations/osengine/arc-owned-osengine.js";
+import { createResourceFixture } from "../../native/osengine/tests/resource-corpus-fixture.mjs";
 
 const win = { skip: process.platform !== "win32" };
 const limits = { machineCpuPercent: 20, committedMemoryBytes: 512 * 1024 ** 2 };
@@ -243,29 +244,7 @@ test("ADR-0016 controlled resource readiness and same-path reprovision retain hi
   const f = await fixture(t);
   const assets = await realpath(await mkdtemp(join(tmpdir(), "arc-reference-")));
   t.after(() => rm(assets, { force: true, recursive: true }));
-  await mkdir(join(assets, "Wiki"));
-  await mkdir(join(assets, "Images", "InstructionPosts"), { recursive: true });
-  const png = Buffer.alloc(24);
-  Buffer.from("89504E470D0A1A0A", "hex").copy(png);
-  png.write("IHDR", 12);
-  await writeFile(join(assets, "Images", "InstructionPosts", "GreenPostCollection.png"), png);
-  for (const [file, connector] of [
-    ["alor", "Alor"],
-    ["moex_iss", "MoexDataServer"],
-    ["qscalp", "QscalpMarketDepth"],
-    ["tinvest", "TInvest"],
-  ]) {
-    const fence = String.fromCharCode(96).repeat(3);
-    const refs = [
-      fence + "json",
-      JSON.stringify({ connector, collectedAt: "2026-01-01", source: "server_instance_get_securities" }),
-      fence,
-      fence + "jsonl",
-      '{"fixture":true}',
-      fence,
-    ].join("\n");
-    await writeFile(join(assets, "Wiki", file + "_securities.md"), refs);
-  }
+  await createResourceFixture(assets);
   const spec = { ...f.spec, controllerId: "adaptive_" + "1".repeat(32), resourceSourceBin: assets };
   const run = (s) =>
     withOwnedOsEngine(
@@ -285,10 +264,15 @@ test("ADR-0016 controlled resource readiness and same-path reprovision retain hi
   await assert.rejects(run(spec), /Alor.*resource target not found/);
   await assert.rejects(readFile(join(f.root, "owned-attempt.json")), { code: "ENOENT" });
   await cp(join(assets, "Wiki", "alor_securities.md"), join(f.bin, "Wiki", "alor_securities.md"));
+  await assert.rejects(
+    run({ ...spec, reprovision: { templateBin: template, readyBinSha256: "0".repeat(64) } }),
+    /First launch profile inventory mismatch/,
+  );
+  await assert.rejects(readFile(join(f.root, "owned-attempt.json")), { code: "ENOENT" });
   await unlink(join(template, "Wiki", "alor_securities.md"));
   await writeFile(join(f.root, "archive-keep"), "immutable fixture");
   const next = { ...spec, reprovision: { templateBin: template, readyBinSha256: digest } };
-  await crashControlledOwner(t, f, spec, () =>
+  await crashControlledOwner(t, f, next, () =>
     assert.rejects(run(next), /port occupied|occupied OsEngine image/),
   );
   const prior = await marker(join(f.root, "owned-attempt.json"));

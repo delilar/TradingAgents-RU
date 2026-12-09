@@ -94,6 +94,7 @@ export const arcCommandInput = z.strictObject({
     "event-plan",
     "event-run",
     "generation-topology-check",
+    "native-resource-check",
     "native-adaptive-preview",
     "native-adaptive-prepare",
     "native-adaptive-start",
@@ -169,6 +170,10 @@ export async function executeCampaignJob(env: NodeJS.ProcessEnv, root: string, j
 
 export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input: unknown) {
   const c = arcCommandInput.parse(input);
+  if (c.operation === "native-resource-check") {
+    const { checkOwnedNativeResources } = await import("./arc-owned-osengine.js");
+    return checkOwnedNativeResources(env);
+  }
   if (c.operation === "preflight") return checkedPreflight(env, root, c.input);
   if (c.operation === "staged-preflight") return checkedStagedPreflight(env, root, c.input);
   if (c.operation === "create") {

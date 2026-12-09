@@ -15,6 +15,7 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,11 @@ import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
+import { isCompiledBun } from "../../mcp/builtin/defaults.js";
+
+declare const ARC_BUNDLED_PROVISIONER: string;
+declare const ARC_BUNDLED_PROVISIONER_SHA256: string;
+
 import { type ArcExecutionResult, type ArcJob, isolatedArcExecutor } from "./arc-core.js";
 import {
   type LocalWorker,
@@ -228,10 +234,50 @@ async function checkHostFree(spec: OwnedOsEngineSpec, exe: string, signal: Abort
   if (stdout.trim() !== "FREE") throw Error("Unknown or occupied OsEngine image");
 }
 
-const provisioner = fileURLToPath(
-  new URL("../../../native/osengine/provision-native-resources.ps1", import.meta.url),
-);
 async function resources(bin: string, source: string, check: boolean, signal: AbortSignal) {
+  if (!isCompiledBun(import.meta.url, process.versions.bun)) {
+    const path = fileURLToPath(
+      new URL("../../../native/osengine/provision-native-resources.ps1", import.meta.url),
+    );
+    return runProvisioner(path, bin, source, check, signal);
+  }
+  if (typeof ARC_BUNDLED_PROVISIONER !== "string" || typeof ARC_BUNDLED_PROVISIONER_SHA256 !== "string")
+    throw Error("Native resource checker missing from this executable");
+  const dir = await mkdtemp(join(tmpdir(), "arc-resource-check-"));
+  const path = join(dir, "provision-native-resources.ps1");
+  try {
+    await writeFile(path, Buffer.from(ARC_BUNDLED_PROVISIONER, "base64"), { flag: "wx" });
+    if ((await sha(path)) !== ARC_BUNDLED_PROVISIONER_SHA256)
+      throw Error("Bundled native resource checker digest mismatch");
+    await runProvisioner(path, bin, source, check, signal);
+  } finally {
+    await rm(path, { force: true });
+    await rmdir(dir);
+  }
+}
+
+export async function checkOwnedNativeResources(env: NodeJS.ProcessEnv) {
+  const profile = absolutePath.parse(env.OSENGINE_ARC_OWNED_PROFILE);
+  const bin = join(profile, "bin");
+  await resources(
+    bin,
+    env.OSENGINE_ARC_RESOURCE_BIN ? absolutePath.parse(env.OSENGINE_ARC_RESOURCE_BIN) : bin,
+    true,
+    AbortSignal.timeout(30000),
+  );
+  return {
+    ready: true,
+    scope: env.OSENGINE_ARC_RESOURCE_BIN ? "RESOURCE_STRUCTURE_AND_SOURCE_HASHES" : "RESOURCE_STRUCTURE",
+  };
+}
+
+async function runProvisioner(
+  provisioner: string,
+  bin: string,
+  source: string,
+  check: boolean,
+  signal: AbortSignal,
+) {
   await promisify(execFile)(
     "pwsh.exe",
     [
@@ -288,6 +334,8 @@ async function prepareProfile(spec: OwnedOsEngineSpec, signal: AbortSignal) {
   });
   if (prior === null || !spec.reprovision) {
     if (spec.controllerId) await resources(bin, spec.resourceSourceBin ?? bin, true, signal);
+    if (spec.reprovision && (await ownedBinFingerprint(bin)) !== spec.reprovision.readyBinSha256)
+      throw Error("First launch profile inventory mismatch");
     return;
   }
   const record = z
