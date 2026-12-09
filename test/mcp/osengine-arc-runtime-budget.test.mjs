@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { GuardInterrupted } from "../../dist/integrations/osengine/arc-budget.js";
 import { arcTools } from "../../dist/integrations/osengine/arc-chat.js";
 import { runArcCommand } from "../../dist/integrations/osengine/arc-command.js";
@@ -10,6 +12,7 @@ import {
   addHypothesis,
   campaignStatus,
   createCampaign,
+  isolatedArcExecutor,
   planCampaign,
   reconcileLlmReservation,
   recoverCampaign,
@@ -18,6 +21,7 @@ import {
   transitionCampaign,
 } from "../../dist/integrations/osengine/arc-core.js";
 import { arcDb } from "../../dist/integrations/osengine/arc-storage.js";
+import { runBudgetedChatCompletion } from "../../dist/models/arc-chat-completion.js";
 
 const tariff = {
   provider: "MOCK_ONLY",
@@ -108,7 +112,7 @@ async function fixture(t, budget = {}) {
   const c = await createCampaign(runs, config(budget));
   return { runs, id: c.id };
 }
-async function queue(runs, id, kind = "screening") {
+async function queue(runs, id, kind = "screening", additional = []) {
   const h = await addHypothesis(runs, id, {
     title: "Synthetic mechanism",
     family: "fixture",
@@ -124,8 +128,10 @@ async function queue(runs, id, kind = "screening") {
     sources: [],
     evidence: "USER_HYPOTHESIS",
   });
-  return planCampaign(runs, id, [
-    {
+  return planCampaign(
+    runs,
+    id,
+    [kind, ...additional].map((kind) => ({
       hypothesisId: h.id,
       kind,
       strategy: "fixture",
@@ -142,8 +148,8 @@ async function queue(runs, id, kind = "screening") {
       slippageSteps: 0,
       estimatedPasses: kind === "validation" ? 3 : 1,
       payload: {},
-    },
-  ]);
+    })),
+  );
 }
 test("LLM tariff snapshot, UTF-8 bounds, overlap normalization and safe budget status", async (t) => {
   const { runs, id } = await fixture(t);
@@ -500,4 +506,196 @@ test("native pre-dispatch guard releases a proven unused reservation; compound v
   assert.equal(complete.state, "COMPLETED");
   assert.equal(complete.budget.actualInvocations, 3);
   assert.equal(complete.budget.runs, 1);
+});
+test("stage headroom admits development behind blocked screening and protects independent passes", async (t) => {
+  const limits = { screening: 0, detailed: 0, development: 3, independent: 2 };
+  const { runs, id } = await fixture(t, { maxBacktestPasses: 5, stagePassLimits: limits });
+  await queue(runs, id, "screening", ["validation"]);
+  const result = await runCampaign(runs, id, async (job) => {
+    assert.equal(job.plan.kind, "validation");
+    assert.deepEqual((await campaignStatus(runs, id)).budget.stagePasses, { ...limits, independent: 0 });
+    return { ...native(3), actualInvocations: 3 };
+  });
+  assert.equal(result.state, "BUDGET_EXHAUSTED");
+  assert.deepEqual(
+    result.jobs.map((j) => j.state),
+    ["QUEUED", "COMPLETED"],
+  );
+  assert.deepEqual(result.budget.stagePasses, { ...limits, independent: 0 });
+  await assert.rejects(
+    createCampaign(runs, config({ maxBacktestPasses: 4, stagePassLimits: limits })),
+    /Stage allocations/,
+  );
+});
+test("stage queue admits an affordable screening behind an unaffordable validation", async (t) => {
+  const { runs, id } = await fixture(t, {
+    maxExperimentRuns: 1,
+    maxBacktestPasses: 5,
+    stagePassLimits: { screening: 1, detailed: 0, development: 3, independent: 1 },
+  });
+  await queue(runs, id, "validation", ["screening"]);
+  const out = await runCampaign(runs, id, async (job) => {
+    assert.equal(job.plan.kind, "screening");
+    return native();
+  });
+  assert.deepEqual(
+    out.jobs.map((j) => j.state),
+    ["QUEUED", "COMPLETED"],
+  );
+  assert.equal(out.budget.actualInvocations, 1);
+});
+test("absolute deadline rejects both native and LLM before dispatch", async (t) => {
+  const deadlineUtc = new Date(Date.now() - 1000).toISOString();
+  const a = await fixture(t, { deadlineUtc });
+  await assert.rejects(
+    runBudgetedLlm(a.runs, a.id, request("late"), async () => assert.fail()),
+    /BUDGET_EXHAUSTED/,
+  );
+  assert.equal((await campaignStatus(a.runs, a.id)).budget.llm.requests, 0);
+  const b = await fixture(t, { deadlineUtc });
+  await queue(b.runs, b.id);
+  assert.equal((await runCampaign(b.runs, b.id, async () => assert.fail())).budget.runs, 0);
+});
+test("controlled wire response settles observed text and reasoning using pinned tariff", async (t) => {
+  const identity = { provider: "openai", model: "gpt-fixture", modelVersion: "gpt-fixture-2026-01-01" };
+  const { runs, id } = await fixture(t, { llmTariffs: [{ ...tariff, ...identity }] });
+  const req = request("wire", { ...identity, framingTokens: 64 });
+  const wire = {
+    id: "chatcmpl-fixture",
+    object: "chat.completion",
+    model: identity.modelVersion,
+    service_tier: "default",
+    choices: [{ message: { role: "assistant", content: "fixture" } }],
+    usage: {
+      prompt_tokens: 8,
+      completion_tokens: 3,
+      total_tokens: 11,
+      prompt_tokens_details: { cached_tokens: 0 },
+      completion_tokens_details: { reasoning_tokens: 2 },
+    },
+  };
+  const output = await runBudgetedChatCompletion(runs, id, req, async (body, signal) => {
+    assert.equal(body.max_completion_tokens, 3);
+    assert.equal(body.model, identity.modelVersion);
+    assert.equal(signal.aborted, false);
+    return wire;
+  });
+  assert.equal(output.value, "fixture");
+  let status = (await campaignStatus(runs, id)).budget.llm;
+  assert.equal(status.actualCostMicros, 16);
+  assert.equal(status.actualTokens, 11);
+  assert.equal(status.calls[0].receipt.providerRequestId, wire.id);
+  await assert.rejects(
+    runBudgetedChatCompletion(runs, id, { ...req, key: "tier" }, async () => ({
+      ...wire,
+      usage: { ...wire.usage, prompt_tokens_details: { cached_tokens: 2 } },
+    })),
+  );
+  status = (await campaignStatus(runs, id)).budget.llm;
+  assert.equal(status.actualCostMicros, 16);
+  assert.equal(status.uncertain, 1);
+  const extra = await fixture(t, { llmTariffs: [{ ...tariff, ...identity }] });
+  await runBudgetedChatCompletion(extra.runs, extra.id, req, async () => ({
+    ...wire,
+    usage: { ...wire.usage, completion_tokens: 4, total_tokens: 12 },
+  }));
+  const overrun = await campaignStatus(extra.runs, extra.id);
+  assert.equal(overrun.state, "FAILED");
+  assert.equal(overrun.budget.llm.actualTokens, 12);
+  assert.equal(overrun.budget.llm.uncertain, 0);
+});
+test("Windows owned tree reads the OS CPU hard cap, hits committed memory limit and loses descendants on cancellation", {
+  skip: process.platform !== "win32",
+}, async (t) => {
+  const python = spawnSync("python", ["-I", "-S", "-c", "import sys; print(sys.executable)"], {
+    encoding: "utf8",
+  }).stdout.trim();
+  const limits = { machineCpuPercent: 40, committedMemoryBytes: 192 * 1024 * 1024 };
+  const { runs, id } = await fixture(t, { localWorkerLimits: limits });
+  const marker = join(runs, "..", "worker-ready");
+  const escaped = join(runs, "..", "descendant-survived");
+  await queue(runs, id);
+  const worker = `import ctypes as c, os, subprocess, sys, time
+from ctypes import wintypes as w
+class Rate(c.Structure):
+    _fields_ = [('flags', w.DWORD), ('rate', w.DWORD)]
+r=Rate()
+assert c.windll.kernel32.QueryInformationJobObject(None,15,c.byref(r),c.sizeof(r),None)
+assert r.flags == 5 and r.rate == 4000
+try:
+    data=bytearray(240*1024*1024)
+except MemoryError:
+    pass
+else:
+    raise RuntimeError("memory cap missing")
+child=subprocess.Popen([sys.executable,"-I","-c","import sys,time; time.sleep(12); open(sys.argv[1],'w').close()",sys.argv[2]],creationflags=subprocess.DETACHED_PROCESS)
+with open(sys.argv[1],"w") as f:
+    f.write(str(child.pid))
+time.sleep(20)`;
+  await assert.rejects(
+    runCampaign(runs, id, async () => assert.fail("external executor invoked")),
+    /owned Windows Job Object/,
+  );
+  assert.equal((await campaignStatus(runs, id)).budget.runs, 0);
+  const running = runCampaign(
+    runs,
+    id,
+    isolatedArcExecutor(
+      () => ({
+        pythonExecutable: python,
+        executable: python,
+        args: ["-I", "-c", worker, marker, escaped],
+        cwd: process.cwd(),
+      }),
+      async () => native(),
+    ),
+  );
+  let pid;
+  for (let i = 0; i < 750; i++) {
+    try {
+      pid = Number(await readFile(marker, "utf8"));
+      if (pid) break;
+    } catch {}
+    await delay(20);
+  }
+  assert.ok(pid, JSON.stringify((await campaignStatus(runs, id)).jobs));
+  await transitionCampaign(runs, id, "cancel");
+  const stopped = await running;
+  assert.equal(stopped.state, "CANCELLED");
+  assert.equal(stopped.budget.capacity.nativeUncertain, 1);
+  let alive = true;
+  for (let i = 0; i < 100 && alive; i++) {
+    try {
+      process.kill(pid, 0);
+      await delay(20);
+    } catch (e) {
+      assert.equal(e.code, "ESRCH");
+      alive = false;
+    }
+  }
+  assert.equal(alive, false);
+  await assert.rejects(stat(escaped), { code: "ENOENT" });
+});
+test("early compound failure and legacy aggregate cannot credit a stage with negative usage", async (t) => {
+  const { runs, id } = await fixture(t);
+  const [entry] = await queue(runs, id);
+  await runCampaign(runs, id, async () => native());
+  for (const [passes, invocations, expected] of [
+    [0, 0, [0, 0, 0]],
+    [1, 1, [1, 0, 0]],
+    [4, 2, [1, 3, 0]],
+    [7, 5, [1, 3, 3]],
+    [4, null, [1, 3, 3]],
+  ]) {
+    // Simulate previously persisted aggregate counters. No generation or holdout is executed.
+    await arcDb(runs, (db) => {
+      db.prepare(
+        "UPDATE arc_job SET body=json_set(body,'$.kind','generation_cycle'),result=?,actual_passes=? WHERE id=?",
+      ).run(JSON.stringify(invocations === null ? {} : { actualInvocations: invocations }), passes, entry.id);
+      db.prepare("UPDATE arc_ledger SET actual_passes=? WHERE job_id=?").run(passes, entry.id);
+    });
+    const { screening, detailed, development, independent } = (await campaignStatus(runs, id)).budget
+      .stagePasses;
+    assert.deepEqual([screening, detailed, development, independent], [...expected, 0]);
+  }
 });

@@ -3,6 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { arcFingerprint } from "./arc-fingerprint.js";
+import { type LocalWorker, localWorkerLimits, runLocalWorker } from "./arc-local-worker.js";
 import { arcDb, arcTransaction } from "./arc-storage.js";
 
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -20,12 +21,21 @@ const tariff = z.strictObject({
   outputMicrosPerMillion: count,
   reasoningMicrosPerMillion: count,
 });
+export const stagePassLimits = z.strictObject({
+  screening: count,
+  detailed: count,
+  development: count,
+  independent: count.positive(),
+});
 export const arcBudgetSchema = z
   .strictObject({
     maxHypotheses: count.positive(),
     maxExperimentRuns: count.positive(),
     maxBacktestPasses: count.positive(),
     maxIterations: count.positive(),
+    localWorkerLimits: localWorkerLimits.optional(),
+    stagePassLimits: stagePassLimits.optional(),
+    deadlineUtc: z.iso.datetime().optional(),
     maxWallTimeHours: z.number().positive(),
     maxHypothesisDepth: count,
     maxLlmRequests: count.default(0),
@@ -41,6 +51,13 @@ export const arcBudgetSchema = z
     maxProcessRssBytes: count.positive().optional(),
     llmTariffs: z.array(tariff).max(100).default([]),
   })
+  .refine(
+    (x) =>
+      !x.stagePassLimits ||
+      Object.values(x.stagePassLimits).reduce((n, limit) => n + BigInt(limit), 0n) <=
+        BigInt(x.maxBacktestPasses),
+    "Stage allocations exceed total backtest pass limit",
+  )
   .refine(
     (x) =>
       new Set(
@@ -64,15 +81,19 @@ const requestSchema = z.strictObject({
   framingTokens: tokenBound,
   maxOutputTokens: tokenBound,
   maxReasoningTokens: tokenBound,
+  maxCombinedCompletionTokens: tokenBound.optional(),
 });
 export type ArcLlmRequest = z.infer<typeof requestSchema>;
 export interface ArcRuntimeContext {
   signal: AbortSignal;
+  /** Available only to trusted adapters that explicitly launch a local Windows worker. */
+  runIsolatedWorker?: (worker: LocalWorker) => Promise<void>;
 }
 export interface ArcLlmContext extends ArcRuntimeContext {
   /** Separate caps; adapter must cap the total if its API counts reasoning in output. */
   maxOutputTokens: number;
   maxReasoningTokens: number;
+  maxCombinedCompletionTokens?: number;
 }
 const usageSchema = z
   .strictObject({
@@ -118,8 +139,14 @@ export function markBudgetExhausted(db: DatabaseSync, campaignId: string, reason
     JSON.stringify({ action: "BUDGET_EXHAUSTED", reason }),
   );
 }
+export function campaignDeadline(startedAt: number | null, limits: z.infer<typeof arcBudgetSchema>) {
+  return Math.min(
+    startedAt === null ? Infinity : startedAt + limits.maxWallTimeHours * 3_600_000,
+    limits.deadlineUtc ? Date.parse(limits.deadlineUtc) : Infinity,
+  );
+}
 function wallExpired(c: ReturnType<typeof readCampaign>) {
-  return c.startedAt !== null && Date.now() - c.startedAt >= c.limits.maxWallTimeHours * 3_600_000;
+  return Date.now() >= campaignDeadline(c.startedAt, c.limits);
 }
 export function budgetRuntimeStatus(db: DatabaseSync, campaignId: string) {
   const c = readCampaign(db, campaignId);
@@ -187,6 +214,7 @@ export function budgetRuntimeStatus(db: DatabaseSync, campaignId: string) {
       actualTokens: Number(llm.actualTokens),
       reservedCostMicros: Number(llm.reservedMicros),
       actualCostMicros: Number(llm.actualMicros),
+      costBasis: "OBSERVED_TOKENS_TIMES_FROZEN_TARIFF" as const,
       actualUsage,
       currency: "USD" as const,
       calls,
@@ -201,6 +229,14 @@ export function budgetRuntimeStatus(db: DatabaseSync, campaignId: string) {
     monitoring: {
       scope: "Cooperative local Node process only; no OS quota or native/provider termination guarantee",
       wallElapsedMs: c.startedAt === null ? 0 : Math.max(0, Date.now() - c.startedAt),
+      deadlineUtc: c.limits.deadlineUtc ?? null,
+      localWorker: c.limits.localWorkerLimits
+        ? {
+            mechanism: "WINDOWS_JOB_OBJECT",
+            scope: "Workers launched through runIsolatedWorker only",
+            ...c.limits.localWorkerLimits,
+          }
+        : null,
       wallLimitMs: c.limits.maxWallTimeHours * 3_600_000,
       maxProcessCpuPercent: c.limits.maxProcessCpuPercent ?? null,
       maxProcessRssBytes: c.limits.maxProcessRssBytes ?? null,
@@ -281,6 +317,8 @@ export async function withRuntimeGuard<T>(
   let closed = false,
     dispatched = false;
   const controller = new AbortController();
+  const workerOwner = new AbortController();
+  let workerActive = false;
   const sample = async (reason?: string) => {
     const time = process.hrtime.bigint(),
       cpu = process.cpuUsage();
@@ -333,7 +371,26 @@ export async function withRuntimeGuard<T>(
       // Deferring invocation avoids dispatch if the guard's initial check fails.
       Promise.resolve().then(() => {
         dispatched = true;
-        return execute({ signal: controller.signal });
+        const limits = c.limits.localWorkerLimits;
+        return execute({
+          signal: controller.signal,
+          ...(limits && {
+            runIsolatedWorker: async (worker: LocalWorker) => {
+              if (workerActive) throw Error("An isolated worker is already active for this operation");
+              workerActive = true;
+              try {
+                await runLocalWorker(
+                  worker,
+                  limits,
+                  Math.floor(campaignDeadline(c.startedAt ?? started, c.limits)),
+                  AbortSignal.any([workerOwner.signal, controller.signal]),
+                );
+              } finally {
+                workerActive = false;
+              }
+            },
+          }),
+        });
       }),
       new Promise<never>((_, reject) => {
         const interrupt = (reason: string) => {
@@ -350,10 +407,7 @@ export async function withRuntimeGuard<T>(
           );
         };
         timer = setTimeout(poll, 100);
-        const wait =
-          c.startedAt === null
-            ? c.limits.maxWallTimeHours * 3_600_000
-            : c.startedAt + c.limits.maxWallTimeHours * 3_600_000 - Date.now();
+        const wait = campaignDeadline(c.startedAt ?? started, c.limits) - Date.now();
         const deadline = () => {
           if (closed) return;
           if (wait > 2_147_000_000) return; // Poll still checks long campaigns.
@@ -378,6 +432,7 @@ export async function withRuntimeGuard<T>(
     throw failure;
   } finally {
     closed = true;
+    workerOwner.abort(new Error("Operation guard closed"));
     if (timer) clearTimeout(timer);
     if (deadlineTimer) clearTimeout(deadlineTimer);
   }
@@ -407,7 +462,12 @@ function settle(db: DatabaseSync, campaignId: string, key: string, raw: ArcLlmRe
     throw Error("Provider request ID already belongs to another reservation");
   const used = normalized(receipt.usage);
   const reservation = z
-    .object({ inputTokens: tokenBound, outputTokens: tokenBound, reasoningTokens: tokenBound })
+    .object({
+      inputTokens: tokenBound,
+      outputTokens: tokenBound,
+      reasoningTokens: tokenBound,
+      maxCombinedCompletionTokens: tokenBound.optional(),
+    })
     .parse(JSON.parse(String(row.reservation)));
   const micros = costMicros(used, t);
   const tokens = used.inputTokens + used.outputTokens + used.reasoningTokens;
@@ -418,6 +478,8 @@ function settle(db: DatabaseSync, campaignId: string, key: string, raw: ArcLlmRe
     used.inputTokens > reservation.inputTokens ||
     used.outputTokens > reservation.outputTokens ||
     used.reasoningTokens > reservation.reasoningTokens ||
+    (reservation.maxCombinedCompletionTokens !== undefined &&
+      used.outputTokens + used.reasoningTokens > reservation.maxCombinedCompletionTokens) ||
     micros > Number(row.reserved_micros)
   ) {
     db.prepare(
@@ -487,6 +549,7 @@ export async function runBudgetedLlm<T>(
         inputTokens: Buffer.byteLength(req.prompt, "utf8") + req.framingTokens,
         outputTokens: req.maxOutputTokens,
         reasoningTokens: req.maxReasoningTokens,
+        maxCombinedCompletionTokens: req.maxCombinedCompletionTokens,
       };
       tokenBound.parse(u.inputTokens);
       const tokens = u.inputTokens + u.outputTokens + u.reasoningTokens,
@@ -536,6 +599,9 @@ export async function runBudgetedLlm<T>(
         ...context,
         maxOutputTokens: req.maxOutputTokens,
         maxReasoningTokens: req.maxReasoningTokens,
+        ...(req.maxCombinedCompletionTokens !== undefined && {
+          maxCombinedCompletionTokens: req.maxCombinedCompletionTokens,
+        }),
       }),
     );
     const receipt = receiptSchema.parse({

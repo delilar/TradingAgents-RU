@@ -3,9 +3,11 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
+  type ArcRuntimeContext,
   arcBudgetSchema,
   assertNativeRuntimeCapacity,
   budgetRuntimeStatus,
+  campaignDeadline,
   GuardInterrupted,
   hasPendingLlm,
   markBudgetExhausted,
@@ -13,6 +15,7 @@ import {
   withRuntimeGuard,
 } from "./arc-budget.js";
 import { arcFingerprint } from "./arc-fingerprint.js";
+import type { LocalWorker } from "./arc-local-worker.js";
 
 export type { ArcLlmContext, ArcLlmReceipt, ArcLlmRequest, ArcLlmResult } from "./arc-budget.js";
 export { reconcileLlmReservation, runBudgetedLlm } from "./arc-budget.js";
@@ -200,8 +203,23 @@ export interface ArcJob {
   campaignId: string;
   plan: ArcPlan;
   signal?: AbortSignal;
+  runIsolatedWorker?: ArcRuntimeContext["runIsolatedWorker"];
 }
 export type ArcExecutor = (job: ArcJob) => Promise<ArcExecutionResult>;
+const isolatedExecutors = new WeakSet<ArcExecutor>();
+/** Trusted adapter supplies a local command and reads its resulting archive after successful exit. */
+export function isolatedArcExecutor(
+  describe: (job: ArcJob) => LocalWorker | Promise<LocalWorker>,
+  readResult: ArcExecutor,
+): ArcExecutor {
+  const execute: ArcExecutor = async (job) => {
+    if (!job.runIsolatedWorker) throw Error("Local worker quota configuration required");
+    await job.runIsolatedWorker(await describe(job));
+    return readResult(job);
+  };
+  isolatedExecutors.add(execute);
+  return execute;
+}
 function semanticFingerprint(plan: ArcPlan) {
   const { hypothesisId: _hypothesis, estimatedPasses: _passes, payload: _payload, ...identity } = plan;
   return arcFingerprint(identity);
@@ -357,18 +375,49 @@ function decision(db: DatabaseSync, campaignId: string, body: unknown) {
 function nativeInvocationBound(plan: ArcPlan) {
   return plan.kind === "generation_cycle" ? 5 : plan.kind === "validation" ? 3 : 1;
 }
+type StagePasses = NonNullable<ArcConfig["budget"]["stagePassLimits"]>;
+function stageCharge(plan: ArcPlan, passes: number, invocations?: number): StagePasses {
+  const charge = { screening: 0, detailed: 0, development: 0, independent: 0 };
+  if (typeof plan.execution.final_cohort === "string") charge.independent = passes;
+  else if (plan.kind === "generation_cycle") {
+    charge.screening = Math.min(1, passes);
+    const scenarios = Math.min(3, Math.max(0, (invocations ?? 5) - 2));
+    charge.development = Math.min(passes - charge.screening, scenarios);
+    charge.detailed = passes - charge.screening - charge.development;
+  } else if (plan.kind === "validation") charge.development = passes;
+  else if (plan.kind === "screening") charge.screening = passes;
+  else charge.detailed = passes;
+  return charge;
+}
+function fitsStages(used: StagePasses, plan: ArcPlan, limits: StagePasses) {
+  const charge = stageCharge(plan, plan.estimatedPasses);
+  return (Object.keys(limits) as (keyof StagePasses)[]).every(
+    (stage) => BigInt(used[stage]) + BigInt(charge[stage]) <= BigInt(limits[stage]),
+  );
+}
 function budget(db: DatabaseSync, campaignId: string) {
   const rows = db
     .prepare(`SELECT l.reserved_passes,l.actual_passes,j.state,j.body,j.result
       FROM arc_ledger l JOIN arc_job j ON l.job_id=j.id WHERE l.campaign_id=?`)
     .all(campaignId);
+  const stagePasses = { screening: 0, detailed: 0, development: 0, independent: 0 };
   const totals = rows.reduce<{ runs: number; reservedInvocations: number; actualInvocations: number }>(
     (n, row) => {
       if (row.state === "NOT_DISPATCHED") return n;
-      const bound = nativeInvocationBound(arcPlan.parse(JSON.parse(String(row.body))));
+      const plan = arcPlan.parse(JSON.parse(String(row.body)));
+      const bound = nativeInvocationBound(plan);
+      const actual = row.result ? JSON.parse(String(row.result)).actualInvocations : undefined;
+      const passes = Number(row.actual_passes ?? row.reserved_passes);
+      const charge = stageCharge(plan, passes, actual);
+      if (plan.kind === "generation_cycle" && row.actual_passes !== null && actual === undefined) {
+        // Archived aggregates without a scenario breakdown cannot certify that grid or
+        // stress passes went unused. Keep their stage headroom charged conservatively.
+        charge.detailed = Math.max(charge.detailed, passes - charge.screening);
+      }
+      for (const stage of Object.keys(stagePasses) as (keyof StagePasses)[])
+        stagePasses[stage] += charge[stage];
       if (row.actual_passes === null) n.reservedInvocations += bound;
       else {
-        const actual = row.result ? JSON.parse(String(row.result)).actualInvocations : undefined;
         n.actualInvocations += typeof actual === "number" ? actual : bound;
       }
       n.runs++;
@@ -378,6 +427,7 @@ function budget(db: DatabaseSync, campaignId: string) {
   );
   return {
     ...totals,
+    stagePasses,
     reservedPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? Number(r.reserved_passes) : 0), 0),
     actualPasses: rows.reduce((n, r) => n + (r.actual_passes === null ? 0 : Number(r.actual_passes)), 0),
   };
@@ -697,14 +747,41 @@ export async function runCampaign(
           return null;
         }
         if (c.state !== "RUNNING") return null;
-        const row = db
-          .prepare("SELECT * FROM arc_job WHERE campaign_id=? AND state='QUEUED' ORDER BY rowid LIMIT 1")
-          .get(campaignId);
+        if (
+          c.config.budget.localWorkerLimits &&
+          (process.platform !== "win32" || !isolatedExecutors.has(execute))
+        )
+          throw Error("Configured local worker quotas require an owned Windows Job Object executor");
+        if (!c.config.budget.localWorkerLimits && isolatedExecutors.has(execute))
+          throw Error("Local worker quota configuration required");
+        const used = budget(db, campaignId);
+        const limits = c.config.budget.stagePassLimits;
+        const queued = db
+          .prepare("SELECT * FROM arc_job WHERE campaign_id=? AND state='QUEUED' ORDER BY rowid")
+          .all(campaignId);
+        const fitsAggregate = (plan: ArcPlan) =>
+          used.runs < c.config.budget.maxIterations &&
+          BigInt(used.actualInvocations) +
+            BigInt(used.reservedInvocations) +
+            BigInt(nativeInvocationBound(plan)) <=
+            BigInt(c.config.budget.maxExperimentRuns) &&
+          BigInt(used.actualPasses) + BigInt(used.reservedPasses) + BigInt(plan.estimatedPasses) <=
+            BigInt(c.config.budget.maxBacktestPasses);
+        const row = limits
+          ? queued.find((entry) => {
+              const plan = arcPlan.parse(JSON.parse(String(entry.body)));
+              return fitsAggregate(plan) && fitsStages(used.stagePasses, plan, limits);
+            })
+          : queued[0];
         if (!row) {
           const pending = db
             .prepare("SELECT id FROM arc_job WHERE campaign_id=? AND state IN ('RUNNING','UNCERTAIN')")
             .get(campaignId);
           if (pending || hasPendingLlm(db, campaignId)) throw new Error("Reconciliation required");
+          if (queued.length) {
+            markBudgetExhausted(db, campaignId, "NATIVE_STAGE_OR_AGGREGATE_LIMIT");
+            return null;
+          }
           const accepted = db
             .prepare(
               "SELECT id FROM arc_job WHERE campaign_id=? AND json_extract(result,'$.verdict')='ACCEPT'",
@@ -725,18 +802,12 @@ export async function runCampaign(
           );
           return null;
         }
-        const used = budget(db, campaignId),
-          plan = arcPlan.parse(JSON.parse(String(row.body))),
+        const plan = arcPlan.parse(JSON.parse(String(row.body))),
           reserved = Number(row.estimated_passes);
         if (
-          used.runs >= c.config.budget.maxIterations ||
-          BigInt(used.actualInvocations) +
-            BigInt(used.reservedInvocations) +
-            BigInt(nativeInvocationBound(plan)) >
-            BigInt(c.config.budget.maxExperimentRuns) ||
-          BigInt(used.actualPasses) + BigInt(used.reservedPasses) + BigInt(reserved) >
-            BigInt(c.config.budget.maxBacktestPasses) ||
-          (Date.now() - Date.parse(c.startedAt!)) / 3600000 >= c.config.budget.maxWallTimeHours
+          reserved !== plan.estimatedPasses ||
+          !fitsAggregate(plan) ||
+          Date.now() >= campaignDeadline(Date.parse(c.startedAt!), c.config.budget)
         ) {
           markBudgetExhausted(db, campaignId, "NATIVE_PASS_RUN_ITERATION_OR_WALL_LIMIT");
           return null;
@@ -756,8 +827,9 @@ export async function runCampaign(
     try {
       const cohort = job.plan.execution.final_cohort,
         candidate = job.plan.execution.final_candidate;
-      const result = await withRuntimeGuard(runs, campaignId, job.id, "native", async ({ signal }) => {
-        const guardedJob = { ...job, signal };
+      const result = await withRuntimeGuard(runs, campaignId, job.id, "native", async (context) => {
+        const { signal } = context;
+        const guardedJob = { ...job, ...context };
         await policy?.(guardedJob);
         signal.throwIfAborted();
         if (typeof cohort === "string" && typeof candidate === "string") {
