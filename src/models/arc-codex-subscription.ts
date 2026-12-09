@@ -258,6 +258,24 @@ async function checkedSession(open: Open, cwd: string, signal: AbortSignal) {
     throw new CodexPreflightBlocked(`CODEX_SUBSCRIPTION_PREFLIGHT_BLOCKED:${phase}`);
   }
 }
+/** Read-only quota refresh; never creates a thread, starts a turn, or spends a credit. */
+export async function checkCodexSubscriptionQuota(open: Open, signal: AbortSignal) {
+  const cwd = await mkdtemp(join(tmpdir(), "arc-codex-quota-"));
+  let session: CodexSession | undefined;
+  try {
+    const checked = await checkedSession(open, cwd, signal);
+    session = checked.s;
+    return {
+      ...checked.limits,
+      planType: checked.planType,
+      authMode: "chatgpt" as const,
+      observedAt: new Date().toISOString(),
+    };
+  } finally {
+    session?.close();
+    await rmdir(cwd).catch(() => {});
+  }
+}
 const usageSchema = z.object({
   totalTokens: integer,
   inputTokens: integer,

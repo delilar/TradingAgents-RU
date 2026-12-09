@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { campaignStatus, createCampaign } from "../../dist/integrations/osengine/arc-core.js";
 import {
+  checkCodexSubscriptionQuota,
   runBudgetedCodexSubscription,
   subscriptionLimits,
 } from "../../dist/models/arc-codex-subscription.js";
@@ -330,4 +331,22 @@ test("receipt and post-turn quota pause settle atomically; next request refused"
     runBudgetedCodexSubscription(runs, id, { ...req, key: "next" }, schema, wire().open),
     /not dispatchable/,
   );
+});
+
+test("post-turn quota refresh is read-only and fail-closed on unavailable included quota", async () => {
+  const ok = wire();
+  const quota = await checkCodexSubscriptionQuota(ok.open, AbortSignal.timeout(10000));
+  assert.equal(quota.allowed, true);
+  assert.equal(quota.authMode, "chatgpt");
+  assert.equal(ok.stats().starts, 0);
+  assert.equal(ok.stats().requested, 0);
+  const exhausted = wire({
+    limits: rate({ primary: { usedPercent: 100, windowDurationMins: 60, resetsAt: 1000 } }),
+  });
+  await assert.rejects(
+    () => checkCodexSubscriptionQuota(exhausted.open, AbortSignal.timeout(10000)),
+    /PREFLIGHT_BLOCKED/,
+  );
+  assert.equal(exhausted.stats().starts, 0);
+  assert.equal(exhausted.stats().requested, 0);
 });
