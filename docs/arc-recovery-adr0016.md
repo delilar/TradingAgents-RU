@@ -6,6 +6,8 @@ Use the controller claim, existing SQLite ledger, generation reconciler and Wind
 
 Assess compiler containment with a controlled child and a private historical service. Report aggregate CPU and memory scope only when enforced by the same job. Native crash, financial outcomes and live or sealed activity are outside the controlled fixtures.
 
+Follow-up operational evidence: [actual owned native crash diagnostics](arc-native-crash-recovery-adr0016-report.md) supersede the earlier unverified scope only for the two controlled boundaries. Uncertain native crash after first stage and durable owner loss before settlement passed; no post-recovery new workflow was executed.
+
 ## Operator procedure and evidence
 
 1. Run `native-adaptive-recover` for the original controller. A live, inaccessible or reused driver PID blocks recovery. The command claims the controller and uses the existing generation reconciler against one exact owner-bound workflow receipt. A verified complete child settles offline, even if the previous process died before database settlement. A missing, failed, ambiguous or altered report retains the job, lock and full worst-case reservation. A queued job has never dispatched. Recovery returns the parent to PAUSED only at a verified boundary.

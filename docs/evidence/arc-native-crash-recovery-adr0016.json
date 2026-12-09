@@ -1,0 +1,1110 @@
+{
+  "classification": "DEVELOPMENT_ONLY_OPERATIONAL_DIAGNOSTIC_NOT_INDEPENDENT_TRIAL",
+  "protocol_sha256": "579961e72b386b24754321f3f20b27aea6e8114e0ae25e86d97a786a4c128fe8",
+  "fault_loader_sha256": "2b68145275a3364b4e8e776611eb0091919f963c82fa3ca21901e204c640ecc4",
+  "operator_final_sha256": "2fccb3657fbe04ea512fb1d4575ad32c5405538b560ba14af0815a22488e9a47",
+  "base182_sha256": "5f3661ce6e5955d9a2d796074440863ad4d68201f7f878789533472fd5399e24",
+  "guardrails": {
+    "approved_operations_only": true,
+    "max_total_native_reservation_passes": 24,
+    "max_total_native_reservation_invocations": 10,
+    "machineCpuPercent": 20,
+    "committedMemoryBytes": 2147483648,
+    "no_paid_api": true,
+    "no_live_trading": true,
+    "no_holdout": true,
+    "profiles_sequential": true
+  },
+  "cases": {
+    "uncertain": {
+      "prepared": {
+        "id": "adaptive_1a30733c78bf5e7c56806b31aae3589b",
+        "manifestHash": "1a30733c78bf5e7c56806b31aae3589b2581e6c8e5839160db1be19e4ad08509",
+        "port": 16857,
+        "inventory": "ed1b3242834d9e77ce45707a27499b84180d2d4d475befdc08db75d7a858efb8",
+        "deadline": "2026-12-09T17:28:59.553Z",
+        "protocol": "ADR0016-NATIVE-CRASH-UNCERTAIN-01"
+      },
+      "before_crash": {
+        "marker": {
+          "label": "after-initial-before-optimizer",
+          "time": "2026-12-09T17:20:44.586Z"
+        },
+        "snapshot": {
+          "jobs": [
+            {
+              "id": "job_8791b76e7a31437482fa02694072ad28",
+              "campaign_id": "arc_d3703ff4e7094c2d9c6eae769d5e5af2",
+              "state": "RUNNING",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_8791b76e7a31437482fa02694072ad28",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_793c30fac9dc4668b5027fd69e43500d",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [],
+          "ctl": {
+            "state": "RUNNING",
+            "active_driver": 1
+          }
+        },
+        "ready": {
+          "attempt": "7c721790-63e7-46b1-b30d-8667a5f5224c",
+          "pid": 42664,
+          "startedAt": "2026-12-09T17:20:11.930Z",
+          "port": 16857,
+          "mode": "IsTester"
+        }
+      },
+      "fault_proof": {
+        "exactImageCount": 1,
+        "portListeners": 1
+      },
+      "after_crash": {
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "snapshot": {
+          "jobs": [
+            {
+              "id": "job_8791b76e7a31437482fa02694072ad28",
+              "campaign_id": "arc_d3703ff4e7094c2d9c6eae769d5e5af2",
+              "state": "UNCERTAIN",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_8791b76e7a31437482fa02694072ad28",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_793c30fac9dc4668b5027fd69e43500d",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_cd35196f5ea74bf4be656b1624e187d7",
+              "status": null,
+              "job": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "ctl": {
+            "state": "BLOCKED",
+            "active_driver": 0
+          }
+        },
+        "cleanup": {
+          "exactImageCount": 0,
+          "portListeners": 0
+        }
+      },
+      "recovery_first": {
+        "error": "Reconcile uncertain child before adaptive recovery",
+        "snapshot": {
+          "jobs": [
+            {
+              "id": "job_8791b76e7a31437482fa02694072ad28",
+              "campaign_id": "arc_d3703ff4e7094c2d9c6eae769d5e5af2",
+              "state": "UNCERTAIN",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_8791b76e7a31437482fa02694072ad28",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_793c30fac9dc4668b5027fd69e43500d",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_cd35196f5ea74bf4be656b1624e187d7",
+              "status": null,
+              "job": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "ctl": {
+            "state": "RECONCILIATION_REQUIRED",
+            "active_driver": 0
+          }
+        },
+        "state": null,
+        "budget": {
+          "id": "adaptive_1a30733c78bf5e7c56806b31aae3589b",
+          "budget": {
+            "maxHypotheses": 3,
+            "maxExperimentRuns": 11,
+            "maxBacktestPasses": 28,
+            "maxIterations": 3,
+            "stagePassLimits": {
+              "screening": 2,
+              "detailed": 16,
+              "development": 6,
+              "independent": 4
+            },
+            "independentReserve": {
+              "nativeInvocations": 1,
+              "queueIterations": 1,
+              "hypotheses": 1
+            },
+            "deadlineUtc": "2026-12-09T17:28:59.553Z",
+            "maxWallTimeHours": 0.25,
+            "maxHypothesisDepth": 1,
+            "maxLlmRequests": 0,
+            "maxTokens": 0,
+            "maxApiCost": 0,
+            "maxConcurrentLlmRequests": 1,
+            "maxConcurrentAgents": 1,
+            "llmTariffs": []
+          },
+          "createdAt": "2026-12-09T17:20:05.962Z",
+          "deadlineUtc": "2026-12-09T17:28:59.553Z",
+          "failure": null,
+          "native": {
+            "runs": 1,
+            "reservedInvocations": 5,
+            "actualInvocations": 0,
+            "stagePasses": {
+              "screening": 1,
+              "detailed": 8,
+              "development": 3,
+              "independent": 0
+            },
+            "nonFinalUsage": {
+              "nativeInvocations": 5,
+              "queueIterations": 1
+            },
+            "reservedPasses": 12,
+            "actualPasses": 0
+          },
+          "llm": {
+            "requests": 0,
+            "pendingLlm": 0,
+            "uncertainLlm": 0,
+            "actualTokens": 0,
+            "actualCostMicros": 0,
+            "reservedTokens": 0,
+            "reservedCostMicros": 0,
+            "pendingNative": 1,
+            "uncertainNative": 1
+          },
+          "used": {
+            "passes": 12,
+            "nativeInvocations": 5,
+            "queueIterations": 1,
+            "hypotheses": 1,
+            "llmRequests": 0,
+            "tokens": 0,
+            "costMicros": 0
+          },
+          "remaining": {
+            "passes": 16,
+            "nativeInvocations": 6,
+            "queueIterations": 2,
+            "hypotheses": 2,
+            "llmRequests": 0,
+            "tokens": 0,
+            "costMicros": 0,
+            "wallTimeMs": 477696
+          },
+          "nonFinalUsage": {
+            "nativeInvocations": 5,
+            "queueIterations": 1,
+            "hypotheses": 1
+          }
+        }
+      },
+      "final_evidence": {
+        "phase": "uncertain",
+        "result": "PASS_FAIL_CLOSED",
+        "before": {
+          "jobs": [
+            {
+              "id": "job_8791b76e7a31437482fa02694072ad28",
+              "campaign_id": "arc_d3703ff4e7094c2d9c6eae769d5e5af2",
+              "state": "RUNNING",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_8791b76e7a31437482fa02694072ad28",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_793c30fac9dc4668b5027fd69e43500d",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [],
+          "ctl": {
+            "state": "RUNNING",
+            "active_driver": 1
+          }
+        },
+        "after": {
+          "jobs": [
+            {
+              "id": "job_8791b76e7a31437482fa02694072ad28",
+              "campaign_id": "arc_d3703ff4e7094c2d9c6eae769d5e5af2",
+              "state": "UNCERTAIN",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_8791b76e7a31437482fa02694072ad28",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_793c30fac9dc4668b5027fd69e43500d",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_cd35196f5ea74bf4be656b1624e187d7",
+              "status": null,
+              "job": "job_8791b76e7a31437482fa02694072ad28"
+            }
+          ],
+          "ctl": {
+            "state": "RECONCILIATION_REQUIRED",
+            "active_driver": 0
+          }
+        },
+        "cleanup": {
+          "exactImageCount": 0,
+          "portListeners": 0
+        }
+      },
+      "last_owned_close": {
+        "version": 2,
+        "controllerId": "adaptive_1a30733c78bf5e7c56806b31aae3589b",
+        "attempt": "7c721790-63e7-46b1-b30d-8667a5f5224c",
+        "port": 16857,
+        "mode": "IsTester",
+        "exeSha256": "f252ad08e4d255da1af63692f2a869af90e3ba7aba6f54dbed63f0fc8f2fb837",
+        "dllSha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+        "jobEmpty": false,
+        "closedAt": "2026-12-09T17:20:50.213Z"
+      },
+      "archive": {
+        "counts": {
+          "experiment": 183,
+          "arc_statistical_trial": 182,
+          "artifact": 1329
+        },
+        "sha256": "8e0f33388636fe6eef2fc7c71104e2fd43a5a50851ed5196dfafae8d24f0dd1c",
+        "all_prior_rows_preserved": true,
+        "integrity": "ok"
+      }
+    },
+    "durable": {
+      "prepared": {
+        "id": "adaptive_5c34a58b4c88026fda2e5ee914d70f31",
+        "manifestHash": "5c34a58b4c88026fda2e5ee914d70f31e7167e6c6c9bc04b1bd60a7c2c52c6c7",
+        "port": 16858,
+        "inventory": "ed1b3242834d9e77ce45707a27499b84180d2d4d475befdc08db75d7a858efb8",
+        "deadline": "2026-12-09T17:30:36.020Z",
+        "protocol": "ADR0016-NATIVE-CRASH-DURABLE-01"
+      },
+      "before_crash": {
+        "marker": {
+          "label": "durable-result-before-settlement",
+          "time": "2026-12-09T17:23:30.720Z"
+        },
+        "snapshot": {
+          "jobs": [
+            {
+              "id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "campaign_id": "arc_3c6d811946cf420ab971ff8a3ee7a368",
+              "state": "RUNNING",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_e55298383bf544e0a67d444c5de566d2",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "opt_24457fd7d7e44d8eb9a67311d687f5c2",
+              "kind": "optimization",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "kind": "validation",
+              "status": "completed",
+              "verdict": "NEEDS_MORE_TESTING"
+            },
+            {
+              "id": "ta_6856891246cd449e899a69036c8cab96",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_49efb7d89fca46eeaf93460e1da01790",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_b46014b3f44143018e3c2e5a4b7950d8",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_fc62b75752134d10878f0f1f20421fe3",
+              "status": "completed",
+              "job": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "ctl": {
+            "state": "RUNNING",
+            "active_driver": 1
+          }
+        },
+        "ready": {
+          "attempt": "4ebfd3af-b3c8-4d51-9847-97ba56adfda2",
+          "pid": 37920,
+          "startedAt": "2026-12-09T17:21:48.903Z",
+          "port": 16858,
+          "mode": "IsTester"
+        }
+      },
+      "fault_proof": {
+        "ownerPid": 29736,
+        "signal": "abrupt termination of launched owner"
+      },
+      "after_crash": {
+        "exit": {
+          "code": null,
+          "signal": "SIGTERM"
+        },
+        "snapshot": {
+          "jobs": [
+            {
+              "id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "campaign_id": "arc_3c6d811946cf420ab971ff8a3ee7a368",
+              "state": "RUNNING",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_e55298383bf544e0a67d444c5de566d2",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "opt_24457fd7d7e44d8eb9a67311d687f5c2",
+              "kind": "optimization",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "kind": "validation",
+              "status": "completed",
+              "verdict": "NEEDS_MORE_TESTING"
+            },
+            {
+              "id": "ta_6856891246cd449e899a69036c8cab96",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_49efb7d89fca46eeaf93460e1da01790",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_b46014b3f44143018e3c2e5a4b7950d8",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_fc62b75752134d10878f0f1f20421fe3",
+              "status": "completed",
+              "job": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "ctl": {
+            "state": "RUNNING",
+            "active_driver": 1
+          }
+        },
+        "cleanup": {
+          "exactImageCount": 0,
+          "portListeners": 0
+        }
+      },
+      "recovery_first": {
+        "error": null,
+        "snapshot": {
+          "jobs": [
+            {
+              "id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "campaign_id": "arc_3c6d811946cf420ab971ff8a3ee7a368",
+              "state": "COMPLETED",
+              "actual_passes": 12,
+              "experiment_id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "invocations": 5
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "reserved_passes": 12,
+              "actual_passes": 12
+            }
+          ],
+          "locks": [],
+          "archive": [
+            {
+              "id": "ta_e55298383bf544e0a67d444c5de566d2",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "opt_24457fd7d7e44d8eb9a67311d687f5c2",
+              "kind": "optimization",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "kind": "validation",
+              "status": "completed",
+              "verdict": "NEEDS_MORE_TESTING"
+            },
+            {
+              "id": "ta_6856891246cd449e899a69036c8cab96",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_49efb7d89fca46eeaf93460e1da01790",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_b46014b3f44143018e3c2e5a4b7950d8",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_fc62b75752134d10878f0f1f20421fe3",
+              "status": "completed",
+              "job": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "ctl": {
+            "state": "PAUSED",
+            "active_driver": 0
+          }
+        },
+        "state": "PAUSED",
+        "budget": {
+          "id": "adaptive_5c34a58b4c88026fda2e5ee914d70f31",
+          "budget": {
+            "maxHypotheses": 3,
+            "maxExperimentRuns": 11,
+            "maxBacktestPasses": 28,
+            "maxIterations": 3,
+            "stagePassLimits": {
+              "screening": 2,
+              "detailed": 16,
+              "development": 6,
+              "independent": 4
+            },
+            "independentReserve": {
+              "nativeInvocations": 1,
+              "queueIterations": 1,
+              "hypotheses": 1
+            },
+            "deadlineUtc": "2026-12-09T17:30:36.020Z",
+            "maxWallTimeHours": 0.25,
+            "maxHypothesisDepth": 1,
+            "maxLlmRequests": 0,
+            "maxTokens": 0,
+            "maxApiCost": 0,
+            "maxConcurrentLlmRequests": 1,
+            "maxConcurrentAgents": 1,
+            "llmTariffs": []
+          },
+          "createdAt": "2026-12-09T17:21:42.752Z",
+          "deadlineUtc": "2026-12-09T17:30:36.020Z",
+          "failure": null,
+          "native": {
+            "runs": 1,
+            "reservedInvocations": 0,
+            "actualInvocations": 5,
+            "stagePasses": {
+              "screening": 1,
+              "detailed": 8,
+              "development": 3,
+              "independent": 0
+            },
+            "nonFinalUsage": {
+              "nativeInvocations": 5,
+              "queueIterations": 1
+            },
+            "reservedPasses": 0,
+            "actualPasses": 12
+          },
+          "llm": {
+            "requests": 0,
+            "pendingLlm": 0,
+            "uncertainLlm": 0,
+            "actualTokens": 0,
+            "actualCostMicros": 0,
+            "reservedTokens": 0,
+            "reservedCostMicros": 0,
+            "pendingNative": 0,
+            "uncertainNative": 0
+          },
+          "used": {
+            "passes": 12,
+            "nativeInvocations": 5,
+            "queueIterations": 1,
+            "hypotheses": 1,
+            "llmRequests": 0,
+            "tokens": 0,
+            "costMicros": 0
+          },
+          "remaining": {
+            "passes": 16,
+            "nativeInvocations": 6,
+            "queueIterations": 2,
+            "hypotheses": 2,
+            "llmRequests": 0,
+            "tokens": 0,
+            "costMicros": 0,
+            "wallTimeMs": 414453
+          },
+          "nonFinalUsage": {
+            "nativeInvocations": 5,
+            "queueIterations": 1,
+            "hypotheses": 1
+          }
+        }
+      },
+      "final_evidence": {
+        "phase": "durable",
+        "result": "PASS_ONCE_AND_RESTART",
+        "before": {
+          "jobs": [
+            {
+              "id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "campaign_id": "arc_3c6d811946cf420ab971ff8a3ee7a368",
+              "state": "RUNNING",
+              "actual_passes": null,
+              "experiment_id": null,
+              "invocations": null
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "reserved_passes": 12,
+              "actual_passes": null
+            }
+          ],
+          "locks": [
+            {
+              "name": "osengine",
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "archive": [
+            {
+              "id": "ta_e55298383bf544e0a67d444c5de566d2",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "opt_24457fd7d7e44d8eb9a67311d687f5c2",
+              "kind": "optimization",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "kind": "validation",
+              "status": "completed",
+              "verdict": "NEEDS_MORE_TESTING"
+            },
+            {
+              "id": "ta_6856891246cd449e899a69036c8cab96",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_49efb7d89fca46eeaf93460e1da01790",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_b46014b3f44143018e3c2e5a4b7950d8",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_fc62b75752134d10878f0f1f20421fe3",
+              "status": "completed",
+              "job": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "ctl": {
+            "state": "RUNNING",
+            "active_driver": 1
+          }
+        },
+        "recovered": {
+          "jobs": [
+            {
+              "id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "campaign_id": "arc_3c6d811946cf420ab971ff8a3ee7a368",
+              "state": "COMPLETED",
+              "actual_passes": 12,
+              "experiment_id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "invocations": 5
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "reserved_passes": 12,
+              "actual_passes": 12
+            }
+          ],
+          "locks": [],
+          "archive": [
+            {
+              "id": "ta_e55298383bf544e0a67d444c5de566d2",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "opt_24457fd7d7e44d8eb9a67311d687f5c2",
+              "kind": "optimization",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "kind": "validation",
+              "status": "completed",
+              "verdict": "NEEDS_MORE_TESTING"
+            },
+            {
+              "id": "ta_6856891246cd449e899a69036c8cab96",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_49efb7d89fca46eeaf93460e1da01790",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_b46014b3f44143018e3c2e5a4b7950d8",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_fc62b75752134d10878f0f1f20421fe3",
+              "status": "completed",
+              "job": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "ctl": {
+            "state": "PAUSED",
+            "active_driver": 0
+          }
+        },
+        "final": {
+          "jobs": [
+            {
+              "id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "campaign_id": "arc_3c6d811946cf420ab971ff8a3ee7a368",
+              "state": "COMPLETED",
+              "actual_passes": 12,
+              "experiment_id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "invocations": 5
+            }
+          ],
+          "ledgers": [
+            {
+              "id": 21,
+              "job_id": "job_ba7e3d14a3fb406bbddc4e427a1dc046",
+              "reserved_passes": 12,
+              "actual_passes": 12
+            }
+          ],
+          "locks": [],
+          "archive": [
+            {
+              "id": "ta_e55298383bf544e0a67d444c5de566d2",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "opt_24457fd7d7e44d8eb9a67311d687f5c2",
+              "kind": "optimization",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "val_ceacf5552d9a44cd893e78f34a5d762d",
+              "kind": "validation",
+              "status": "completed",
+              "verdict": "NEEDS_MORE_TESTING"
+            },
+            {
+              "id": "ta_6856891246cd449e899a69036c8cab96",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_49efb7d89fca46eeaf93460e1da01790",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            },
+            {
+              "id": "ta_b46014b3f44143018e3c2e5a4b7950d8",
+              "kind": "backtest",
+              "status": "completed",
+              "verdict": null
+            }
+          ],
+          "reports": [
+            {
+              "id": "workflow_fc62b75752134d10878f0f1f20421fe3",
+              "status": "completed",
+              "job": "job_ba7e3d14a3fb406bbddc4e427a1dc046"
+            }
+          ],
+          "ctl": {
+            "state": "COMPLETED",
+            "active_driver": 0
+          }
+        },
+        "diagnosis": "INSUFFICIENT_EVIDENCE",
+        "rotatedAttempt": true,
+        "credentialChanged": true,
+        "cleanup": {
+          "exactImageCount": 0,
+          "portListeners": 0
+        },
+        "budget": {
+          "id": "adaptive_5c34a58b4c88026fda2e5ee914d70f31",
+          "budget": {
+            "maxHypotheses": 3,
+            "maxExperimentRuns": 11,
+            "maxBacktestPasses": 28,
+            "maxIterations": 3,
+            "stagePassLimits": {
+              "screening": 2,
+              "detailed": 16,
+              "development": 6,
+              "independent": 4
+            },
+            "independentReserve": {
+              "nativeInvocations": 1,
+              "queueIterations": 1,
+              "hypotheses": 1
+            },
+            "deadlineUtc": "2026-12-09T17:30:36.020Z",
+            "maxWallTimeHours": 0.25,
+            "maxHypothesisDepth": 1,
+            "maxLlmRequests": 0,
+            "maxTokens": 0,
+            "maxApiCost": 0,
+            "maxConcurrentLlmRequests": 1,
+            "maxConcurrentAgents": 1,
+            "llmTariffs": []
+          },
+          "createdAt": "2026-12-09T17:21:42.752Z",
+          "deadlineUtc": "2026-12-09T17:30:36.020Z",
+          "failure": null,
+          "native": {
+            "runs": 1,
+            "reservedInvocations": 0,
+            "actualInvocations": 5,
+            "stagePasses": {
+              "screening": 1,
+              "detailed": 8,
+              "development": 3,
+              "independent": 0
+            },
+            "nonFinalUsage": {
+              "nativeInvocations": 5,
+              "queueIterations": 1
+            },
+            "reservedPasses": 0,
+            "actualPasses": 12
+          },
+          "llm": {
+            "requests": 0,
+            "pendingLlm": 0,
+            "uncertainLlm": 0,
+            "actualTokens": 0,
+            "actualCostMicros": 0,
+            "reservedTokens": 0,
+            "reservedCostMicros": 0,
+            "pendingNative": 0,
+            "uncertainNative": 0
+          },
+          "used": {
+            "passes": 12,
+            "nativeInvocations": 5,
+            "queueIterations": 1,
+            "hypotheses": 1,
+            "llmRequests": 0,
+            "tokens": 0,
+            "costMicros": 0
+          },
+          "remaining": {
+            "passes": 16,
+            "nativeInvocations": 6,
+            "queueIterations": 2,
+            "hypotheses": 2,
+            "llmRequests": 0,
+            "tokens": 0,
+            "costMicros": 0,
+            "wallTimeMs": 400770
+          },
+          "nonFinalUsage": {
+            "nativeInvocations": 5,
+            "queueIterations": 1,
+            "hypotheses": 1
+          }
+        }
+      },
+      "last_owned_close": {
+        "version": 2,
+        "controllerId": "adaptive_5c34a58b4c88026fda2e5ee914d70f31",
+        "attempt": "b6702311-5fa7-484b-8ed3-ed25d897cd96",
+        "port": 16858,
+        "mode": "IsTester",
+        "exeSha256": "f252ad08e4d255da1af63692f2a869af90e3ba7aba6f54dbed63f0fc8f2fb837",
+        "dllSha256": "a40488f28e9fe5fa25323e962a23cd0ed69e7c23a49a487ef2cfde4bd96f0145",
+        "jobEmpty": true,
+        "closedAt": "2026-12-09T17:23:55.226Z"
+      },
+      "archive": {
+        "counts": {
+          "experiment": 188,
+          "arc_statistical_trial": 182,
+          "artifact": 1371
+        },
+        "sha256": "894cdab43a3c6f5960071e914df39691de53184a44d46b4caa2b866741f3e912",
+        "all_prior_rows_preserved": true,
+        "integrity": "ok"
+      }
+    }
+  },
+  "post_run_host_audit": {
+    "owned_profile_process_count": 0,
+    "identity": null,
+    "ports_16857_16858": 0,
+    "scope": "Exact local diagnostic profile path or command line; does not prove that unrelated pathless jobs did not survive"
+  },
+  "primary_archive": {
+    "experiment": 182,
+    "arc_statistical_trial": 182,
+    "artifact": 1318,
+    "all_prior_rows_preserved": true,
+    "integrity": "ok",
+    "foreign_keys": "ok"
+  },
+  "ci": {
+    "run": 48354852704,
+    "same_source": "ea8e3ca98073a7c48436577cdc2b5312265ec405",
+    "jobs": {
+      "windows": {
+        "id": 148506105173,
+        "pass": 786,
+        "skip": 8,
+        "fail": 0
+      },
+      "linux": {
+        "id": 148506221581,
+        "pass": 765,
+        "skip": 29,
+        "fail": 0
+      },
+      "macos": {
+        "id": 148506099239,
+        "pass": 765,
+        "skip": 29,
+        "fail": 0
+      }
+    },
+    "all_success": true
+  },
+  "limitations": [
+    "Negative crash after initial backtest/before optimizer, not during optimizer computation",
+    "Negative guardian close recorded jobEmpty=false, independent exact image, port and profile path process audits found none; not affirmative entire-kernel-tree receipt",
+    "Positive crash is abrupt owner termination, native guardian-owned cleanup, not direct final native kill",
+    "Positive recovery uses genuine workflow receipt; new owned profile launched, no subsequent research dispatch or post-recovery compilation because frozen policy stopped",
+    "Process-only deterministic wait barriers in diagnostic loader; unchanged installed source",
+    "Diagnostic result databases preserved separately, not added to research trial census"
+  ]
+}

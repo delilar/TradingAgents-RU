@@ -1,5 +1,9 @@
 # Roadmap OsEngine
 
+## ADR-0016 C/G — actual crash recovery and CI
+
+[Matrix 2.5](requirements/TRACEABILITY.md), [report](arc-native-crash-recovery-adr0016-report.md). Actual owned native crash and durable-result owner loss proven at controlled stage boundaries; no duplicate spend, no redispatch. Targeted macOS CI retry passed; all three hosts green. Next: separately budgeted live-model/native four-arm benchmark, actual family transition only with causally sufficient evidence; pending operational paper and external final/data gates unchanged.
+
 ## ADR-0016 B — Price Channel pilot complete within frozen scope
 
 [Matrix 2.4](requirements/TRACEABILITY.md), [pilot report](arc-price-channel-native-adr0016-report.md). Native second-family research completed 12/24 passes, 5/10 calls, no ACCEPT; family transition withheld by insufficient evidence. Archive 182/182/1318. Next C: actual isolated native crash recovery, separate bounded test protocol. Real benchmark requires separate approval. No sealed Holdout or live trading.

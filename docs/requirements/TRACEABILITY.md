@@ -1,5 +1,13 @@
 # Матрица соответствия
 
+## Дополнение 2.5 — ADR-0016 C/G (actual owned recovery)
+
+| Requirement             | Implementation                                                     | Test / evidence                                                                                                                              | Status                                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| C ARC-1 §§4,13,15       | Existing owned service, compiler, adaptive controller and recovery | [Two real controlled faults](../arc-native-crash-recovery-adr0016-report.md), [evidence](../evidence/arc-native-crash-recovery-adr0016.json) | VERIFIED within tested stage boundaries; uncertain reserve retained, durable once-only settlement and same-path restart without redispatch; mid-calculation fault and subsequent compilation not shown |
+| G OSENGINE §22 / ARC-11 | Same source platform CI and independent archive review             | [Run 48354852704](https://github.com/delilar/TradingAgents-RU/actions/runs/48354852704), recovery evidence                                   | Windows/Linux/macOS SUCCESS; primary 182/182/1318 unchanged                                                                                                                                            |
+| B/E/F ARC-4/5/7/10      | Second family and controlled comparative/role paths                | ADR-0016 B, E/F v2 reports                                                                                                                   | Native second family and controlled comparison verified; within-campaign native family transition, genuine LLM and full native benchmark require separate evidence/authorization                       |
+
 ## Дополнение 2.4 — ADR-0016 B (отдельный нативный пилот)
 
 | Требование | Реализация                                                                        | Тест / доказательство                                                                                                               | Статус                                                                                                                           |
