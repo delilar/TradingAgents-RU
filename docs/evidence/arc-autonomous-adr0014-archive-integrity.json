@@ -1,0 +1,28 @@
+{
+  "checkpoint_sha256": "b845ff908b7317b45fb1c695db2fe605f027b00502213390037e465a9bc9ac05",
+  "original_rows_verified": {
+    "agent_report": 39,
+    "arc_campaign": 7,
+    "arc_data_exposure": 103,
+    "arc_decision": 27,
+    "arc_hypothesis": 8,
+    "arc_job": 18,
+    "arc_ledger": 13,
+    "arc_llm_ledger": 0,
+    "arc_loop": 2,
+    "arc_report": 0,
+    "arc_resource": 0,
+    "arc_retry_authorization": 1,
+    "arc_runtime_observation": 1,
+    "arc_staged": 1,
+    "arc_statistical_trial": 140,
+    "artifact": 947,
+    "dataset": 28,
+    "experiment": 140,
+    "experiment_dataset": 121,
+    "replay": 3,
+    "strategy": 13,
+    "strategy_version": 13
+  },
+  "additional_experiments": []
+}

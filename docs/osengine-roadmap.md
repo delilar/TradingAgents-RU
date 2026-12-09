@@ -1,5 +1,16 @@
 # Roadmap OsEngine
 
+## ADR-0014 — дальнейшая приёмка OSENGINE-1.0 и ARC-1.0 (2026-12-09)
+
+[Матрица 2.1](requirements/TRACEABILITY.md), [отчёт](arc-autonomous-adr0014-report.md). Уровни проверки TEST_ONLY и real market раздельны.
+- ARC-1: обеспечить собственную worker-квоту и stage reserve; закрытие external native process ownership и реальных receipts зависит от отдельного trusted adapter/доступного бюджета.
+- ARC-4/5/7/10: измеряемая эволюция и адаптивный bounded compound fixture; следующая интеграционная задача — безопасный native multi-family/multi-instrument pilot с сертифицированными development pins и изоляцией.
+- PORTFOLIO-CORPORATE-REPLAY-01: V3 TEST_ONLY multiple fills; production signed source, cash-in-lieu и достоверные корпоративные события оставлены отдельными задачами.
+- GENERATION-TOPOLOGY-01: causal trace; MTF/Pair gate закрыт до независимого воспроизводимого доказательства.
+- ARC-6/8: не открывать финальный Holdout до проверки предпосылок, PA-REAL-01 ожидает ACCEPT, EXEC-SBER-50S ожидает новый адекватный источник.
+- ARC-9: существующий CLI/chat budget/status/report плюс безопасный compare-campaigns; расширение production adaptive operator workflow зависит от ARC-5/7.
+- ARC-11: полная регрессия, PAPER-ENDURANCE-01 отдельно по неизменному протоколу; эксплуатационное подтверждение только по завершении.
+
 ## Приёмка OSENGINE-1.0, этапы 0–11 (ADR-0011)
 
 Проверка ранее выполненных этапов и остатка P0/P1 ведётся по [единому отчёту](osengine-main-spec-acceptance.md), [матрице 1.8](requirements/TRACEABILITY.md) и [реестру ограничений](requirements/GAPS.md). Технический результат отдельного компонента не зависит от найденной доходности. Прежние критерии ACCEPT сохранены.
