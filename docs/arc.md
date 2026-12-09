@@ -1,5 +1,7 @@
 # Automatic Research Campaign
 
+ADR-0017: [Codex subscription roles](arc-codex-subscription-adr0017-report.md). Operator-only role-codex-run, managed ChatGPT, $0 incremental API spend, strict evidence contract, preflight no-paid-credit and included quota required.
+
 ADR-0016: [reproducibility and benchmark](arc-native-replay-adr0016-report.md). Exact replay is not independent research; controlled calibration and four-arm benchmark are TEST_ONLY. Paid and additional native work require separate authorization.
 
 ADR-0015: [native adaptive controller](arc-native-adaptive-adr0015-report.md) and [shared budgets](arc-parent-budget-adr0015.md). Commands native-adaptive-preview/prepare/start/status/pause/resume/cancel/report. Native start requires host-owned profile (OSENGINE_ARC_OWNED_PROFILE, OSENGINE_ARC_PYTHON, OSENGINE_ARC_DOTNET_ROOT, OSENGINE_ARC_PORT, OSENGINE_ARC_EXE_SHA256). Manifest freezes the exact pins, reviewed families, deadline, runtime and budget; the host session verifies native process identity before commands. No paid provider call unless separately authorized; all generated hypotheses remain development-only.

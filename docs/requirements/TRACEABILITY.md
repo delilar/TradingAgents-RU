@@ -1,5 +1,12 @@
 # Матрица соответствия
 
+## Дополнение 2.6 — ADR-0017 Codex subscription
+
+| Requirement                       | Implementation                                                                                                                                     | Test / evidence                                                                                                                                 | Status                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| ARC-1/4 F, user clarification 1–8 | [Official Codex adapter](../../src/models/arc-codex-subscription.ts), existing SQLite budget and structured role workflow, operator role-codex-run | [Live role smoke](../arc-codex-subscription-adr0017-report.md), focused regression, [evidence](../evidence/arc-codex-subscription-adr0017.json) | VERIFIED scoped managed ChatGPT calls; $0 incremental API spend, no paid credits |
+| ARC benchmark E                   | Existing v2 controlled runner, native physical ceiling 480, new subscription transport                                                             | Prior controlled report and new live role smoke                                                                                                 | Actual native four-arm benchmark NOT_EXECUTED, no superiority claim              |
+
 ## Дополнение 2.5 — ADR-0016 C/G (actual owned recovery)
 
 | Requirement             | Implementation                                                     | Test / evidence                                                                                                                              | Status                                                                                                                                                                                                 |

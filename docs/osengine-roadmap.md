@@ -1,5 +1,9 @@
 # Roadmap OsEngine
 
+## ADR-0017 — Codex subscription route
+
+[Matrix 2.6](requirements/TRACEABILITY.md), [report](arc-codex-subscription-adr0017-report.md). Genuine Codex role transport verified with managed ChatGPT and zero incremental API spend. Full four-arm native benchmark still needs frozen physical task runner; total 480 passes and $0 paid API fixed. Existing gates remain.
+
 ## ADR-0016 C/G — actual crash recovery and CI
 
 [Matrix 2.5](requirements/TRACEABILITY.md), [report](arc-native-crash-recovery-adr0016-report.md). Actual owned native crash and durable-result owner loss proven at controlled stage boundaries; no duplicate spend, no redispatch. Targeted macOS CI retry passed; all three hosts green. Next: separately budgeted live-model/native four-arm benchmark, actual family transition only with causally sufficient evidence; pending operational paper and external final/data gates unchanged.

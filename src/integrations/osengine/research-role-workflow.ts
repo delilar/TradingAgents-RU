@@ -4,8 +4,10 @@ import {
   type ArcChatCompletionTransport,
   runBudgetedStructuredChatCompletion,
 } from "../../models/arc-chat-completion.js";
+import { officialCodexAppServer, runBudgetedCodexSubscription } from "../../models/arc-codex-subscription.js";
 import { type ArcLlmContext, type ArcLlmRequest, type ArcLlmResult, runBudgetedLlm } from "./arc-budget.js";
 import { campaignStatus } from "./arc-core.js";
+import { arcFingerprint } from "./arc-fingerprint.js";
 import { arcDb, arcTransaction } from "./arc-storage.js";
 import { critiqueResearchProposal, researchMemory, researchRoles } from "./research-intelligence.js";
 import { researchStrategies } from "./research-strategies.js";
@@ -24,6 +26,7 @@ export const researchRoleInput = z.strictObject({
   maxOutputTokens: z.number().int().positive(),
   maxReasoningTokens: z.number().int().nonnegative(),
   maxCombinedCompletionTokens: z.number().int().positive().optional(),
+  reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
 });
 const roleOutput = z.strictObject({
   summary: z.string().min(10).max(3000),
@@ -110,11 +113,42 @@ export async function runResearchRoleChatCompletion(
   );
 }
 
+/** Official managed-login Codex transport; the host, never the model, selects the executable. */
+export async function runResearchRoleCodex(
+  runs: string,
+  campaignId: string,
+  raw: unknown,
+  executable: string,
+) {
+  const input = researchRoleInput.parse(raw);
+  if (input.provider !== "codex" || !input.reasoningEffort)
+    throw Error("Frozen Codex subscription identity and effort required");
+  const properties = roleWireSchema.schema.properties;
+  const evidence = { type: "array", items: { type: "string", enum: input.evidenceIds } };
+  const schema = {
+    ...roleWireSchema.schema,
+    properties: {
+      ...properties,
+      evidenceIds: evidence,
+      proposals: {
+        ...properties.proposals,
+        items: {
+          ...properties.proposals.items,
+          properties: { ...properties.proposals.items.properties, evidenceIds: evidence },
+        },
+      },
+    },
+  };
+  return interpretRole(runs, campaignId, input, "CODEX_CHATGPT_SUBSCRIPTION", (request) =>
+    runBudgetedCodexSubscription(runs, campaignId, request, schema, officialCodexAppServer(executable)),
+  );
+}
+
 async function interpretRole(
   runs: string,
   campaignId: string,
   raw: unknown,
-  adapter: "TRUSTED_HOST_INVOKER" | "OPENAI_STRUCTURED_CHAT_COMPLETION",
+  adapter: "TRUSTED_HOST_INVOKER" | "OPENAI_STRUCTURED_CHAT_COMPLETION" | "CODEX_CHATGPT_SUBSCRIPTION",
   complete: (request: ArcLlmRequest) => Promise<ArcLlmResult<unknown>>,
 ) {
   const input = researchRoleInput.parse(raw),
@@ -165,7 +199,10 @@ async function interpretRole(
     role: input.role,
     instruction: researchRoles[input.role],
     mandate:
-      "Return JSON with summary, evidenceIds, proposals (mechanism/refutation/requiredData/evidenceIds). All model claims are unconfirmed interpretations. Cite only listed evidence. No orders, execution, final admission, or overriding the frozen protocol.",
+      "Return JSON with summary, evidenceIds, proposals (mechanism/refutation/requiredData/evidenceIds). All model claims are unconfirmed interpretations. Cite only listed evidence. No orders, execution, final admission, or overriding the frozen protocol." +
+      (adapter === "CODEX_CHATGPT_SUBSCRIPTION"
+        ? " Return only one JSON object, no surrounding prose. A short summary (10–3000 characters); 1–25 exact evidence IDs; at most 5 proposals; mechanism 20–2000 characters; refutation 10–2000; 1–12 short requiredData strings; 1–25 distinct exact evidence IDs per proposal. An empty proposals array is permitted when evidence is inadequate. Do not rename or shorten IDs."
+        : ""),
     campaign: {
       mode: c.config.mode,
       market: c.config.market,
@@ -188,6 +225,7 @@ async function interpretRole(
     framingTokens: input.framingTokens,
     maxOutputTokens: input.maxOutputTokens,
     maxReasoningTokens: input.maxReasoningTokens,
+    ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
     ...(input.maxCombinedCompletionTokens !== undefined && {
       maxCombinedCompletionTokens: input.maxCombinedCompletionTokens,
     }),
@@ -204,11 +242,25 @@ async function interpretRole(
     actual_tokens: call.actualTokens,
     actual_cost_micros: call.actualCostMicros,
     cost_basis: settled.budget.llm.costBasis,
+    ...(adapter === "CODEX_CHATGPT_SUBSCRIPTION"
+      ? {
+          prompt_version: "ARC-CODEX-ROLE-V1",
+          prompt_sha256: arcFingerprint(prompt),
+          output_contract_version: "ARC_RESEARCH_ROLE_CODEX_EVIDENCE_V1",
+        }
+      : {}),
   };
   const dispatchable = ["RUNNING", "DRAFT", "PLANNING", "READY"].includes(settled.state);
+  // The terminal receipt and quota pause are committed together. A validated
+  // final interpretation can still be archived while paused; it grants no authority.
+  const archivableAfterQuotaPause =
+    settled.state === "PAUSED" &&
+    call.receipt.subscription !== undefined &&
+    call.receipt.subscription.limitsAfter?.allowed !== true;
+  const interpretable = dispatchable || archivableAfterQuotaPause;
   const parsed = roleOutput.safeParse(result.value);
   const valid =
-    dispatchable &&
+    interpretable &&
     parsed.success &&
     parsed.data.evidenceIds.every((id) => known.has(id)) &&
     parsed.data.proposals.every(
@@ -245,9 +297,21 @@ async function interpretRole(
           classification: "LLM_ASSUMPTION",
           status: "REJECTED_MODEL_OUTPUT",
           key: input.key,
-          reason: dispatchable
+          reason: interpretable
             ? "INVALID_STRUCTURE_OR_EVIDENCE_REFERENCE"
             : "CAMPAIGN_NOT_DISPATCHABLE_AFTER_SETTLEMENT",
+          ...(adapter === "CODEX_CHATGPT_SUBSCRIPTION"
+            ? {
+                local_validation: !parsed.success
+                  ? parsed.error.issues.map((i) => ({ code: i.code, path: i.path.map(String) }))
+                  : {
+                      evidence_ids_known: parsed.data.evidenceIds.every((id) => known.has(id)),
+                      proposal_checks: parsed.data.proposals.map(
+                        (p) => critiqueResearchProposal({ ...p, usesSealedResults: false }, known).reasons,
+                      ),
+                    },
+              }
+            : {}),
           accounting,
           permits_execution: false,
           permits_admission: false,

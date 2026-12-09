@@ -9,14 +9,26 @@ export const modelIdentity = {
   model: z.string().min(1),
   modelVersion: z.string().min(1),
 };
-export const tariff = z.strictObject({
-  ...modelIdentity,
-  version: z.string().min(1),
-  currency: z.literal("USD"),
-  inputMicrosPerMillion: count,
-  outputMicrosPerMillion: count,
-  reasoningMicrosPerMillion: count,
-});
+export const tariff = z
+  .strictObject({
+    ...modelIdentity,
+    version: z.string().min(1),
+    currency: z.literal("USD"),
+    inputMicrosPerMillion: count,
+    outputMicrosPerMillion: count,
+    reasoningMicrosPerMillion: count,
+    billingMode: z.literal("chatgpt_subscription").optional(),
+  })
+  .refine(
+    (t) =>
+      t.provider === "codex"
+        ? t.billingMode === "chatgpt_subscription" &&
+          t.inputMicrosPerMillion === 0 &&
+          t.outputMicrosPerMillion === 0 &&
+          t.reasoningMicrosPerMillion === 0
+        : t.billingMode === undefined,
+    "Codex requires subscription-only zero incremental API spend",
+  );
 export const stagePassLimits = z.strictObject({
   screening: count,
   detailed: count,

@@ -64,7 +64,7 @@ import {
 import { runGenerationTopologyCheck } from "./generation-topology.js";
 import { researchMemory } from "./research-intelligence.js";
 import { prepareResearchIntent, previewResearchIntent } from "./research-intent.js";
-import { listResearchRoleReports } from "./research-role-workflow.js";
+import { listResearchRoleReports, runResearchRoleCodex } from "./research-role-workflow.js";
 
 export const arcCommandInput = z.strictObject({
   operation: z.enum([
@@ -81,6 +81,7 @@ export const arcCommandInput = z.strictObject({
     "intent-preview",
     "intent-prepare",
     "role-reports",
+    "role-codex-run",
     "list",
     "report",
     "memory",
@@ -414,6 +415,11 @@ export async function runArcCommand(env: NodeJS.ProcessEnv, root: string, input:
   if (c.operation === "intent-preview") return previewResearchIntent(root, c.campaign, c.input);
   if (c.operation === "intent-prepare") return prepareResearchIntent(root, c.campaign, c.input);
   if (c.operation === "role-reports") return listResearchRoleReports(root, c.campaign);
+  if (c.operation === "role-codex-run") {
+    if (!env.OSENGINE_ARC_CODEX_EXECUTABLE)
+      throw Error("Configure host-owned official OSENGINE_ARC_CODEX_EXECUTABLE");
+    return runResearchRoleCodex(root, c.campaign, c.input, env.OSENGINE_ARC_CODEX_EXECUTABLE);
+  }
   if (c.operation === "loop-plan") {
     const campaign = await campaignStatus(root, c.campaign);
     await checkedPreflight(env, root, { campaign: campaign.config, loop: c.input, campaign_id: c.campaign });

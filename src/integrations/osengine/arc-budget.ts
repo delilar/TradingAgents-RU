@@ -30,6 +30,7 @@ const requestSchema = z.strictObject({
   maxOutputTokens: tokenBound,
   maxReasoningTokens: tokenBound,
   maxCombinedCompletionTokens: tokenBound.optional(),
+  reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
 });
 export type ArcLlmRequest = z.infer<typeof requestSchema>;
 export interface ArcRuntimeContext {
@@ -58,6 +59,23 @@ const receiptSchema = z.strictObject({
   ...modelIdentity,
   providerRequestId: z.string().min(1).max(1000),
   usage: usageSchema,
+  subscription: z
+    .strictObject({
+      authMode: z.literal("chatgpt"),
+      reasoningEffort: z.enum(["low", "medium", "high"]),
+      durationMs: count,
+      modelIdentityBasis: z.literal("CODEX_CATALOG_SLUG_NOT_DEPLOYMENT_VERSION"),
+      threadId: z.string().min(1).max(256),
+      turnId: z.string().min(1).max(256),
+      limitsBefore: z.record(z.string(), z.unknown()),
+      limitsAfter: z.record(z.string(), z.unknown()).nullable(),
+      responseSha256: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+      responseFormat: z.enum(["JSON", "FENCED_JSON", "INVALID"]).optional(),
+    })
+    .optional(),
 });
 export type ArcLlmReceipt = z.infer<typeof receiptSchema>;
 export interface ArcLlmResult<T> extends ArcLlmReceipt {
@@ -163,7 +181,11 @@ export function budgetRuntimeStatus(db: DatabaseSync, campaignId: string) {
       actualTokens: Number(llm.actualTokens),
       reservedCostMicros: Number(llm.reservedMicros),
       actualCostMicros: Number(llm.actualMicros),
-      costBasis: "OBSERVED_TOKENS_TIMES_FROZEN_TARIFF" as const,
+      costBasis: c.limits.llmTariffs.some((t) => t.billingMode === "chatgpt_subscription")
+        ? c.limits.llmTariffs.every((t) => t.billingMode === "chatgpt_subscription")
+          ? ("CHATGPT_SUBSCRIPTION_NO_INCREMENTAL_API_SPEND" as const)
+          : ("MIXED_SUBSCRIPTION_AND_FROZEN_API_TARIFF" as const)
+        : ("OBSERVED_TOKENS_TIMES_FROZEN_TARIFF" as const),
       actualUsage,
       currency: "USD" as const,
       calls,
@@ -247,6 +269,9 @@ export class GuardInterrupted extends Error {
     super(reason);
   }
 }
+/** Trusted Codex adapter attests that no turn/start RPC was issued. Runtime guard
+ * interruptions are still conservative, even during local preflight. */
+export class CodexPreflightBlocked extends Error {}
 /** Sample process time/RSS while work is outstanding; interruption means unknown external outcome. */
 export async function withRuntimeGuard<T>(
   runs: string,
@@ -400,6 +425,8 @@ function settle(db: DatabaseSync, campaignId: string, key: string, raw: ArcLlmRe
   const t = tariff.parse(JSON.parse(String(row.tariff)));
   if (receipt.provider !== t.provider || receipt.model !== t.model || receipt.modelVersion !== t.modelVersion)
     throw Error("Served model identity does not match frozen tariff");
+  if ((t.billingMode === "chatgpt_subscription") !== (receipt.subscription !== undefined))
+    throw Error("Subscription receipt required only for Codex subscription accounting");
   if (row.state === "SETTLED") {
     if (arcFingerprint(JSON.parse(String(row.receipt))) !== arcFingerprint(receipt))
       throw Error("Conflicting LLM settlement");
@@ -420,8 +447,11 @@ function settle(db: DatabaseSync, campaignId: string, key: string, raw: ArcLlmRe
       outputTokens: tokenBound,
       reasoningTokens: tokenBound,
       maxCombinedCompletionTokens: tokenBound.optional(),
+      reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
     })
     .parse(JSON.parse(String(row.reservation)));
+  if (receipt.subscription && receipt.subscription.reasoningEffort !== reservation.reasoningEffort)
+    throw Error("Codex reasoning effort differs from the frozen reservation");
   const micros = costMicros(used, t);
   const tokens = used.inputTokens + used.outputTokens + used.reasoningTokens;
   db.prepare(
@@ -443,6 +473,13 @@ function settle(db: DatabaseSync, campaignId: string, key: string, raw: ArcLlmRe
       campaignId,
       new Date().toISOString(),
       JSON.stringify({ action: "LLM_BUDGET_ESTIMATE_VIOLATION", key, actual: used, tokens, micros }),
+    );
+  } else if (receipt.subscription && receipt.subscription.limitsAfter?.allowed !== true) {
+    pauseUnknown(db, campaignId);
+    db.prepare("INSERT INTO arc_decision(campaign_id,created_at,body) VALUES(?,?,?)").run(
+      campaignId,
+      new Date().toISOString(),
+      JSON.stringify({ action: "PAUSE", reason: "CODEX_SUBSCRIPTION_QUOTA_NOT_CONFIRMED_AFTER_TURN", key }),
     );
   }
 }
@@ -499,6 +536,8 @@ export async function runBudgetedLlm<T>(
           x.version === req.tariffVersion,
       );
       if (!t) throw Error("Unknown frozen model/tariff version");
+      if (t.billingMode === "chatgpt_subscription" && !req.reasoningEffort)
+        throw Error("Freeze Codex reasoning effort before dispatch");
       const group = c.group;
       if (group && !group.budget.llmTariffs.some((frozen) => arcFingerprint(frozen) === arcFingerprint(t)))
         throw Error("Tariff differs from frozen shared budget");
@@ -515,6 +554,7 @@ export async function runBudgetedLlm<T>(
         outputTokens: req.maxOutputTokens,
         reasoningTokens: req.maxReasoningTokens,
         maxCombinedCompletionTokens: req.maxCombinedCompletionTokens,
+        ...(req.reasoningEffort ? { reasoningEffort: req.reasoningEffort } : {}),
       };
       tokenBound.parse(u.inputTokens);
       const tokens = u.inputTokens + u.outputTokens + u.reasoningTokens,
@@ -589,11 +629,15 @@ export async function runBudgetedLlm<T>(
       modelVersion: result.modelVersion,
       providerRequestId: result.providerRequestId,
       usage: result.usage,
+      ...(result.subscription ? { subscription: result.subscription } : {}),
     });
     await reconcileLlmReservation(runs, campaignId, req.key, receipt);
     return result;
   } catch (error) {
-    if (error instanceof GuardInterrupted && !error.dispatched) {
+    if (
+      (error instanceof GuardInterrupted && !error.dispatched) ||
+      (req.provider === "codex" && error instanceof CodexPreflightBlocked)
+    ) {
       await arcDb(runs, (db) =>
         arcTransaction(db, () => {
           db.prepare(

@@ -1,5 +1,7 @@
 # Реестр расхождений и предложений
 
+**ADR-0017.** [Codex subscription](../arc-codex-subscription-adr0017-report.md): scoped live provider verification passed with three real turns; one rejected and two valid abstentions. No credit redemption; no actual native benchmark, aggregate 480 physical pass envelope retained. Quota is observed and not provider-enforced hard token cap. No production financial conclusion.
+
 **ADR-0016 C/G.** [Actual controlled recovery](../arc-native-crash-recovery-adr0016-report.md): two real owned cases passed exact stage-boundary fault tests; failure lock/reserve retained, durable report settled once, same-path restart no repeat; negative aggregate jobEmpty not confirmed, profile/port process audit clear. Mid-optimizer failure and post-recovery new compile remain unverified. macOS targeted retry green, three platform builds green on same source. Primary archive unchanged. Real multi-family transition and paid/native comparative campaign deferred to separate scope.
 
 **ADR-0016 B.** [Price Channel native pilot](../arc-price-channel-native-adr0016-report.md) proves the second generated family on development data; automatic transition between families remains unobserved in native testing because the frozen controller stopped on unreconciled terminal mark/undefined drawdown. Slippage stress unconfirmed; external data and benchmark remain missing. Archive preserved. Future native crash recovery and live comparative benchmark require separate bounded protocols. CI macOS cancelled.
