@@ -1,0 +1,108 @@
+{
+  "kind": "OSENGINE-1.0 ADR-0012",
+  "date": "2026-12-09",
+  "baseline": {
+    "windows": {
+      "pass": 641,
+      "skip": 6
+    },
+    "linux": {
+      "pass": 629,
+      "skip": 18
+    },
+    "experiments": 100,
+    "statistical_trials": 100,
+    "artifacts": 626
+  },
+  "local_before_arch_test_fix": {
+    "windows": {
+      "pass": 667,
+      "skip": 6,
+      "fail": 0
+    },
+    "linux": {
+      "pass": 654,
+      "skip": 19,
+      "fail": 0
+    },
+    "lint": {
+      "errors": 0,
+      "warnings": 294,
+      "info": 143
+    }
+  },
+  "final": {
+    "commit": "3b0662baec1932c61c7df3f2a2ec46b5f2d53891",
+    "branch": "codex/osengine-acceptance-2026-12-09",
+    "run_id": 48308335568,
+    "url": "https://github.com/delilar/TradingAgents-RU/actions/runs/48308335568",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "name": "build (windows-latest)",
+        "id": 148318574373,
+        "conclusion": "success",
+        "tests": 674,
+        "pass": 666,
+        "fail": 0,
+        "skipped": 8,
+        "smoke": true
+      },
+      {
+        "name": "build (ubuntu-latest)",
+        "id": 148318574489,
+        "conclusion": "success",
+        "tests": 674,
+        "pass": 655,
+        "fail": 0,
+        "skipped": 19,
+        "smoke": true
+      },
+      {
+        "name": "build (macos-latest)",
+        "id": 148318576315,
+        "conclusion": "success",
+        "tests": 674,
+        "pass": 655,
+        "fail": 0,
+        "skipped": 19,
+        "smoke": true
+      }
+    ],
+    "windows_release_smoke": true,
+    "windows_release_sha256": "44dbde41717285bd90946f5119779df8d69cda90f5ea3cf57715cc5980b35e7a"
+  },
+  "previous_ci": {
+    "run_id": 48307894941,
+    "commit": "2cf9f7169bd0414f5c01ed6ce688288fbe0b054a",
+    "macos": {
+      "failed": 2,
+      "reason": "Platform-only fixture used host arm64 for simulated x64 target"
+    },
+    "fix": "Explicit target architecture in dependency seam; mismatch still refuses before I/O."
+  },
+  "archive": {
+    "experiments": 134,
+    "statistical_trials": 134,
+    "artifacts": 894,
+    "original_rows_unchanged": true,
+    "artifact_sha_verified": 894,
+    "canonical_trial_sha_verified": 134,
+    "sqlite_integrity": "ok",
+    "foreign_key_errors": 0,
+    "new_experiments": 34,
+    "accept": 0
+  },
+  "paper": {
+    "status": "PENDING_OPERATIONAL_REVIEW",
+    "classification": "TEST_ONLY",
+    "protocol_sha256": "f4fa2e45bb205f64921281d6a8fbe3fabdea6e6a96fd9be9983a31e693037758",
+    "observed_at": "2026-12-09T16:09:14+03:00",
+    "distinct_quotes": 65,
+    "feed_failures": 9,
+    "measured_wall_hours": 1.36923888888889,
+    "reconciled": true
+  },
+  "real_holdout_opened": false,
+  "real_orders": false
+}
