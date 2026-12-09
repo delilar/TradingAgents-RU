@@ -1,0 +1,10 @@
+# ADR-0016 — Reproducibility, recovery, and comparative benchmark
+Date: 2026-12-09. Starting checkout 5b324f5, source CI 978887e. Separate branch codex/arc-benchmark-2026-12-09. Original OSENGINE-1.0 / ARC-1.0 acceptance thresholds remain frozen.
+
+- A: separate explicitly authorized native replay, exact frozen engine/data/parameters and equality-guarded SBER → GAZP → LKOH SMA choices. Compare authoritative archive artifacts per matched child/stage, preserve order and execution semantics; exclude only run-local opaque names/IDs, report raw differences separately. Signals inferred from exported order/position fields must not be mistaken for independently recorded indicator callbacks. Repeats are not independent research trials.
+- B: prepare distinct reviewed PriceChannel protocol on previously exposed data; no additional native dispatch without separate authorization.
+- C: controlled recovery and reprovision, unresolved operations never retried or double-spent, verify owner and compiler scope. Existing resource provisioning must cover full required Wiki files. Do not change the sealed running replay profile.
+- D/E/F: preregister statistical calibration and benchmark TEST_ONLY, controlled LLM transport, fair exposure/budgets, no actual paid calls; report limitations and proposed real benchmark budget rather than inventing superiority.
+- G: independent review, archive proof 158/158/1106, paper unchanged, cross-platform regression, explicit external dependencies.
+
+Checkpoint SQLite SHA256 755d9f4b47355dbe1f27771e46fb0ec1cb130c44a6ae0941eee5491dc18ada49.

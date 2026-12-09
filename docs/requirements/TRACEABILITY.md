@@ -1,5 +1,20 @@
 # Матрица соответствия
 
+## Редакция 2.3 — ADR-0016
+[ADR](../adr/0016-native-reproducibility-and-benchmark.md), [отчёт](../arc-native-replay-adr0016-report.md). Исходные спецификации и критерии ACCEPT неизменны.
+
+| Требование | Реализация | Тест / доказательство | Статус |
+| --- | --- | --- | --- |
+| A ARC-5/7/10 | Native replay comparator, final-trials identity | [186 artifact checks](../evidence/arc-native-replay-adr0016.json), [archive](../evidence/arc-native-replay-archive-adr0016.json), final-trials tests | VERIFIED DEVELOPMENT_ONLY, no independent signal callback trace |
+| B ARC-7/10 | Separate PriceChannel template with pinned inputs | Isolated preflight, report B | PREPARED; external dispatch approval |
+| C ARC-1 §§4,13,15 | Existing owner, recovery, compiler and resource provisioner | [Recovery](../arc-recovery-adr0016.md) and associated controlled tests | Controlled only, actual native crash/restart not demonstrated |
+| D ARC-6 | Frozen statistical calibration | [2,000 TEST_ONLY decisions](../arc-statistical-calibration-report-adr0016.md) | TECHNICAL CALIBRATION, external evidence and stress limits remain |
+| E ARC benchmark | Four-arm controlled runner | [12 paired tasks](../arc-controlled-search-report-adr0016.md) | TEST_ONLY; native and real LLM comparison deferred |
+| F ARC-4/1 | Controlled structured transport and receipt accounting | [Report](../arc-controlled-search-report-adr0016.md) | PREPARED; no paid calls |
+| G ARC-11 / OSENGINE §22 | Archive integrity and cross-platform regression | [Archive](../evidence/arc-native-replay-archive-adr0016.json), report | 176/176/1265, prior macOS job cancelled; paper pending |
+
+
+
 ## Версия 2.2 — ADR-0015 (OSENGINE-1.0 / ARC-1.0)
 
 [ADR-0015](../adr/0015-native-adaptive-arc.md), [отчёт](../arc-native-adaptive-adr0015-report.md). Базовые тексты и критерии ACCEPT неизменны.

@@ -42,6 +42,32 @@ function sealedTrialArtifact(db: DatabaseSync, id: string) {
     return true;
   return !isFinalArtifactReadable(db, id);
 }
+function nativeReplayInfo(db: DatabaseSync, id: string) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='replay'").get()) return null;
+  const row = db
+    .prepare(
+      "SELECT original_id FROM replay WHERE repeated_id=? AND identity_status='adr0016_reproducibility'",
+    )
+    .get(id);
+  return row
+    ? {
+        original_id: String(row.original_id),
+        independent_trial: false as const,
+        permits_admission: false as const,
+      }
+    : null;
+}
+function projectNativeReplay(db: DatabaseSync, t: z.infer<typeof statisticalTrial>) {
+  const replay = t.archive_ref ? nativeReplayInfo(db, t.archive_ref) : null;
+  return replay
+    ? {
+        ...t,
+        observations: null,
+        lineage: [...new Set([...t.lineage, replay.original_id])],
+        identity: { ...t.identity, return_evidence: "REPRODUCIBILITY_ONLY", native_replay: replay },
+      }
+    : t;
+}
 function validated(raw: unknown) {
   const trial = statisticalTrial.parse(raw);
   if (
@@ -180,10 +206,34 @@ export async function registerArchivedTrials(runs: string) {
           isEvent && db.prepare("SELECT 1 FROM sqlite_master WHERE name='replay'").get()
             ? db.prepare("SELECT original_id FROM replay WHERE repeated_id=?").get(String(row.id))
             : null;
-        if (isEvent) observations = null;
+        // A separately authorized same-input native reproducibility experiment is
+        // still an archive/search outcome, not a new independent return sample.
+        // Preserve older immutable replay identity records exactly as registered.
+        const nativeReplay = !protectedFinal && !isEvent ? nativeReplayInfo(db, String(row.id)) : null;
+        // Late-linking never rewrites or duplicates a frozen historical record;
+        // both readers project its observations out of admission evidence instead.
+        if (
+          nativeReplay &&
+          db.prepare("SELECT 1 FROM arc_statistical_trial WHERE archive_ref=?").get(String(row.id))
+        )
+          continue;
+        if (isEvent || nativeReplay) observations = null;
         const identity = {
           archive_snapshot: publicRow,
-          return_evidence: observations === null ? "UNAVAILABLE" : "ACTUAL_RECONCILED_NATIVE_MARKED_EQUITY",
+          return_evidence: nativeReplay
+            ? "REPRODUCIBILITY_ONLY"
+            : observations === null
+              ? "UNAVAILABLE"
+              : "ACTUAL_RECONCILED_NATIVE_MARKED_EQUITY",
+          ...(nativeReplay
+            ? {
+                native_replay: {
+                  original_id: String(nativeReplay.original_id),
+                  independent_trial: false,
+                  permits_admission: false,
+                },
+              }
+            : {}),
           ...(isEvent
             ? {
                 event_execution: {
@@ -206,6 +256,7 @@ export async function registerArchivedTrials(runs: string) {
             "legacy-archive",
             String(row.strategy_id ?? "unknown"),
             ...(row.parent_id ? [String(row.parent_id)] : []),
+            ...(nativeReplay ? [String(nativeReplay.original_id)] : []),
           ],
           status:
             row.status === "completed"
@@ -243,7 +294,7 @@ export async function deriveTrialEvidence(runs: string, lineage: string[]) {
                 original_identity_hash: arcFingerprint(t.identity),
               },
             }
-          : t;
+          : projectNativeReplay(db, t);
       });
     // Global multiplicity cannot be reduced merely by requesting a new lineage/campaign.
     if (!records.length) return null;
@@ -345,7 +396,7 @@ export function deriveGlobalTrialSnapshot(
                 original_identity_hash: arcFingerprint(trial.identity),
               },
             }
-          : trial,
+          : projectNativeReplay(db, trial),
         protectedFinal,
       };
     });

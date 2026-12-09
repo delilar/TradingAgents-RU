@@ -1,0 +1,32 @@
+{
+  "baseline_preserved": true,
+  "inserted": {
+    "strategy": 0,
+    "strategy_version": 0,
+    "dataset": 0,
+    "arc_campaign": 3,
+    "arc_budget_group": 1,
+    "arc_native_adaptive": 1,
+    "arc_hypothesis": 3,
+    "arc_job": 3,
+    "arc_budget_member": 3,
+    "arc_ledger": 3,
+    "arc_decision": 6,
+    "arc_data_exposure": 24,
+    "arc_runtime_observation": 3,
+    "agent_report": 3,
+    "experiment": 18,
+    "experiment_dataset": 18,
+    "artifact": 159,
+    "arc_native_adaptive_step": 3,
+    "replay": 18,
+    "arc_statistical_trial": 18
+  },
+  "counts": {
+    "experiment": 176,
+    "arc_statistical_trial": 176,
+    "artifact": 1265,
+    "replay": 21
+  },
+  "integrity": "ok"
+}

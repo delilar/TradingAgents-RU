@@ -1,5 +1,11 @@
 # Changelog
 
+## TradingAgents RU — ADR-0016
+
+- Archive exact native reproducibility repeat with non-independent trial linkage.
+- Controlled recovery, owned compiler containment and required Wiki resource provisioning.
+- Preregistered statistical calibration and controlled benchmark; no production admission.
+
 ## 1.0.1 (2026-11-25)
 
 - A plan's report asks the question the planning started from; replies added while planning follow it in the PDF.

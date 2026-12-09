@@ -1,0 +1,308 @@
+[
+  {
+    "original_id": "ta_c355367f7115426a821e7ad448e7b651",
+    "repeated_id": "ta_70132909331f4c08b9154e3936891659",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "SBER",
+      "stage": "initial",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_66a841cfe2ca4e5d8b1a88a1809eee41",
+    "repeated_id": "ta_11b8ec60872a408fa5ce090ca689291f",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "SBER",
+      "stage": "base",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_d7312e6aed48401bb6ab636e54926b29",
+    "repeated_id": "ta_1c04bff454904ec09708b4160a4006bb",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "SBER",
+      "stage": "higher_commission",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_3b738baeaf394382abd2b9c35f8b1cfa",
+    "repeated_id": "ta_ec6416304a68464d97ac313e4793ac11",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "SBER",
+      "stage": "higher_slippage",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "opt_1e113dcce0494bd98c0b55ba5f3b9e09",
+    "repeated_id": "opt_6701319f5179493497effbc6d5dfe3bf",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "SBER",
+      "stage": "optimizer",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "val_fe39272b03924cde9a3ab1a673d1822e",
+    "repeated_id": "val_cb985e50af53499697e12237df3608f6",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "SBER",
+      "stage": "validation",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_0aaea808296647b08febfe2f8fe6df4b",
+    "repeated_id": "ta_6a275fa276e6440a8ac36da5f23acc97",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "GAZP",
+      "stage": "initial",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_5ab1786d7dd4402985b0d2b2d23db0e5",
+    "repeated_id": "ta_cad47c25869946419befd2125251473d",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "GAZP",
+      "stage": "base",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_b50583e98f124fbc9fbbf27f50bcfab8",
+    "repeated_id": "ta_bd6b186cf31645299830de5fcf7e6391",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "GAZP",
+      "stage": "higher_commission",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_bb2d33a9c4b54937a4dc42b2319f87e4",
+    "repeated_id": "ta_41797245213245ecb99c6996319b4add",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "GAZP",
+      "stage": "higher_slippage",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "opt_cfedd329b097493bb6a91fe4c7a95329",
+    "repeated_id": "opt_34712e1b93264f839e6a02133225d497",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "GAZP",
+      "stage": "optimizer",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "val_238cc7c819134c09ace262e8163522b5",
+    "repeated_id": "val_4c9fba4288104e5b904ffc2eb65e02e8",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "GAZP",
+      "stage": "validation",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_f1492e9b635749578b48516d2f084d58",
+    "repeated_id": "ta_711e2cd435b04c679b53082a66942bdc",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "LKOH",
+      "stage": "initial",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_2e7380e26c6240cfbc0ca052e1e354f8",
+    "repeated_id": "ta_cf2f96522b88416ba1e3e168c7b960e0",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "LKOH",
+      "stage": "base",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_2ff62cd735ae4528bb9dbf4ea1a1fb39",
+    "repeated_id": "ta_472e12d1d1c14dee979dad33bebda897",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "LKOH",
+      "stage": "higher_commission",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "ta_58c8c71aabaf473fbfaa55823acffd52",
+    "repeated_id": "ta_e145aab4a83748d0840e79fb8cb7d993",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "LKOH",
+      "stage": "higher_slippage",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "opt_2d38ca60a3f44e7891e897d7d1594f33",
+    "repeated_id": "opt_cbcd8f88be634d809183ff86d4e20463",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "LKOH",
+      "stage": "optimizer",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  },
+  {
+    "original_id": "val_9dcde5287973472c9495d38bd0056b35",
+    "repeated_id": "val_efa8ea6b536a4b6297568db8021380f0",
+    "identity_status": "adr0016_reproducibility",
+    "evidence": {
+      "protocol": "ADR0016-NATIVE-REPLAY-01",
+      "original_campaign": "adaptive_091d9c35192a46d49538847614e36827",
+      "repeat_campaign": "adaptive_e7f654f7045770c1952cb78df413b045",
+      "original_manifest": "091d9c35192a46d49538847614e368272e83b477c16b6b0d7fa63c9be0ca036d",
+      "repeat_manifest": "e7f654f7045770c1952cb78df413b04589abae54c3ebf99b92a1f0c401cdba26",
+      "ticker": "LKOH",
+      "stage": "validation",
+      "economic_equal": true,
+      "independent_trial": false,
+      "permits_admission": false
+    }
+  }
+]

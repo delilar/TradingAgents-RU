@@ -1,5 +1,9 @@
 # Roadmap OsEngine
 
+## ADR-0016 — Native reproducibility and ARC Benchmark
+
+[Matrix 2.3](requirements/TRACEABILITY.md), [report](arc-native-replay-adr0016-report.md). Repeat archived (176/176/1265); controlled recovery and statistical/benchmark fixtures. Next: separately approved PriceChannel pilot and real comparative benchmark with tariff, stage and compute budget. Keep FINAL-REAL-01, PA-REAL-01, EXEC-SBER-50S, MTF and Pair Optimizer gated. Paper endurance unchanged.
+
 ## ADR-0015 — Native adaptive ARC (2026-12-09)
 
 [Матрица 2.2](requirements/TRACEABILITY.md), [отчёт](arc-native-adaptive-adr0015-report.md).

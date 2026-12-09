@@ -270,3 +270,107 @@ test("v3 synthetic registry rejects changed replay even when the input row is ha
     assert.equal(snap.evidence.effective_independent_trials, null);
     assert.ok(snap.diagnostics.reason_codes.includes("SYNTHETIC_DESIGN_INCOMPLETE_OR_REPLAY_MISMATCH"));
   }));
+
+test("ADR-0016 native replay is a recorded outcome, not independent return evidence", () =>
+  fixture(async (runs) => {
+    await arcDb(runs, (db) => {
+      db.exec(
+        "CREATE TABLE experiment(id TEXT, status TEXT,strategy_id TEXT,parent_id TEXT,engine_version TEXT) STRICT",
+      );
+      db.exec(
+        "CREATE TABLE replay(original_id TEXT,repeated_id TEXT,identity_status TEXT,evidence_json TEXT) STRICT",
+      );
+      db.exec("CREATE TABLE artifact(run_id TEXT,name TEXT,body TEXT,sha256 TEXT) STRICT");
+      for (const id of ["original", "repeated"]) {
+        db.prepare("INSERT INTO experiment VALUES(?,?,?,?,?)").run(
+          id,
+          "completed",
+          "sma_cross",
+          null,
+          "2.0.2.0",
+        );
+        const records = {
+          "request.json": { capital: 100 },
+          "independent-equity.json": {
+            status: "COMPUTED",
+            equity_complete: true,
+            native_reconciled: true,
+            accounting_identity_reconciled: true,
+            points: [
+              { time: "2024-01-01T00:00:00Z", equity: 101 },
+              { time: "2024-01-02T00:00:00Z", equity: 100 },
+              { time: "2024-01-03T00:00:00Z", equity: 102 },
+            ],
+          },
+        };
+        for (const [name, value] of Object.entries(records)) {
+          const body = JSON.stringify(value);
+          db.prepare("INSERT INTO artifact VALUES(?,?,?,?)").run(
+            id,
+            name,
+            body,
+            createHash("sha256").update(body).digest("hex"),
+          );
+        }
+      }
+      db.prepare("INSERT INTO replay VALUES(?,?,?,?)").run(
+        "original",
+        "repeated",
+        "adr0016_reproducibility",
+        JSON.stringify({ independent_trial: false, permits_admission: false }),
+      );
+    });
+    assert.equal((await registerArchivedTrials(runs)).inserted, 2);
+    assert.equal((await registerArchivedTrials(runs)).inserted, 0);
+    const rows = await arcDb(runs, (db) =>
+      db.prepare("SELECT archive_ref,body FROM arc_statistical_trial ORDER BY archive_ref").all(),
+    );
+    const original = JSON.parse(rows[0].body),
+      repeated = JSON.parse(rows[1].body);
+    assert.equal(original.observations.length, 3);
+    assert.equal(repeated.observations, null);
+    assert.equal(repeated.identity.return_evidence, "REPRODUCIBILITY_ONLY");
+    assert.deepEqual(repeated.identity.native_replay, {
+      original_id: "original",
+      independent_trial: false,
+      permits_admission: false,
+    });
+    assert.ok(repeated.lineage.includes("original"));
+    // A link installed after registration masks the old immutable sample at read time.
+    await arcDb(runs, (db) => {
+      db.prepare("INSERT INTO experiment VALUES(?,?,?,?,?)").run(
+        "late",
+        "completed",
+        "sma_cross",
+        null,
+        "2.0.2.0",
+      );
+      db.prepare("INSERT INTO artifact SELECT ?,name,body,sha256 FROM artifact WHERE run_id=?").run(
+        "late",
+        "original",
+      );
+    });
+    assert.equal((await registerArchivedTrials(runs)).inserted, 1);
+    const before = await arcDb(
+      runs,
+      (db) =>
+        db.prepare("SELECT body_hash FROM arc_statistical_trial WHERE archive_ref='late'").get().body_hash,
+    );
+    await arcDb(runs, (db) =>
+      db
+        .prepare("INSERT INTO replay VALUES(?,?,?,?)")
+        .run(
+          "original",
+          "late",
+          "adr0016_reproducibility",
+          JSON.stringify({ independent_trial: false, permits_admission: false }),
+        ),
+    );
+    assert.equal((await registerArchivedTrials(runs)).inserted, 0);
+    const after = await arcDb(runs, (db) =>
+      db.prepare("SELECT body_hash FROM arc_statistical_trial WHERE archive_ref='late'").all(),
+    );
+    assert.deepEqual(after, [{ body_hash: before }]);
+    const global = await deriveTrialEvidenceV3(runs, "RESEARCH", []);
+    assert.equal(global.memberships.find((x) => x.archive_ref === "late").has_observations, false);
+  }));
