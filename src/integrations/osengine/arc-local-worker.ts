@@ -65,11 +65,16 @@ def run():
     seconds = (spec['deadline'] - time.time() * 1000) / 1000
     if seconds <= 0:
         return 124
+    # Process creation can itself block. Keep the cutoff active through that call.
+    watchdog = threading.Timer(seconds, os._exit, args=(124,))
+    watchdog.daemon = True
+    watchdog.start()
     child = subprocess.Popen([spec['executable'], *spec['args']], cwd=spec['cwd'],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, close_fds=True)
     try:
-        return child.wait(timeout=seconds)
+        remaining = (spec['deadline'] - time.time() * 1000) / 1000
+        return child.wait(timeout=remaining) if remaining > 0 else 124
     except subprocess.TimeoutExpired:
         return 124
 
